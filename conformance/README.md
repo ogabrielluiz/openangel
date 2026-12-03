@@ -275,7 +275,11 @@ was refused by length or because it differs from the valid handle on file.
 - [Contract §3](../spec/openangel.md#3-asking) defines the deadline of a
   real read as its answer time plus the configured stop period, capped at
   `askBy`. The fixture can compare those instants using the real agent’s
-  owner history. The [sync interface](TEST-INTERFACE.md#post-sync) starts
+  owner history. For share once, it schedules a read halfway through the
+  interval when the old answer has expired and the new deadline is capped.
+  A pre-expiry probe that starts or finishes too late reports a fixture
+  error and returns a nonzero exit status. The expired-state check runs
+  after the deadline. The [sync interface](TEST-INTERFACE.md#post-sync) starts
   the retry pause when the last try ends. The configuration section caps
   the whole request at three seconds through its last byte. The scripted
   probes use the scheduling allowances above.

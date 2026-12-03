@@ -167,10 +167,22 @@ pub async fn restart_expired(mut f: Real) -> Result<()> {
 async fn share_once_first(f: &mut Real) -> Result<DateTime<Utc>> {
     f.share().await?;
     let ask_by = f.ask_by()?;
-    let first = f.company.active(V1).await?;
     let first_read: DateTime<Utc> =
         field(f.reads().await?.first().ok_or(Finding::ReadProof)?, "at")?.parse()?;
-    if first >= ask_by || first != first_read + TimeDelta::seconds(f.terms.stop) {
+    let read_deadline = first_read + TimeDelta::seconds(f.terms.stop);
+    if read_deadline >= ask_by {
+        return Err(FixtureError::new(
+            "first read arrived too late to exercise an uncapped deadline",
+        )
+        .into());
+    }
+    let first = observe_before(
+        "first share-once answer",
+        read_deadline,
+        f.company.active(V1),
+    )
+    .await?;
+    if first != read_deadline {
         return Err(Finding::ShareDeadline.into());
     }
     Ok(first)
@@ -180,14 +192,33 @@ pub async fn share_once(mut f: Real) -> Result<()> {
     let first = share_once_first(&mut f).await?;
     let ask_by = f.ask_by()?;
     sleep(Duration::from_millis(50)).await;
-    f.company.sync(Outcome::Unchanged).await?;
-    let next = f.company.active(V1).await?;
-    if next <= first || next > ask_by {
+    observe_before(
+        "renewing the active answer",
+        first,
+        f.company.sync(Outcome::Unchanged),
+    )
+    .await?;
+    let read_at: DateTime<Utc> =
+        field(f.reads().await?.last().ok_or(Finding::ReadProof)?, "at")?.parse()?;
+    let expected = (read_at + TimeDelta::seconds(f.terms.stop)).min(ask_by);
+    let next = observe_before("renewed answer", expected, f.company.active(V1)).await?;
+    if next <= first || next != expected {
         return Err(Finding::ShareDeadline.into());
     }
-    wait_until(ask_by - TimeDelta::milliseconds(450)).await?;
-    f.company.sync(Outcome::Updated).await?;
-    f.company.same_answer(V1, ask_by).await?;
+    if next == ask_by {
+        return Err(
+            FixtureError::new("renewal arrived too late for another read before askBy").into(),
+        );
+    }
+    let capped_from = next.max(ask_by - TimeDelta::seconds(f.terms.stop));
+    wait_until(capped_from + (ask_by - capped_from) / 2).await?;
+    observe_before(
+        "reading after the previous useBy",
+        ask_by,
+        f.company.sync(Outcome::Updated),
+    )
+    .await?;
+    observe_before("capped answer", ask_by, f.company.same_answer(V1, ask_by)).await?;
     before_deadline(&f.company, ask_by).await?;
     check_expired(&f.company, ask_by).await?;
     let before = f.relay.log.mark();
@@ -259,10 +290,37 @@ pub async fn terminal_expiry(mut f: Real) -> Result<()> {
 
 async fn before_deadline(company: &Company, deadline: DateTime<Utc>) -> Result<()> {
     wait_until(deadline - TimeDelta::milliseconds(250)).await?;
-    if Utc::now() >= deadline {
-        return Err(
-            FixtureError::new("fixture reached useBy before its active-state probe").into(),
-        );
+    observe_before(
+        "active-state probe",
+        deadline,
+        company.same_answer(V1, deadline),
+    )
+    .await
+}
+
+async fn observe_before<T>(
+    label: &str,
+    deadline: DateTime<Utc>,
+    operation: impl Future<Output = Result<T>>,
+) -> Result<T> {
+    let started = Utc::now();
+    if started >= deadline {
+        return Err(FixtureError::new(format!(
+            "{label} would start at {started}, after its observation window ended at {deadline}"
+        ))
+        .into());
     }
-    company.same_answer(V1, deadline).await
+    let result = operation.await;
+    let finished = Utc::now();
+    if finished >= deadline {
+        let outcome = result
+            .as_ref()
+            .err()
+            .map_or_else(|| "ok".into(), ToString::to_string);
+        return Err(FixtureError::new(format!(
+            "{label} spanned {started} to {finished}, crossing {deadline} (observed: {outcome})"
+        ))
+        .into());
+    }
+    result
 }
