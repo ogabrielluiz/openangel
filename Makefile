@@ -90,3 +90,8 @@ demo-live:
 demo:
 	"$(CARGO)" build --bin openangel-agent
 	python3 -B scripts/demo.py interactive "$(DRAFT_ENDPOINT)" "$(DRAFT_MODEL)" "$(DRAFT_KEY_FILE)"
+
+.PHONY: browser-check
+browser-check:
+	"$(CARGO)" build --bin openangel-agent
+	uv run --no-project --script scripts/browser_check.py $(BROWSER_ARGS)
