@@ -38,14 +38,20 @@ pub(crate) fn router(
             store.clone(),
             owner::authorize,
         ))
-        .layer(middleware::from_fn(prevent_caching))
+        .layer(middleware::from_fn(privacy_headers))
 }
 
-async fn prevent_caching(request: Request, next: Next) -> Response {
+async fn privacy_headers(request: Request, next: Next) -> Response {
+    let is_consent_path = request.uri().path().starts_with(browser::CONNECT);
     let mut response = next.run(request).await;
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if is_consent_path {
+        headers.insert(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("no-referrer"),
+        );
+    }
     response
 }
 

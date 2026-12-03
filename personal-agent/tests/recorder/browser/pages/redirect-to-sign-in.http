@@ -2,4 +2,5 @@
 cache-control: no-store
 content-length: 0
 location: /sign-in?next=%2Fopenangel%2Fconnect%2Fr_AAAAAAAAAAc
+referrer-policy: no-referrer
 

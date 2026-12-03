@@ -16,6 +16,35 @@ fn headers(response: &Response) {
 }
 
 #[tokio::test]
+async fn consent_path_redirects_and_errors_suppress_referrers() {
+    let server = Server::start_browser(Script::new(&[])).await;
+    let token = BENTO.token(&server.http).await;
+    let id = request(&server.http, &token).await;
+    let path = format!("{CONNECT}{id}");
+    let get = || server.http.page(Method::GET, &path);
+    let redirect = get().send().await.unwrap();
+    assert_eq!(redirect.status(), 303);
+    assert!(
+        redirect.headers()[header::LOCATION]
+            .to_str()
+            .unwrap()
+            .starts_with("/sign-in?")
+    );
+    let error = server.http.page(Method::PUT, &path).send().await.unwrap();
+    assert_eq!(error.status(), 405);
+    let refused = get()
+        .header(header::HOST, "other.example")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), 403);
+    for response in [redirect, error, refused] {
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        assert_eq!(response.headers()[header::REFERRER_POLICY], "no-referrer");
+    }
+}
+
+#[tokio::test]
 async fn the_stylesheet_is_public_but_obeys_the_host_gate() {
     let server = Server::start_browser(Script::new(&[])).await;
     let request = || server.http.page(Method::GET, "/screen.css");

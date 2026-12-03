@@ -106,7 +106,7 @@ A request that gets no usable response starts nothing. The company agent may sen
 
 The company agent keeps `request` and `decideBy` with the browser session in which the person chose to connect. It sends that browser to `/openangel/connect/{request}` under the personal agent's origin, and adds nothing to that address.
 
-The person decides there, on their own agent's screen (section 5). How the person signs in to their personal agent is not part of this contract.
+The person decides there, on their own agent's screen (section 5). A signed-in person must be able to submit the decision in a browser with the screen's required headers in effect. How the person signs in to their personal agent is not part of this contract.
 
 When the person has decided, the personal agent sends the browser to the company's return address. It adds `request`, and after a yes it adds `permission`, the id of the new permission.
 
@@ -302,7 +302,8 @@ A company learns three things from all of this: whether the person said yes, whe
 - Deployments MUST use HTTPS, for the personal agent's origin and for the company's return address. A company agent MUST refuse an origin that is not HTTPS, unless its host is a loopback address: an IP address from `127.0.0.1` to `127.255.255.255`, or `::1`. A name is not one, `localhost` included, because a name can be made to point elsewhere. The recorded examples and the local demo use loopback HTTP.
 - A company agent MUST NOT follow a redirect from `/openangel/token`, `/openangel/permissions`, or `/openangel/permissions/{id}`. A redirect could carry its token or its secret to another host. The two browser steps are ordinary navigations.
 - A request to `/openangel/permissions` is `application/json`. A 201 from it and a 200 from `/openangel/permissions/{id}` are `application/json`.
-- No response from any OpenAngel path is to be stored or cached. The personal agent sends `Cache-Control: no-store` on each. It sends `Referrer-Policy: no-referrer` on the screen.
+- No response from any OpenAngel path is to be stored or cached. The personal agent sends `Cache-Control: no-store` on each.
+- The personal agent MUST send `Referrer-Policy: no-referrer` on every response from `/openangel/connect/{request}`, including a redirect to sign-in and an error. Every HTML page served there, including an HTML error page, must prevent framing as required by section 5, rule 1. Framing headers are optional on redirects and non-HTML errors.
 - A status code other than 200 or 201 from the two permission paths carries its meaning in the code. Its body is a problem detail (RFC 9457) for a human to read.
 - A time has one form: `2026-12-02T12:00:05Z`, or with one to three digits after the seconds, `2026-12-02T12:00:05.250Z`. It is in UTC, with a capital `T` and a capital `Z`, a date that exists, and seconds from 00 to 59. RFC 3339 allows this form among others. Any other form is not a time: more digits, an offset such as `+00:00`, or a small `z`. A time has come once a clock reads that time or later.
 - A company agent judges `useBy` and `decideBy` by its own clock. So every period in this contract holds only as closely as the two clocks agree. In a deployment each side MUST keep its clock within 30 seconds of true time, so that the two agree to within one minute, and a company MUST NOT ask for a period shorter than one hour. Shorter periods are for tests on one machine.

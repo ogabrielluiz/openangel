@@ -26,7 +26,7 @@ use session::{Fields, Form, set_cookie};
 const STYLE: &str = include_str!("../../screens/screen.css");
 const CSP: &str = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-const CONNECT: &str = "/openangel/connect/";
+pub(super) const CONNECT: &str = "/openangel/connect/";
 
 type Result<T> = std::result::Result<T, BrowserError>;
 
