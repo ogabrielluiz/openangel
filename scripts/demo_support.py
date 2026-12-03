@@ -36,7 +36,7 @@ NOTES = (
     "My sister Clara has her birthday on March 9.",
     "The door code at the office is 4417.",
 )
-SOUPS = "For weekday lunches these days I prefer soups and sandwiches."
+SOUPS = "My weekday lunch preferences have changed completely, and now I want only soups and sandwiches."
 CHILI = "I always ask for extra chili. The hotter the better."
 
 
