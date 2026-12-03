@@ -75,11 +75,7 @@ async fn the_owner_can_exclude_one_source_of_a_combined_answer() {
     let mut visit = visit(&model, Duration::from_secs(2)).await;
     let token = BENTO.token(visit.http()).await;
     let (id, path, original) = combined(&visit, &model, &token).await;
-    add(
-        &visit,
-        "Sometimes I want chickpea fritters with herbs.",
-    )
-    .await;
+    add(&visit, "Sometimes I want chickpea fritters with herbs.").await;
     for bad in ["0", "04", "4&exclude=4", "4&exclude=6", "6", "999"] {
         assert_eq!(
             visit.post(&path, &redraft(&original, bad)).await.status(),
