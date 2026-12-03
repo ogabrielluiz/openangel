@@ -1,0 +1,3 @@
+[workspace]
+members = ["personal-agent", "conformance"]
+resolver = "3"

@@ -1,0 +1,300 @@
+use std::collections::BTreeSet;
+
+use crate::{
+    domain::{Draft, Exclusion, Request, Sharing},
+    drafting::{PreviewPage, PreviewState, ReadyPreview},
+    ports::DraftNote,
+};
+
+use super::{Markup, markup::markup, page, period_words, stop_line};
+
+pub(crate) struct SharePage {
+    request: Request,
+    state: ShareState,
+    mode: Option<Sharing>,
+    exclusions: Vec<Exclusion>,
+}
+
+pub(crate) struct Selection {
+    pub(crate) keep: BTreeSet<usize>,
+    pub(crate) mode: Option<Sharing>,
+}
+
+enum ShareState {
+    Writing,
+    Ready {
+        preview: ReadyPreview,
+        kept: Vec<bool>,
+    },
+    Failed,
+}
+
+pub(crate) struct Rendered {
+    pub(crate) body: Markup,
+    pub(crate) refresh: Option<&'static str>,
+}
+
+impl SharePage {
+    pub(crate) fn new(preview: PreviewPage, selection: Option<Selection>) -> Option<Self> {
+        let mode = selection
+            .as_ref()
+            .map_or(Some(preview.mode), |selection| selection.mode);
+        let state = match preview.state {
+            PreviewState::Writing => ShareState::Writing,
+            PreviewState::Ready(preview) => {
+                let kept = match selection {
+                    Some(selection) => preview.draft.kept(&selection.keep)?,
+                    None => vec![true; preview.draft.sentences().len()],
+                };
+                ShareState::Ready { preview, kept }
+            }
+            PreviewState::Failed => ShareState::Failed,
+        };
+        Some(Self {
+            request: preview.request,
+            state,
+            mode,
+            exclusions: preview.exclusions,
+        })
+    }
+}
+
+pub(crate) fn render(data: &SharePage, csrf: &str) -> Rendered {
+    let request = &data.request;
+    let company = request.company.name.as_str();
+    let details = &request.details;
+    let question = details.question.as_str();
+    let purpose = details.purpose.as_str();
+    let account = details.account.as_str();
+    let id = request.id.as_str();
+    let form_value = csrf;
+    let lasts = period_words(details.terms.lasts);
+    let stop_line = stop_line(request.company.name.as_str(), details.terms.stop_within);
+    let once = checked(matches!(data.mode, Some(Sharing::ShareOnce)));
+    let current = checked(matches!(data.mode, Some(Sharing::KeepCurrent)));
+    let (preview, sources) = match &data.state {
+        ShareState::Ready { preview, .. } => (
+            markup!(
+                r#"
+  <input type="hidden" name="preview" value="{id}">"#,
+                id = &preview.id
+            ),
+            source_choices(&preview.sources),
+        ),
+        ShareState::Writing | ShareState::Failed => (Markup::default(), Markup::default()),
+    };
+    let exclusions = excluded_notes(&data.exclusions);
+    struct Panels {
+        draft_block: Markup,
+        output: Markup,
+        nothing_note: &'static str,
+        locked: &'static str,
+        refresh: Option<&'static str>,
+    }
+    let Panels {
+        draft_block,
+        output,
+        nothing_note,
+        locked,
+        refresh,
+    } = match &data.state {
+        ShareState::Ready { preview, kept } if !kept.is_empty() => Panels {
+            draft_block: draft_block(&preview.draft, kept),
+            output: output(&preview.draft),
+            nothing_note: "Nothing is left to share. Put a sentence back, or don’t share.",
+            locked: "",
+            refresh: None,
+        },
+        ShareState::Ready { .. } => Panels {
+            draft_block: note("Your agent has nothing to say to this question."),
+            output: Markup::default(),
+            nothing_note: "There is nothing to share.",
+            locked: "",
+            refresh: None,
+        },
+        ShareState::Writing => Panels {
+            draft_block: note(
+                "Your agent is writing a draft from your notes. This can take a minute. The draft appears here when it is ready.",
+            ),
+            output: Markup::default(),
+            nothing_note: "There is nothing to share yet.",
+            locked: " disabled",
+            refresh: Some("2"),
+        },
+        ShareState::Failed => Panels {
+            draft_block: markup!(
+                r#"{failed}
+          <button class="btn btn--small" name="decision" value="again">Try again</button>"#,
+                failed = note(if data.exclusions.is_empty() {
+                    "Your agent could not write a draft."
+                } else {
+                    "Your agent could not write a draft that leaves out those preferences."
+                }),
+            ),
+            output: Markup::default(),
+            nothing_note: "There is nothing to share.",
+            locked: "",
+            refresh: None,
+        },
+    };
+    let body = markup!(
+        r###"<form class="page share" method="post" action="/openangel/connect/{id}">
+  <button class="guard" name="decision" value="look" tabindex="-1" aria-hidden="true"></button>
+  <input type="hidden" name="csrf" value="{form_value}">{preview}
+
+  <section class="request">
+    <div class="cell">
+      <p class="label">{company} wants to ask</p>
+      <h1 class="ask">{question}</h1>
+    </div>
+    <div class="cell">
+      <p class="label">It will use the answer to</p>
+      <p class="use">{purpose}</p>
+      <p class="use">For the {company} account <b>{account}</b></p>
+    </div>
+  </section>
+
+  <section class="split">
+    <div class="panel panel--keeps">
+      <header>Your agent</header>
+      <div class="body">
+        <div class="sub">
+          <p class="label">Draft</p>
+          {draft_block}
+        </div>{exclusions}{sources}
+        <div class="sub">
+          <p class="label">Never leaves</p>
+          <ul class="hold">
+            <li>Your conversations</li>
+            <li>Your notes</li>
+            <li class="if-removed">That a sentence was removed</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="gate"><i aria-hidden="true"></i><span><span class="once-only">Only this is sent</span><span class="current-only">Only this is sent now</span></span></div>
+
+    <div class="panel panel--sends" hidden>
+      <header><span>{company} receives</span><span class="current-only">First version</span></header>
+      <div class="body">
+        <p class="out if-something">{output}</p>
+        <p class="out out--none if-nothing">Nothing</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="decide">
+    <fieldset class="opts"{locked}>
+      <legend class="label">How long</legend>
+      <label class="opt"><input type="radio" name="mode" value="once"{once}><b>Share once</b><span>{company} can use this text for {lasts}. Then the sharing ends.</span></label>
+      <label class="opt"><input type="radio" name="mode" value="current"{current}><b>Keep current every {lasts}</b><span>New preferences that answer this question can appear in the answer without asking each time.</span></label>
+    </fieldset>
+    <div class="go">
+      <p class="terms">{stop_line}</p>
+      <div class="buttons">
+        <button class="btn btn--go if-something" name="decision" value="share" hidden>Share</button>
+        <button class="btn" name="decision" value="none">Don’t share</button>
+      </div>
+      <p class="note if-something">If you don’t share, {company} gets nothing.</p>
+      <p class="note if-nothing">{nothing_note}</p>
+      <p class="note unsupported">This browser cannot show exactly what would be sent. You can still choose not to share.</p>
+    </div>
+  </section>
+</form>"###,
+        id,
+        form_value,
+        preview,
+        company,
+        question,
+        purpose,
+        account,
+        draft_block,
+        exclusions,
+        sources,
+        output,
+        locked,
+        once,
+        current,
+        lasts,
+        stop_line,
+        nothing_note,
+    );
+    Rendered {
+        body: page(
+            &format!("{} wants to ask", request.company.name.as_str()),
+            &body,
+            Some(csrf),
+        ),
+        refresh,
+    }
+}
+
+fn source_choices(sources: &[DraftNote]) -> Markup {
+    if sources.is_empty() {
+        return Markup::default();
+    }
+    let items = Markup::join(sources.iter().map(|source| {
+        markup!(r#"<li><label><input class="source-exclude" type="checkbox" name="exclude" value="{number}"><span>{text}</span></label></li>"#, number = source.number.to_string(), text = &source.text)
+    }), "\n");
+    markup!(
+        r#"
+        <details class="sources">
+          <summary>Leave out a preference</summary>
+          <div class="sub">
+            <p class="note">Choose notes to keep out of this answer and later updates, then update the preview.</p>
+            <ul class="source-choices">{items}</ul>
+            <button class="btn btn--small" name="decision" value="redraft">Update preview</button>
+          </div>
+        </details>"#,
+        items
+    )
+}
+
+fn excluded_notes(exclusions: &[Exclusion]) -> Markup {
+    if exclusions.is_empty() {
+        return Markup::default();
+    }
+    let items = Markup::join(
+        exclusions
+            .iter()
+            .map(|exclusion| markup!("<li>{text}</li>", text = exclusion.as_str())),
+        "\n",
+    );
+    markup!(
+        r#"
+        <div class="sub"><p class="label">Left out of this answer and later updates</p><ul class="hold">{items}</ul></div>"#,
+        items
+    )
+}
+
+fn note(text: &str) -> Markup {
+    markup!(r#"<p class="note">{text}</p>"#, text)
+}
+
+fn checked(value: bool) -> &'static str {
+    if value { " checked" } else { "" }
+}
+
+fn draft_block(draft: &Draft, kept: &[bool]) -> Markup {
+    let items = draft.sentences().iter().zip(kept).enumerate().map(|(i, (sentence, keep))| {
+        markup!(r#"            <li>
+              <input class="keep" type="checkbox" name="keep" value="{i}" id="keep-{i}" aria-label="Send: {sentence}"{checked}>
+              <div><span class="sentence">{sentence}</span><span class="label when-removed">Removed</span></div>
+              <label class="btn btn--small" for="keep-{i}" aria-hidden="true"><span class="when-kept">Remove</span><span class="when-removed">Put back</span></label>
+            </li>"#, i, sentence = sentence.as_str(), checked = checked(*keep))
+    });
+    let items = Markup::join(items, "\n");
+    markup!("<ul class=\"sentences\">\n{items}\n          </ul>", items)
+}
+
+fn output(draft: &Draft) -> Markup {
+    let sentences = draft.sentences().iter().enumerate().map(|(i, sentence)| {
+        markup!(
+            r#"<span class="out-{i}">{sentence}</span>"#,
+            i,
+            sentence = sentence.as_str()
+        )
+    });
+    Markup::join(sentences, " ")
+}

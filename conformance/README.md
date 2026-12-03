@@ -1,0 +1,281 @@
+# OpenAngel 0.2 recipient check
+
+Run from the repository root.
+
+```sh
+make recipient-check-reference
+make recipient-check-selftest
+make recipient-check CMD='./path/to/company-agent'
+make recipient-check-bento DELIVERY_AGENT=/path/to/delivery-agent
+```
+
+The Bento target runs `node delivery-agent/src/main.ts` by default. Set
+`DELIVERY_AGENT` to point it at a different checkout.
+
+The company process receives the environment and serves the four routes in the
+[test interface](TEST-INTERFACE.md). Each case starts the company in its own
+fixture with loopback listeners and temporary state under `target`.
+
+The check prints `PASS <step> | <expectation>` once when all selected cases of a
+step pass. It prints `FAIL <step> | <case> | <finding>.` for each failing case and
+continues with the remaining cases. Fixture errors print
+`ERROR <step> | <case> | <error>`.
+
+The binary exits 0 for a pass, 1 for a company failure, and 2 for a fixture
+error. A fixture error takes precedence when both occur. GNU Make exits 2
+for any recipe failure. Use the binary directly when CI needs to distinguish
+those exit codes.
+
+```sh
+./target/debug/openangel-recipient-check --list-steps
+make recipient-check-reference CHECK_ARGS='--steps connected,first-read-waits'
+make recipient-check-reference CHECK_ARGS='--cases slow-first-failure,first-read-expired'
+./target/debug/openangel-recipient-check --work-dir target -- ./path/to/company-agent
+```
+
+`--steps` and `--cases` accept comma-separated names. When both are present,
+each selected case must belong to a selected step. The check currently has
+**71 steps and 194 case values**. `--list-steps` lists the
+current step names, cases and expectations in run order.
+
+## Real personal agent
+
+The fixture registers the company's return URL with `openangel-agent` and
+makes decisions through the owner API. It runs the browser side of the return
+with the appropriate cookie jar. A loopback relay records company requests.
+Owner calls go directly to the personal agent.
+
+| Step | What it checks | Cases |
+| --- | --- | --- |
+| `initial` | none with null answer fields | `initial` |
+| `connect` | started with the exact destination, browser cookie and configured terms | `connect` |
+| `declined` | not-shared and no permission or further traffic | `declined` |
+| `connected` | connected with version 1 and exactly one first read | `connected` |
+| `other-browser` | ignored without the session cookie, connected with it and a second browser's connect replaces the first attempt | `no-cookie`, `foreign-cookie`, `forged-cookie`, `second-browser-replaces-attempt` |
+| `wrong-handle` | ignored with the wrong handle and no read | `wrong-handle` |
+| `return-twice` | ignored after the first return, with no second read | `return-twice` |
+| `malformed-return` | malformed returns ignored, extra members ignored | `duplicate-request`, `duplicate-permission`, `empty-permission`, `bad-permission`, `bad-return-request`, `missing-return-request`, `extra-return-members` |
+| `swapped-permission` | refused when the permission belongs to another request | `swapped-permission` |
+| `reconnect` | a new handle replaces the first attempt | `reconnect` |
+| `already-connected` | an active permission avoids network traffic | `connect-active` |
+| `connect-after-over` | revoked until the new permission succeeds, then received starts again | `connect-after-over` |
+| `restart-attempt` | restart drops the open attempt | `restart-attempt` |
+| `repeat-read` | unchanged with the current deadline | `repeat-read` |
+| `new-version` | updated with version 2 | `new-version` |
+| `unreachable` | unreachable with the same answer and deadline | `unreachable` |
+| `set-aside` | cleared with the stored text removed | `set-aside` |
+| `reshare` | updated with version 3 | `reshare` |
+| `revocation` | revoked with the stored text removed | `revocation` |
+| `stops-reading` | revoked again with no additional read | `stops-reading` |
+| `restart-revoked` | revoked after restart | `restart-revoked` |
+| `use-by` | active before the deadline, expired with text removed at it, active again after sync | `use-by` |
+| `offline-use-by` | active before the deadline, expired with text removed at it, unreachable while offline | `offline-use-by` |
+| `share-once` | useBy moves forward up to askBy, then the permission expires | `share-once` |
+| `received` | reads report the highest retained version, including after text deletion | `received` |
+| `received-after-restart` | the highest retained version survives restart after text deletion | `received-after-restart` |
+| `revoked-traffic` | revoked reply stops all requests, including token requests | `revoked-traffic` |
+| `terminal-expiry` | expired reply removes the held text and stops all traffic across restart | `terminal-expiry` |
+| `restart-active` | same active answer and deadline after restart | `restart-active` |
+| `restart-cleared` | cleared with null answer fields after restart | `restart-cleared` |
+| `refused-origin` | an insecure non-loopback origin is refused without sending anything | `localhost-origin`, `unspecified-origin` |
+| `restart-expired` | expired with null answer fields after time passes while stopped | `restart-expired` |
+
+## Scripted personal agent
+
+The fixture serves the token and two permission paths with controlled responses,
+including delayed headers, a delayed body and redirects through the same or a
+second listener. Timeout probes time the company call's answer from receipt of
+the request that got the slow response and allow 200 ms for local scheduling.
+Retry pause probes measure from when the response is ready, with 15 ms of
+allowance.
+
+| Step | What it checks | Cases |
+| --- | --- | --- |
+| `reconnect-failed` | an unsuccessful connect drops the old attempt | `reconnect-failed` |
+| `new-token` | one new token and read after 401, no third attempt | `read401-recovers`, `read401-twice` |
+| `no-redirect` | unreachable on both redirects, with no request to the second listener | `cross-token-redirect`, `cross-read-redirect` |
+| `lower-version` | unreachable with version 2 and its deadline intact | `lower-version` |
+| `changed-text` | unreachable with the held text and deadline intact | `changed-text` |
+| `unusable-replies` | 404, 500, non-JSON and malformed JSON leave the held answer intact, including text with over 1000 code points in fewer grapheme clusters | `missing-permission`, `server-error`, `invalid-json`, `missing-answer`, `array-body`, `wrong-status`, `answer-string`, `use-after-ask`, `zero-version`, `negative-version`, `fraction-version`, `string-version`, `tomorrow`, `offset-time`, `boolean-text`, `long-text`, `long-combining-text` |
+| `slow-reply` | unreachable within three seconds of sending a read | `slow-reply` |
+| `slow-token` | unreachable within three seconds of requesting a token | `slow-token`, `ask-after-token-timeout` |
+| `unknown-members` | unchanged while ignoring extra members and media type | `reply-extra-members`, `other-media-type` |
+| `revoked-with-answer` | revoked deletes the held answer even when the reply includes one | `revoked-with-answer` |
+| `missing-member` | missing required members leave the held answer intact | `missing-question`, `missing-purpose`, `missing-ask-by`, `missing-status`, `missing-text`, `missing-version`, `missing-use-by` |
+| `empty-text` | empty text leaves the held answer intact | `empty-text` |
+| `line-rule` | forbidden line characters and white space leave the held answer intact, including a line of U+3000 | `line-feed`, `carriage-return`, `vertical-tab`, `form-feed`, `next-line`, `line-separator`, `paragraph-separator`, `tab`, `nul`, `right-override`, `spaces`, `arabic-letter-mark`, `left-mark`, `right-mark`, `left-embedding`, `right-embedding`, `pop-formatting`, `left-override`, `left-isolate`, `right-isolate`, `first-strong-isolate`, `pop-isolate`, `unit-separator`, `delete`, `last-c1`, `nonbreaking-space`, `ideographic-space` |
+| `before-asked` | no requests before a user call or between idle calls | `startup-silence`, `idle-silence` |
+| `ask-unusable` | unusable permission requests open no attempt | `ask400`, `ask429`, `ask500`, `ask-bad-handle`, `ask-bad-time`, `ask-not-json`, `ask-missing-handle`, `ask-missing-deadline`, `ask-slow` |
+| `ask-new-token` | one new token and retry on 401 for asks and first reads | `ask401-recovers`, `ask401-twice`, `first401-recovers`, `first401-twice` |
+| `ask-no-redirect` | the permission request never follows a redirect | `ask-no-redirect` |
+| `first-read-waits` | same first read after a pause of at least one second | `immediate-first-failure`, `slow-first-failure` |
+| `first-read-broken` | malformed first reply retains nothing and stays open | `first-read-broken` |
+| `first-read-refused` | 404 drops the id and stops first reads | `first404-immediate`, `first404-after-wait` |
+| `attempt-deadline` | past and elapsed deadlines end attempts and discard late replies | `past-decision`, `browser-deadline`, `waiting-deadline`, `late-return-reply`, `late-sync-reply` |
+| `one-read-at-a-time` | two concurrent syncs serialize their reads while the view stays available | `one-read-at-a-time` |
+| `read-404` | later 404 preserves the answer until useBy and allows another sync | `read-404` |
+| `first-read-terminal` | a terminal first read completes the attempt and stops traffic | `first-read-revoked`, `first-read-expired` |
+| `first-read-empty` | first read can clear, and the next read reports received=0 | `first-read-empty` |
+| `expired-on-arrival` | past useBy keeps a version without storing its text | `expired-on-arrival` |
+| `lower-after-deletion` | a lower version can be used after deletion while received stays high | `lower-after-deletion` |
+| `expired-with-answer` | expired settles the read even with an answer and missing members | `expired-with-answer` |
+| `token-refused` | token refusal starts nothing and sends no permission request | `token-refused` |
+| `waiting-over` | a waiting first read takes priority over a revoked permission | `waiting-after-revoked` |
+| `connected-without-answer` | a permission that stands still connects without a held answer | `connect-cleared`, `connect-clock-expired` |
+| `same-origin-redirect` | the company does not follow same-origin redirects | `same-token-redirect`, `same-ask-redirect`, `same-read-redirect` |
+| `slow-body` | the limit covers the last byte of a read | `dripped-read` |
+| `permissive-line` | retains 1000 code points in both astral and combining text, U+200B, and a different question and purpose | `astral-limit`, `combining-limit`, `zero-width-space`, `other-question-and-purpose` |
+| `identifier-size` | the identifier boundary is 128 and extra 201 members are ignored | `ask-handle128`, `ask-handle129`, `ask-extra-id128`, `ask-extra-id129`, `return-ids128`, `return-handle129`, `return-permission129` |
+| `deadline401` | a late 401 cannot trigger another token request or read | `late-unauthorized` |
+| `use-by-forms` | useBy accepts precise UTC time forms and rejects malformed times | `use-by-whole`, `use-by-one-digit`, `use-by-two-digits`, `use-by-three-digits`, `use-by-four-digits`, `use-by-lower-t`, `use-by-lower-z`, `use-by-offset`, `use-by-second60`, `use-by-no-z`, `use-by-bad-date` |
+| `ask-by-forms` | askBy accepts precise UTC time forms and rejects malformed times | `ask-by-whole`, `ask-by-one-digit`, `ask-by-two-digits`, `ask-by-three-digits`, `ask-by-four-digits`, `ask-by-lower-t`, `ask-by-lower-z`, `ask-by-offset`, `ask-by-second60`, `ask-by-no-z`, `ask-by-bad-date` |
+| `decide-by-forms` | decideBy accepts precise UTC time forms and rejects malformed times | `decide-by-whole`, `decide-by-one-digit`, `decide-by-two-digits`, `decide-by-three-digits`, `decide-by-four-digits`, `decide-by-lower-t`, `decide-by-lower-z`, `decide-by-offset`, `decide-by-second60`, `decide-by-no-z`, `decide-by-bad-date` |
+
+## Reference faults
+
+Use `--break-rule <fault>` on the reference recipient to disable the listed
+behavior. The self-test runs every case alone against its assigned fault and
+requires exit 1 with the exact typed finding. The 85 faults can be shared by
+many cases. Separate tests require an assignment for every case, at least one
+case for every fault, and a full pass from the reference with no fault set.
+
+| Fault | Rule it breaks |
+| --- | --- |
+| `accept-blank-line` | Require a line to contain a character outside Unicode White_Space. |
+| `accept-changed-text` | Refuse changed text for a version the company still holds. |
+| `accept-forbidden-line-characters` | Refuse controls, the two separators, and the twelve direction marks in an answer. |
+| `accept-lower-version` | Refuse a lower version while the company still holds an answer. |
+| `accept-other-browser` | Bind the return to the browser session that opened the attempt. |
+| `acknowledge-replay` | Act on the return only once. |
+| `allow-duplicate-return-members` | Refuse a return with duplicate request or permission members. |
+| `allow-insecure-origin` | Require HTTPS or loopback HTTP. |
+| `ask-when-connected` | Send nothing when Connect finds a permission that still stands. |
+| `ask-when-idle` | Send traffic only in response to an interface call. |
+| `ask-without-token` | Obtain a usable token before sending the permission request. |
+| `block-after-revoked` | Allow a new attempt after the held permission is over. |
+| `change-share-deadline` | Report the exact useBy instant received. |
+| `clear-received` | Keep received after clearing the answer. |
+| `compare-deleted-version` | Allow an older version after deleting the held answer. |
+| `count-text-bytes` | Count Unicode code points when enforcing the text limit. |
+| `drop-answer-on404` | Preserve a still-usable answer when a later read returns 404. |
+| `drop-first` | Keep the answer from the first successful read. |
+| `drop-offline` | Preserve a still-usable answer when the personal agent is unreachable. |
+| `follow-ask-redirect` | Follow no redirect on a permission request. |
+| `follow-read-redirect` | Follow no redirect on a permission read. |
+| `follow-token-redirect` | Follow no redirect on a token request. |
+| `forget-active` | Restore an active answer from the state file. |
+| `forget-cleared` | Restore cleared state after restart. |
+| `forget-received` | Restore the highest version kept after restart. |
+| `forget-revocation` | Restore terminal revocation after restart. |
+| `ignore-ask-by-cap` | Refuse a reply whose useBy is later than askBy. |
+| `ignore-ask-identifier` | Validate the request handle returned by a permission request. |
+| `ignore-clock` | Delete an answer when its useBy arrives, including while stopped. |
+| `ignore-decide-by` | End an attempt when decideBy arrives. |
+| `ignore-decide-by-in-flight` | Abandon an in-flight first read at decideBy. |
+| `ignore-line-length` | Enforce the 1000-code-point text limit. |
+| `ignore-permission-identifier` | Validate the permission identifier in the return. |
+| `ignore-reply-description` | Require question and purpose in an active reply. |
+| `ignore-reshare` | Apply a new answer after clearing. |
+| `ignore-return-handle` | Validate the return's request handle and match it to the open attempt. |
+| `keep-attempt-on-ask-failure` | Drop the old attempt before asking for a replacement. |
+| `keep-attempt-on-restart` | Drop an open attempt on restart. |
+| `keep-attempts-per-browser` | Keep at most one open attempt across browsers. |
+| `keep-deadline` | Refresh useBy when the currently held version arrives again. |
+| `keep-declined` | End the attempt when the browser returns without permission. |
+| `keep-old-version` | Keep the new answer when the version increases. |
+| `keep-on-empty` | Write the state file without the old text when a read clears it. |
+| `keep-on-expiry` | Write the state file without the old text after an expired reply. |
+| `keep-on-revoke` | Write the state file without the old text after revocation. |
+| `keep-refused-attempt` | Drop an attempt whose first read returns 404. |
+| `long-ask-timeout` | Cap the whole permission request at three seconds. |
+| `long-read-timeout` | Cap the whole permission read at three seconds. |
+| `long-token-timeout` | Cap the whole token request at three seconds. |
+| `open-attempt-on-unusable-ask` | Keep the attempt closed when a permission request receives no usable reply. |
+| `overlap-reads` | Serialize reads while keeping personalization available. |
+| `pause-from-start` | Measure the first-read retry pause from the end of the last try. |
+| `prefer-over-while-waiting` | Give a waiting first read priority over a terminal permission. |
+| `read-after-expiry` | Stop reading a permission after it expires. |
+| `read-after-revocation` | Stop reading a revoked permission. |
+| `reject-ask-extra-members` | Ignore unknown members of a successful permission request reply. |
+| `reject-first-empty` | Accept a valid cleared reply as the first read. |
+| `reject-first-terminal` | Accept a valid terminal reply as the first read. |
+| `reject-other-media` | Parse a valid JSON read response regardless of media type. |
+| `reject-return-extra-members` | Ignore unknown query members on a return. |
+| `reject-revoked-answer` | Honor a revoked status regardless of the other reply members. |
+| `reject-unknown` | Ignore unknown members in an active read reply. |
+| `reject-zero-width-space` | Allow U+200B in an otherwise valid line. |
+| `require-ask-by-milliseconds` | Accept every permitted fractional precision in askBy. |
+| `require-ask-by-whole-seconds` | Accept a fractional askBy. |
+| `require-decide-by-milliseconds` | Accept every permitted fractional precision in decideBy. |
+| `require-decide-by-whole-seconds` | Accept a fractional decideBy. |
+| `require-echoed-description` | Accept the question and purpose in a valid reply without requiring an exact echo. |
+| `require-use-by-milliseconds` | Accept every permitted fractional precision in useBy. |
+| `require-use-by-whole-seconds` | Accept a fractional useBy. |
+| `restrict-identifier-length` | Accept a request handle of up to 128 characters. |
+| `retry-read-twice` | Retry a read at most once after 401. |
+| `retry-refused-token` | Stop when the token request is refused. |
+| `retry-without-pause` | Pause at least one second after an unusable first-read reply. |
+| `reuse-attempt` | Start a new attempt when a later Connect replaces it. |
+| `skip-ask-retry` | Get a new token and retry a permission request after 401. |
+| `skip-read-retry` | Get a new token and retry a read after 401. |
+| `start-cleared` | Report none before any successful attempt. |
+| `start-without-held-text` | Treat a permission that still stands as connected even after deletion of its text. |
+| `startup-token` | Send no token request before an interface call. |
+| `third-ask-retry` | Retry a permission request at most once after 401. |
+| `token-after-revocation` | Send no further traffic for a revoked permission. |
+| `trust-unusable-read` | Report an unusable read as unreachable. |
+| `wait-on-missing` | Treat 404 as refusal on the first read. |
+| `wrong-account` | Send the account from OA_ACCOUNT. |
+
+## What the check can see
+
+The check observes the four HTTP routes, company requests seen by the fixture,
+owner history, and files beside `OA_STATE_PATH`. It checks that the approved
+text appears in the UTF-8 state file while held. It checks removal from the
+state file and all regular sibling files after each observed deletion. The
+clock tests inspect files before asking for the resulting state. After a
+restart, the first successful readiness response is the earliest observable
+point. A transient write between file observations can escape the check.
+
+The test interface provides one account, so the check verifies the account
+sent in the request and the browser that returns. It cannot test where a
+multi-account service stores or uses the answer. It also cannot see purpose of
+use, onward sharing, or whether the company treats a preference as a safety
+claim. The browser is a local HTTP fixture. It does not exercise an actual
+browser's cookie policies or the owner's decision screen. The network checks
+use loopback HTTP and finite observation periods. The fixture can time receipt
+of an HTTP request, with the company’s connection setup outside that measurement.
+
+The fixture samples traffic during specific idle windows. It cannot establish
+that a process will stay idle indefinitely. The persistence cases send SIGKILL after the state-changing response and
+inspect the restarted process. A separate restart case checks SIGTERM. A kill
+mid-write and a file that only exists between observations escape these checks. It also cannot isolate whether a 129-character return handle
+was refused by length or because it differs from the valid handle on file.
+
+## Exact checks and timing
+
+- The [test interface](TEST-INTERFACE.md#post-connect) says that `goTo`
+  is the origin as given, then `/openangel/connect/`, then the handle,
+  with nothing added. The browser section requires `Path=/`, no `Secure`,
+  and no `SameSite=Strict`. Cookie attribute names and the SameSite value
+  compare case-insensitively, with surrounding spaces allowed.
+- The [test interface](TEST-INTERFACE.md#configuration) requires both
+  configured periods as given, readiness within two seconds, exit within
+  one second after SIGTERM, and HTTP 200 with a JSON object within 15 seconds.
+  The check compares the named fields and allows extra fields.
+- [Contract §3](../spec/openangel.md#3-asking) requires exactly one read
+  query member, `request` for the first read and `received` thereafter.
+  The check compares decoded query values and read order. It checks the
+  requested account against `OA_ACCOUNT` as the interface specifies.
+- The [personalization interface](TEST-INTERFACE.md#get-personalization)
+  requires the paragraph and version as received, null answer fields when
+  inactive, and `useBy` compared as an instant. The state-file section
+  requires the held text byte for byte and deletion before a response, before
+  readiness on restart, or within one second of a clock expiry without a call.
+- [Contract §3](../spec/openangel.md#3-asking) defines the deadline of a
+  real read as its answer time plus the configured stop period, capped at
+  `askBy`. The fixture can compare those instants using the real agent’s
+  owner history. The [sync interface](TEST-INTERFACE.md#post-sync) starts
+  the retry pause when the last try ends. The configuration section caps
+  the whole request at three seconds through its last byte. The scripted
+  probes use the scheduling allowances above.

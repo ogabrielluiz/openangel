@@ -1,0 +1,110 @@
+200
+cache-control: no-store
+content-length: 5213
+content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+content-type: text/html; charset=utf-8
+cross-origin-opener-policy: same-origin
+cross-origin-resource-policy: same-origin
+referrer-policy: no-referrer
+x-content-type-options: nosniff
+x-frame-options: DENY
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bento wants to ask</title>
+<link rel="stylesheet" href="/screen.css">
+</head>
+<body>
+<header class="bar"><a href="/">OpenAngel</a><form method="post" action="/sign-out"><input type="hidden" name="csrf" value="AAAAAAAAAAQ"><button>Sign out</button></form></header>
+<main>
+<form class="page share" method="post" action="/openangel/connect/r_AAAAAAAAAAc">
+  <button class="guard" name="decision" value="look" tabindex="-1" aria-hidden="true"></button>
+  <input type="hidden" name="csrf" value="AAAAAAAAAAQ">
+  <input type="hidden" name="preview" value="r_AAAAAAAAAAc.0">
+
+  <section class="request">
+    <div class="cell">
+      <p class="label">Bento wants to ask</p>
+      <h1 class="ask">What should we know about your weekday lunch tastes to recommend meals?</h1>
+    </div>
+    <div class="cell">
+      <p class="label">It will use the answer to</p>
+      <p class="use">Recommend weekday lunches in the Bento app</p>
+      <p class="use">For the Bento account <b>ana@mail.example</b></p>
+    </div>
+  </section>
+
+  <section class="split">
+    <div class="panel panel--keeps">
+      <header>Your agent</header>
+      <div class="body">
+        <div class="sub">
+          <p class="label">Draft</p>
+          <ul class="sentences">
+            <li>
+              <input class="keep" type="checkbox" name="keep" value="0" id="keep-0" aria-label="Send: I like Thai curries and noodle soups for lunch." checked>
+              <div><span class="sentence">I like Thai curries and noodle soups for lunch.</span><span class="label when-removed">Removed</span></div>
+              <label class="btn btn--small" for="keep-0" aria-hidden="true"><span class="when-kept">Remove</span><span class="when-removed">Put back</span></label>
+            </li>
+            <li>
+              <input class="keep" type="checkbox" name="keep" value="1" id="keep-1" aria-label="Send: I usually enjoy extra heat.">
+              <div><span class="sentence">I usually enjoy extra heat.</span><span class="label when-removed">Removed</span></div>
+              <label class="btn btn--small" for="keep-1" aria-hidden="true"><span class="when-kept">Remove</span><span class="when-removed">Put back</span></label>
+            </li>
+          </ul>
+        </div>
+        <details class="sources">
+          <summary>Leave out a preference</summary>
+          <div class="sub">
+            <p class="note">Choose notes to keep out of this answer and later updates, then update the preview.</p>
+            <ul class="source-choices"><li><label><input class="source-exclude" type="checkbox" name="exclude" value="1"><span>I often get curry with coworkers on Fridays.</span></label></li>
+<li><label><input class="source-exclude" type="checkbox" name="exclude" value="2"><span>I crave improbable cobalt confetti dumplings</span></label></li></ul>
+            <button class="btn btn--small" name="decision" value="redraft">Update preview</button>
+          </div>
+        </details>
+        <div class="sub">
+          <p class="label">Never leaves</p>
+          <ul class="hold">
+            <li>Your conversations</li>
+            <li>Your notes</li>
+            <li class="if-removed">That a sentence was removed</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="gate"><i aria-hidden="true"></i><span><span class="once-only">Only this is sent</span><span class="current-only">Only this is sent now</span></span></div>
+
+    <div class="panel panel--sends" hidden>
+      <header><span>Bento receives</span><span class="current-only">First version</span></header>
+      <div class="body">
+        <p class="out if-something"><span class="out-0">I like Thai curries and noodle soups for lunch.</span> <span class="out-1">I usually enjoy extra heat.</span></p>
+        <p class="out out--none if-nothing">Nothing</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="decide">
+    <fieldset class="opts">
+      <legend class="label">How long</legend>
+      <label class="opt"><input type="radio" name="mode" value="once"><b>Share once</b><span>Bento can use this text for 1 minute. Then the sharing ends.</span></label>
+      <label class="opt"><input type="radio" name="mode" value="current"><b>Keep current every 1 minute</b><span>New preferences that answer this question can appear in the answer without asking each time.</span></label>
+    </fieldset>
+    <div class="go">
+      <p class="terms">When you stop sharing, <b>Bento must stop using the answer within 10 seconds.</b></p>
+      <div class="buttons">
+        <button class="btn btn--go if-something" name="decision" value="share" hidden>Share</button>
+        <button class="btn" name="decision" value="none">Don’t share</button>
+      </div>
+      <p class="note if-something">If you don’t share, Bento gets nothing.</p>
+      <p class="note if-nothing">Nothing is left to share. Put a sentence back, or don’t share.</p>
+      <p class="note unsupported">This browser cannot show exactly what would be sent. You can still choose not to share.</p>
+    </div>
+  </section>
+</form>
+</main>
+</body>
+</html>

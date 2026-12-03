@@ -1,0 +1,75 @@
+200
+cache-control: no-store
+content-length: 2247
+content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+content-type: text/html; charset=utf-8
+cross-origin-opener-policy: same-origin
+cross-origin-resource-policy: same-origin
+referrer-policy: no-referrer
+x-content-type-options: nosniff
+x-frame-options: DENY
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bento: Keeping current every 1 minute</title>
+<link rel="stylesheet" href="/screen.css">
+</head>
+<body>
+<header class="bar"><a href="/">OpenAngel</a><form method="post" action="/sign-out"><input type="hidden" name="csrf" value="AAAAAAAAAAQ"><button>Sign out</button></form></header>
+<main>
+<div class="page">
+  <section class="request">
+    <div class="cell">
+      <p class="label">Bento</p>
+      <h1 class="status">Keeping current every 1 minute</h1>
+      <p class="use">What should we know about your weekday lunch tastes to recommend meals?</p>
+      <p class="use">For the Bento account <b>ana@mail.example</b></p>
+    </div>
+  </section>
+
+  <section class="split">
+    <div class="panel panel--keeps">
+      <header>Your agent</header>
+      <div class="body">
+        <div class="sub">
+          <p class="label">Never leaves</p>
+          <ul class="hold">
+            <li>Your conversations</li>
+            <li>Your notes</li>
+            <li><s>I usually enjoy extra heat.</s><small>Left out when you shared</small></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="gate"><i aria-hidden="true"></i><span>Only this was sent</span></div>
+
+    <div class="side">
+      <div class="panel panel--sends">
+        <header><span>Bento can read now</span><span>Version 1</span></header>
+        <div class="body">
+          <p class="out">I like Thai curries and noodle soups for lunch.</p>
+        </div>
+      </div>
+      <div class="record">
+        <div class="sub">
+          <p class="label">The last times Bento read it</p>
+          <ul class="reads">
+            <li><time>Tue 1 Dec · 12:00</time><span>Version 1</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="decide">
+    <p class="terms">When you stop sharing, <b>Bento must stop using the answer within 10 seconds.</b></p>
+    <form class="buttons" method="post" action="/permissions/p_AAAAAAAAAAk/stop"><input type="hidden" name="csrf" value="AAAAAAAAAAQ"><button class="btn btn--go">Stop sharing</button></form>
+  </section>
+</div>
+</main>
+</body>
+</html>

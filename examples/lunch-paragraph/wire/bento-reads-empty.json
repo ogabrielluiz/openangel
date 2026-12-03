@@ -1,0 +1,28 @@
+{
+  "actor": "bento",
+  "id": "bento-reads-empty",
+  "note": "Bento deletes the text it held.",
+  "request": {
+    "body": null,
+    "headers": {
+      "authorization": "Bearer oa_at_AAAAAAAAAAQ"
+    },
+    "method": "GET",
+    "path": "/openangel/permissions/p_AAAAAAAAAAk?received=2"
+  },
+  "response": {
+    "body": {
+      "answer": null,
+      "askBy": null,
+      "purpose": "Recommend weekday lunches in the Bento app",
+      "question": "What should we know about your weekday lunch tastes to recommend meals?",
+      "status": "active"
+    },
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "title": "Bento reads an empty answer"
+}

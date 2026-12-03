@@ -1,0 +1,116 @@
+use chrono::TimeDelta;
+
+use super::*;
+
+#[tokio::test]
+async fn the_owner_signs_in_and_returns_to_the_requested_path() {
+    let server = Server::start_browser(Script::new(&[FIRST, SECOND])).await;
+    let token = BENTO.token(&server.http).await;
+    let id = request(&server.http, &token).await;
+    let path = format!("{CONNECT}{id}");
+    let response = server.http.page(Method::GET, &path).send().await.unwrap();
+    assert_eq!(response.status(), 303);
+    let location = response.headers()[header::LOCATION]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(location.starts_with("/sign-in?"));
+    assert!(!response.text().await.unwrap().contains(BENTO.question));
+    let login = page(
+        server
+            .http
+            .page(Method::GET, &location)
+            .send()
+            .await
+            .unwrap(),
+        200,
+    )
+    .await;
+    assert!(login.contains(&format!("name=\"next\" value=\"{path}\"")));
+    let wrong = sign_in(&server, "wrong", &path).await;
+    assert!(!wrong.headers().contains_key(header::SET_COOKIE));
+    assert!(page(wrong, 200).await.contains("That code is not right."));
+    let right = sign_in(&server, &code(&server), &path).await;
+    assert_eq!(right.status(), 303);
+    assert_eq!(right.headers()[header::LOCATION], path);
+    let cookie = right.headers()[header::SET_COOKIE].to_str().unwrap();
+    assert!(cookie.contains("; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200"));
+    assert!(!cookie.contains("Secure"));
+    let cookie = cookie.split(';').next().unwrap();
+    let opened = server
+        .http
+        .page(Method::GET, &path)
+        .header(header::COOKIE, cookie)
+        .send()
+        .await
+        .unwrap();
+    assert!(page(opened, 200).await.contains(BENTO.question));
+}
+
+#[tokio::test]
+async fn only_sharing_paths_are_followed_after_sign_in() {
+    let server = Server::start_browser(Script::new(&[])).await;
+    let code = code(&server);
+    for next in [
+        "//other.example",
+        "/\tother.example",
+        "/permissions/p_x/stop",
+        "https://other.example/openangel/connect/r_x",
+        "/openangel/connect/r_x?mode=current",
+        "/openangel/connect/",
+        "/openangel/connect/r_x/",
+    ] {
+        let response = sign_in(&server, &code, next).await;
+        assert_eq!(response.headers()[header::LOCATION], "/");
+    }
+    let response = sign_in(&server, &code, "/openangel/connect/r_x").await;
+    assert_eq!(
+        response.headers()[header::LOCATION],
+        "/openangel/connect/r_x"
+    );
+}
+
+#[tokio::test]
+async fn the_host_gate_is_only_for_browser_routes() {
+    let server = Server::start_browser(Script::new(&[])).await;
+    let http = &server.http;
+    let token = BENTO.token(http).await;
+    let request = http
+        .page(Method::GET, "/sign-in")
+        .header(header::HOST, "other.example")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(request.status(), 403);
+    let response = http
+        .page(Method::POST, "/openangel/permissions")
+        .header(header::HOST, "other.example")
+        .bearer_auth(token)
+        .json(&BENTO.ask_body(Terms::new(60, 10)))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 201);
+}
+
+#[tokio::test]
+async fn sign_out_checks_the_form_and_expires_the_session() {
+    let visit = Visit::start(Script::new(&[])).await;
+    let home = page(visit.get("/").await, 200).await;
+    assert_eq!(visit.post("/sign-out", "csrf=wrong").await.status(), 403);
+    let response = visit
+        .post("/sign-out", &format!("csrf={}", csrf(&home)))
+        .await;
+    assert_eq!(response.status(), 303);
+    assert!(
+        response.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .contains("Max-Age=0")
+    );
+    assert_eq!(visit.get("/").await.status(), 303);
+
+    let visit = Visit::start(Script::new(&[])).await;
+    visit.server.clock.advance(TimeDelta::hours(12));
+    assert_eq!(visit.get("/").await.status(), 303);
+}

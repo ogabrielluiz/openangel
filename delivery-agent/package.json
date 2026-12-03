@@ -1,0 +1,16 @@
+{
+  "name": "bento-delivery-agent",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Bento's company agent for OpenAngel 0.2",
+  "scripts": {
+    "start": "node src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

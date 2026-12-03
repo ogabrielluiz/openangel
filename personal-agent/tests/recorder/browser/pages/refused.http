@@ -1,0 +1,31 @@
+403
+cache-control: no-store
+content-length: 470
+content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+content-type: text/html; charset=utf-8
+cross-origin-opener-policy: same-origin
+cross-origin-resource-policy: same-origin
+referrer-policy: no-referrer
+x-content-type-options: nosniff
+x-frame-options: DENY
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nothing changed</title>
+<link rel="stylesheet" href="/screen.css">
+</head>
+<body>
+<header class="bar"><a href="/">OpenAngel</a></header>
+<main>
+<div class="page">
+  <div class="column">
+    <h1 class="status">Nothing changed.</h1>
+    <div><a class="btn" href="/">Go to your agent</a></div>
+  </div>
+</div>
+</main>
+</body>
+</html>

@@ -1,0 +1,28 @@
+{
+  "actor": "tiffin",
+  "id": "tiffin-token",
+  "note": "The client credentials identify the company.",
+  "request": {
+    "body": "grant_type=client_credentials",
+    "headers": {
+      "authorization": "Basic dGlmZmluOm9hX2NzX0FBQUFBQUFBQUFV",
+      "content-type": "application/x-www-form-urlencoded"
+    },
+    "method": "POST",
+    "path": "/openangel/token"
+  },
+  "response": {
+    "body": {
+      "access_token": "oa_at_AAAAAAAAAAY",
+      "expires_in": 3600,
+      "token_type": "Bearer"
+    },
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "pragma": "no-cache"
+    },
+    "status": 200
+  },
+  "title": "Tiffin obtains a token"
+}

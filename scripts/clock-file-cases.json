@@ -1,0 +1,153 @@
+{
+ "what": "What the clock file holds, and how many seconds it adds. Both sides read the file by one rule: an optional sign, one to eleven digits, white space around them as String.prototype.trim of JavaScript takes it off, and a size of at most ten billion. Anything else adds nothing. These are the cases for the tests of both sides.",
+ "cases": [
+  {
+   "text": "3600",
+   "seconds": 3600
+  },
+  {
+   "text": "3600\n",
+   "seconds": 3600
+  },
+  {
+   "text": "-90\n",
+   "seconds": -90
+  },
+  {
+   "text": "+5",
+   "seconds": 5
+  },
+  {
+   "text": "0",
+   "seconds": 0
+  },
+  {
+   "text": "+3600",
+   "seconds": 3600
+  },
+  {
+   "text": "-3600",
+   "seconds": -3600
+  },
+  {
+   "text": "  42\t",
+   "seconds": 42
+  },
+  {
+   "text": "\u00a03600\u2029",
+   "seconds": 3600
+  },
+  {
+   "text": "\ufeff3600",
+   "seconds": 3600
+  },
+  {
+   "text": "\ufeff3600\ufeff\n",
+   "seconds": 3600
+  },
+  {
+   "text": "10000000000",
+   "seconds": 10000000000
+  },
+  {
+   "text": "-10000000000",
+   "seconds": -10000000000
+  },
+  {
+   "text": "00000000007",
+   "seconds": 7
+  },
+  {
+   "text": "",
+   "seconds": 0
+  },
+  {
+   "text": "\n",
+   "seconds": 0
+  },
+  {
+   "text": "  ",
+   "seconds": 0
+  },
+  {
+   "text": "abc",
+   "seconds": 0
+  },
+  {
+   "text": "1.5",
+   "seconds": 0
+  },
+  {
+   "text": "1e3",
+   "seconds": 0
+  },
+  {
+   "text": "12 13",
+   "seconds": 0
+  },
+  {
+   "text": "12s",
+   "seconds": 0
+  },
+  {
+   "text": "0x10",
+   "seconds": 0
+  },
+  {
+   "text": "--1",
+   "seconds": 0
+  },
+  {
+   "text": "+-1",
+   "seconds": 0
+  },
+  {
+   "text": "+",
+   "seconds": 0
+  },
+  {
+   "text": "-",
+   "seconds": 0
+  },
+  {
+   "text": "\u0663",
+   "seconds": 0
+  },
+  {
+   "text": "99999999999999",
+   "seconds": 0
+  },
+  {
+   "text": "1111111111111111111111111111111111111111",
+   "seconds": 0
+  },
+  {
+   "text": "99999999999",
+   "seconds": 0
+  },
+  {
+   "text": "10000000001",
+   "seconds": 0
+  },
+  {
+   "text": "-10000000001",
+   "seconds": 0
+  },
+  {
+   "text": "3600\u0085",
+   "seconds": 0
+  },
+  {
+   "text": "\u00853600",
+   "seconds": 0
+  },
+  {
+   "text": "3 600",
+   "seconds": 0
+  },
+  {
+   "text": "3600,0",
+   "seconds": 0
+  }
+ ]
+}

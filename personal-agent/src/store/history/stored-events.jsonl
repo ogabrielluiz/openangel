@@ -1,0 +1,18 @@
+# Schema version 19. A change to these records needs a new schema version.
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":null,"request":"r_sample","kind":"requested","question":"Any lunch preferences?","purpose":"Recommend lunch","account":"ana@mail.example","lastsSeconds":60,"stopWithinSeconds":10,"decideBy":"2026-12-01T12:15:00Z"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"shared","mode":"shareOnce"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":null,"request":"r_sample","kind":"notShared"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":null,"request":"r_sample","kind":"requestExpired"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"read","version":1,"received":1,"highestReceived":1}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"version","version":1,"text":"I like soup.","author":"person"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"setAside"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"held","id":"h_sample","text":"I like soup.","reason":"unsure"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"heldSent","id":"h_sample","version":1}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"heldDropped","id":"h_sample"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"heldDiscarded","id":"h_sample"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"revoked"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"expired"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"unreadRemoved"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"version","version":2,"text":"Salad today.","author":"personalAgent"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"read","version":null,"received":null,"highestReceived":0}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"held","id":"h_sample","text":"I like soup.","reason":"withoutNote"}

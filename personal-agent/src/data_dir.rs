@@ -1,0 +1,152 @@
+use std::{
+    fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError},
+    io::{self, Write},
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
+    path::Path,
+    sync::Mutex,
+};
+
+use rusqlite::{Connection, OpenFlags, config::DbConfig};
+
+use crate::{ports::IdSource, store};
+
+pub(crate) const OWNER_TOKEN_FILE: &str = "owner-token";
+
+pub(crate) struct DataDir {
+    pub(crate) database: Mutex<Connection>,
+    pub(crate) owner_token: String,
+    _lock: File,
+}
+
+impl DataDir {
+    pub(crate) fn open(
+        directory: &Path,
+        ids: &dyn IdSource,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        let path = directory.join("openangel.sqlite");
+        let lock = open_lock(directory, &path)?;
+        match lock.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
+                return Err(format!("data directory {} is in use", directory.display()).into());
+            }
+            Err(TryLockError::Error(error)) => {
+                return Err(format!(
+                    "cannot lock data directory {}: {error}",
+                    directory.display()
+                )
+                .into());
+            }
+        }
+        check_existing_database(&path)?;
+        lock.set_permissions(Permissions::from_mode(0o600))?;
+        private_file(&path)?;
+        let mut database = Connection::open(path)?;
+        let state = store::check_database(&database)?;
+        store::initialize(&mut database, state)?;
+        let owner_token = owner_token(directory, ids)?;
+        Ok(Self {
+            database: Mutex::new(database),
+            owner_token,
+            _lock: lock,
+        })
+    }
+}
+
+fn open_lock(
+    directory: &Path,
+    database: &Path,
+) -> Result<File, Box<dyn std::error::Error + Send + Sync>> {
+    let path = directory.join("lock");
+    match File::open(&path) {
+        Ok(lock) => return Ok(lock),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+
+    if let Err(probe_error) = check_existing_database(database) {
+        return match File::open(&path) {
+            Ok(lock) => Ok(lock),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Err(probe_error),
+            Err(error) => Err(error.into()),
+        };
+    }
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)?;
+    match OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+    {
+        Ok(lock) => Ok(lock),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(File::open(&path)?),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn check_existing_database(
+    path: &Path,
+) -> Result<store::Database, Box<dyn std::error::Error + Send + Sync>> {
+    let path = match fs::canonicalize(path) {
+        Ok(path) => path,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(store::Database::Empty),
+        Err(error) => return Err(error.into()),
+    };
+    let mut wal = path.as_os_str().to_owned();
+    wal.push("-wal");
+    let database = if Path::new(&wal).try_exists()? {
+        // An exclusive SQLite lock lets this probe read the WAL with an in-memory index.
+        let database = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        database.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
+        database.execute_batch("PRAGMA query_only = ON; PRAGMA locking_mode = EXCLUSIVE;")?;
+        database
+    } else {
+        let mut uri = url::Url::from_file_path(path).map_err(|()| "Invalid database path.")?;
+        uri.query_pairs_mut().append_pair("immutable", "1");
+        Connection::open_with_flags(
+            uri.as_str(),
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
+        )?
+    };
+    store::check_database(&database)
+}
+
+fn private_file(path: &Path) -> io::Result<File> {
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path)?;
+    file.set_permissions(Permissions::from_mode(0o600))?;
+    Ok(file)
+}
+
+fn owner_token(directory: &Path, ids: &dyn IdSource) -> io::Result<String> {
+    let path = directory.join(OWNER_TOKEN_FILE);
+    match fs::set_permissions(&path, Permissions::from_mode(0o600)) {
+        Ok(()) => {
+            let token = fs::read_to_string(path)?.trim().to_owned();
+            if token.is_empty() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Owner token is empty.",
+                ));
+            }
+            Ok(token)
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let token = format!("oa_owner_{}", ids.opaque());
+            let mut file = tempfile::NamedTempFile::new_in(directory)?;
+            writeln!(file, "{token}")?;
+            file.as_file().sync_all()?;
+            file.persist_noclobber(path)?;
+            File::open(directory)?.sync_all()?;
+            Ok(token)
+        }
+        Err(error) => Err(error),
+    }
+}

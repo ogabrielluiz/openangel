@@ -1,0 +1,28 @@
+{
+  "actor": "tiffin",
+  "id": "tiffin-reads-expired",
+  "note": "The permission has expired and the token still works.",
+  "request": {
+    "body": null,
+    "headers": {
+      "authorization": "Bearer oa_at_AAAAAAAAAAY"
+    },
+    "method": "GET",
+    "path": "/openangel/permissions/p_AAAAAAAAAAo?received=1"
+  },
+  "response": {
+    "body": {
+      "answer": null,
+      "askBy": "2026-12-01T12:01:00Z",
+      "purpose": "Plan the weekly dinner menu in Tiffin",
+      "question": "What should we know about your dinner tastes to plan your weekly menu?",
+      "status": "expired"
+    },
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "title": "Tiffin reads at its deadline"
+}

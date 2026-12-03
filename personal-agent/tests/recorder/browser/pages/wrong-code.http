@@ -1,0 +1,35 @@
+200
+cache-control: no-store
+content-length: 875
+content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+content-type: text/html; charset=utf-8
+cross-origin-opener-policy: same-origin
+cross-origin-resource-policy: same-origin
+referrer-policy: no-referrer
+x-content-type-options: nosniff
+x-frame-options: DENY
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in</title>
+<link rel="stylesheet" href="/screen.css">
+</head>
+<body>
+<header class="bar"><a href="/">OpenAngel</a></header>
+<main>
+<form class="page" method="post" action="/sign-in">
+  <div class="column">
+    <h1 class="status">Sign in to your agent</h1>
+    <p class="error">That code is not right.</p>
+    <label class="field"><span class="label">Owner code</span><input type="password" name="code" autocomplete="current-password" required></label>
+    <p class="note">The code is in the file <b>owner-token</b>, in your agent’s data folder.</p>
+    <div><button class="btn btn--go">Sign in</button></div>
+    <input type="hidden" name="next" value="/openangel/connect/r_AAAAAAAAAAc">
+  </div>
+</form>
+</main>
+</body>
+</html>

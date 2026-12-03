@@ -1,0 +1,32 @@
+{
+  "actor": "bento",
+  "id": "bento-first-read",
+  "note": "Bento sends the request handle it kept in the browser session.",
+  "request": {
+    "body": null,
+    "headers": {
+      "authorization": "Bearer oa_at_AAAAAAAAAAQ"
+    },
+    "method": "GET",
+    "path": "/openangel/permissions/p_AAAAAAAAAAk?request=r_AAAAAAAAAAc"
+  },
+  "response": {
+    "body": {
+      "answer": {
+        "text": "I like Thai curries and noodle soups for lunch.",
+        "useBy": "2026-12-02T12:00:05Z",
+        "version": 1
+      },
+      "askBy": null,
+      "purpose": "Recommend weekday lunches in the Bento app",
+      "question": "What should we know about your weekday lunch tastes to recommend meals?",
+      "status": "active"
+    },
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "title": "Bento reads version 1"
+}

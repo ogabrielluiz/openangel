@@ -1,0 +1,32 @@
+{
+  "actor": "bento",
+  "id": "bento-asks-again",
+  "note": "A new request has its own handle and deadline.",
+  "request": {
+    "body": {
+      "account": "ana@mail.example",
+      "lastsSeconds": 2592000,
+      "purpose": "Recommend weekday lunches in the Bento app",
+      "question": "What should we know about your weekday lunch tastes to recommend meals?",
+      "stopWithinSeconds": 86400
+    },
+    "headers": {
+      "authorization": "Bearer oa_at_AAAAAAAAAAQ",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/openangel/permissions"
+  },
+  "response": {
+    "body": {
+      "decideBy": "2026-12-01T12:16:00Z",
+      "request": "r_AAAAAAAAAAs"
+    },
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json"
+    },
+    "status": 201
+  },
+  "title": "Bento starts another request"
+}

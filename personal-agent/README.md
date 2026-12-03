@@ -1,0 +1,278 @@
+# OpenAngel personal agent
+
+The personal agent serves [OpenAngel 0.2](../spec/openangel.md). A company obtains a bearer token, sends a request, and reads the resulting permission after the person agrees. The [recorded exchanges](../examples/lunch-paragraph/README.md) show the company messages and the address the browser returns to. The person reviews the request and decides what to share in their agent's browser pages.
+
+## Run locally
+
+```sh
+make serve DATA_DIR=data
+```
+
+The default listener is `127.0.0.1:8787`. The binary accepts `serve --listen <address> --data-dir <path>`. Use a loopback address and port `0` to let the OS pick a free port. The server prints the bound address and owner token file path. For deployment, put the loopback listener behind an HTTPS reverse proxy.
+
+The data directory holds the owner token in `owner-token`, a lock, and SQLite. The agent opens a new database or one with the current schema version. To use this release with an older database, keep the old directory and start with a new data directory. If the database was written by a newer version, open it with that version.
+
+
+## Browser pages
+
+Sign in with the code in the data directory's `owner-token` file. Open `/openangel/connect/{request}` to review a company's question, choose which sentences to share, and choose how long to share them. The home page lists permissions and links to their details and stop controls.
+
+Use **Tell your agent** and **Keep this note** on the home page to add a private note. The agent trims the surrounding whitespace and requires one nonempty line of at most 500 Unicode code points. The notes appear newest first. For an answer you keep current, a new note can contribute to a later version under the usual sharing rules. The owner's JSON route keeps its own limits.
+
+When you open a request, the agent saves the list of notes for the draft and starts writing. While it writes, the page locks the sharing options and reloads every two seconds. A ready draft lets you choose sentences. If writing fails, use **Try again**. An unfinished request resumes with the same notes and exclusions after a restart. **Don’t share** works throughout.
+
+To leave out one preference when a sentence combines several, open **Leave out a preference**. Choose the notes to exclude and click **Update preview**. The agent writes from the remaining notes and checks that the new text leaves out what you removed. Review the new preview and click **Share** when it shows what you want the company to receive. If the agent cannot confirm the exclusions, you can try again or decline.
+
+The browser pages use the listen address as their origin. Set `--origin` to the agent's own HTTPS origin when it sits behind a proxy. The origin must have no credentials, path, query, or fragment.
+The pages use the machine's time zone by default. Set `--time-zone UTC` or supply a fixed offset such as `--time-zone=-03:00`.
+
+Run `make screens` from the repository root for a local Bento example. It saves six pages and four renders of each under `target/`, prints a second open request and the owner code, and serves both sides until interrupted. Rendering uses the local headless Chrome.
+
+## Keep an answer current
+
+The first shared version is exactly what you approve. If you choose **Keep current**,
+a later text can reach the company before you have seen it. When you removed nothing,
+the agent skips the check. When the check says a text is clear, the agent can send
+it without asking you.
+
+You decide whether to share each of these texts.
+
+- The first text.
+- Every new text after you typed an answer yourself.
+- Every new text after you set the answer aside.
+- Every text the check is unsure of or cannot check.
+- Every text written without a note your current answer comes from.
+
+The agent calls its model only when it has a note it may send that is newer
+than every note it used last time. If you
+set the first answer aside before the company said any version arrived, the
+agent can write from the same notes and ask you to approve the text. A new
+text waits until the company says it got the current one and until
+`lastsSeconds` have passed since that one took effect. A company read never waits for the model.
+A draft with the same text or the same cited notes leaves the current version
+in place.
+
+Each note keeps its number. The agent leaves excluded notes out of later drafts
+for that permission. If you remove a sentence, the notes it came from also stay
+out, even if a sentence you kept came from the same note. The agent first picks up to 25 notes and 4,000 characters
+from the notes behind the current answer, newest first. It then fills the rest
+with the newest notes that fit, including notes it passed over the first time.
+It sends up to 50 notes and 8,000 characters in note number order. If a draft
+leaves out a note behind the current answer, the new text waits for you. This
+keeps happening while a note behind the current answer is left out. You can
+send a waiting text drawn from few enough notes to fit (25 notes and 4,000
+characters always fit), type an answer yourself (every later text then waits
+for you), or stop sharing. A new note that finds no room brings no call by
+itself. Only a note longer than 4,000 characters can find no room. A note behind
+the current answer can also say something you removed if the removed
+sentence cited a different note. Whenever that note is sent, the check is the
+only safeguard against a version that repeats what you removed.
+
+If you excluded a note or removed a sentence, the agent asks the model whether
+each new sentence tells what you removed. The check receives the excluded note
+text, the removed sentences, and the numbered proposed sentences. A text waits for you if any verdict says it tells,
+if a verdict is missing, or if the check fails. Sentences from a file cite no
+notes, so removing one does not take any notes out. The file drafter cannot
+answer the check, so every later proposed version waits for you on a permission
+with a removed sentence.
+
+The permission page shows the waiting text and why it needs your approval.
+Choose **Send to** and the company's name to send that text at once and restart the wait. Choose
+**Don't send** to leave the current answer in place. The agent won't write
+again from the same notes after you decline a text. You can also stop sharing
+from the page. The owner's JSON routes let you write an answer yourself or
+set it aside. Revising, setting the answer aside, or stopping sharing throws
+away any waiting text and any text the agent was writing.
+
+A failed draft leaves the answer in place. As long as the permission is in
+the same state, the agent waits at least ten minutes from the failure on its
+clock before trying again, even if the clock moved back during the call. A
+restart clears that wait. The first empty draft counts as a failure. After
+two empty drafts from the same notes, the agent remembers those notes and
+waits for a newer note before calling again. With no notes to send, it makes
+no call and leaves the answer in place.
+
+Only you can set the answer aside in this version of the agent. Notes can't
+be removed after sharing yet. The automatic set-aside in contract rule 14
+and the last sentence of rule 12 need support for removing notes after sharing.
+
+The check is a small model's judgment about each sentence separately. Two
+sentences can together tell something that neither tells on its own. The
+model measurements covered one removed sentence and up to twelve notes. They
+didn't test more than one removed sentence, a note with two facts, or larger
+sets of notes.
+
+A live run of later versions and removing a sentence from an already shared
+answer on the permission page are planned separately.
+
+## Move the clock for a demo
+
+Pass `--clock-offset-file <path>` to `openangel-agent serve`. For a demo with
+Bento, point `BENTO_CLOCK_OFFSET_FILE` and this flag at the same file. The personal
+agent reads it each time it needs the time, and while it waits for a deadline it
+checks at least every 250 milliseconds. Without the flag the agent uses real time.
+
+The file adds a number of seconds to real time. Use an optional `+` or `-` followed
+by one to eleven ASCII digits, with optional whitespace around the number. The
+magnitude must be at most 10,000,000,000. An absent, empty, unreadable, or invalid
+file adds zero. Both sides read the file by this one rule, so one file moves both
+clocks by the same amount.
+
+Always replace the file. Write a new file beside it and rename it over the old
+one. Writing in place can expose an empty file and move both clocks back to real
+time until the write finishes. For example, to move both clocks 30 days ahead
+when their file is `demo-offset`, run:
+
+```sh
+printf '%s\n' 2592000 > demo-offset.next
+mv demo-offset.next demo-offset
+```
+
+The moved time governs sessions, tokens, request deadlines, share-once expiry,
+when a version is due, and when the agent tries again after a failed model call.
+Model call limits, the elapsed seconds in model log lines, and the waiting
+page's two-second reload use real time.
+
+Moving the clock back makes nothing new due and preserves what was written
+while the clock was ahead. Versions that took effect, reads, and history stay.
+Open requests and unread permissions removed when their decision deadline
+passed stay gone. Share-once permissions whose end was recorded stay ended.
+Sessions cleared by a sign-in and tokens cleared by getting a new token stay
+gone. A session or token that nothing cleared can work again once the clock
+reads a time before its expiry. Retry and version due times are evaluated
+against the moved clock, so a due time can be in the future again. If the clock
+moves back while a call is running and a new call would have to wait, the
+agent discards the running call's result. A failure counts for ten minutes
+from the time on the agent's clock when it happened. If you move the clock back to
+before a failure, the wait grows by as much.
+
+History stays in the order it was written. Reads and versions use the time the
+agent saw when it wrote them. Expirations are recorded at their deadlines.
+After a move back, a later history entry can show an earlier time.
+
+Use the flag only for demos and tests. It deliberately breaks the contract's
+rule that a deployment keep its clock within 30 seconds of true time. Never
+use it with a real company. The first startup line names the file and says
+the clock can move. The pages show the moved time without any indication.
+
+## Draft on this machine
+
+Set these flags on `openangel-agent serve`.
+
+| Flag | What it does |
+| --- | --- |
+| `--draft-endpoint` | Base URL of a local OpenAI-compatible HTTP server, such as `http://127.0.0.1:18841/v1`. |
+| `--draft-model` | Model name, required with the endpoint. |
+| `--draft-key-file` | Optional file containing a bearer key. The agent reads and trims it at startup. |
+| `--draft-effort` | `none`, `minimal`, `low`, `medium`, or `high`. Defaults to `low`. |
+| `--draft-timeout-seconds` | Whole seconds allowed per call, starting when it takes its turn. Defaults to 120. |
+| `--draft-file` | Fixed draft with one sentence per line. Use it without a model endpoint. |
+
+The model receives the company's question and purpose and up to 50 eligible notes,
+listed oldest first under their fixed numbers. For a first draft the agent picks
+the newest notes that fit within 8,000 characters. For later drafts, it starts
+with the newest eligible notes behind the current answer that fit within 25
+notes and 4,000 characters. The remaining space goes to the newest eligible
+notes that fit, including notes behind the answer passed over in the first
+part. The agent replaces line breaks with spaces before sending each note.
+The draft message omits the account line and sharing terms. Without a file or endpoint,
+the agent produces an empty draft.
+
+The endpoint must use plain HTTP to a loopback IP address because the agent sends
+private text there. A loopback port forwarded to another machine defeats that
+protection. The agent makes one model call at a time across drafting and checking.
+A waiting page goes ahead of queued background work. A call already running keeps
+its turn, so a page can wait for that call. The agent closes a first draft call
+when its request ends and closes any call when it reaches its limit. The model
+server may continue working after the agent drops its connection. A reply over
+one mebibyte counts as a failure.
+
+The agent logs the request ID for a first draft and the permission ID for later
+drafts and checks. Each line has the outcome, seconds, and sentence count. Private
+text and the bearer key stay out of the log. A failed first draft can be retried
+from the page or by reopening the request after a restart.
+
+`make draft-live` uses a temporary data directory and three example notes. Set `DRAFT_ENDPOINT`, `DRAFT_MODEL`, and `DRAFT_KEY_FILE` to choose a local server. Their defaults use Inkling on port 18841. Set `DRAFT_KEY_FILE=` for a server that accepts calls without a key.
+
+### Draft with Claude Code
+
+Install Claude Code, sign in using its standard configuration directory, and make sure
+`claude` is on your `PATH`. The adapter passes only the home, executable path, user,
+locale, and temporary-directory environment variables to Claude. API keys, provider
+overrides, custom configuration-directory variables, and proxy variables are not forwarded.
+From the repository root, start the loopback adapter in one terminal.
+
+```sh
+make claude-server
+```
+
+The adapter creates a private bearer key at `~/.local/share/openangel/claude-adapter.key`
+on first use. In a second terminal, select Claude Code for the live drafting check.
+
+```sh
+make draft-live \
+  DRAFT_ENDPOINT=http://127.0.0.1:18842/v1 \
+  DRAFT_MODEL=claude-sonnet-5-5 \
+  DRAFT_KEY_FILE="$HOME/.local/share/openangel/claude-adapter.key"
+```
+
+Use the same variables with `make demo` or `make demo-live`. For `openangel-agent serve`,
+pass those values to `--draft-endpoint`, `--draft-model`, and `--draft-key-file`.
+The adapter supports `low`, `medium`, and `high` effort. It accepts OpenAngel's fixed
+`max_tokens` field for compatibility and bounds the reply by bytes and time.
+
+Anthropic processes the supplied drafting notes and exclusion-check text in the cloud.
+The adapter starts one Claude Code call at a time with tools disabled. An abandoned
+request, including one waiting behind another call, may still run until its own
+110-second deadline. Ctrl+C stops the adapter and its active call. Failure logs contain
+only fixed labels, never prompts or provider error text. The server targets macOS and
+Linux; one slow local connection can delay other requests. Run `make test-claude-server`
+to test it with a fake CLI.
+
+## Owner API
+
+All owner calls require `Authorization: Bearer <owner-token>`. JSON bodies use `Content-Type: application/json` and may be at most 64 KiB. Malformed JSON returns 400, an invalid member returns 422, and an oversized body returns 413.
+
+### Register a company
+
+`POST /owner/clients` accepts the company name, an identifier of 1 to 128 ASCII letters, digits, hyphens, or underscores, and a fixed return address. Use HTTPS or loopback HTTP. The address must have no credentials, query, or fragment. An existing client identifier returns 409.
+
+```json
+{"clientId":"bento","name":"Bento","returnAddress":"https://bento.example/agent/return"}
+```
+
+The 201 response gives `clientId` and `clientSecret`. Give the company those credentials and the personal agent origin.
+
+### Review and decide a request
+
+`GET /owner/requests/{request}` returns the company's `client` name and ID, the `question`, `purpose`, `account`, `lastsSeconds`, `stopWithinSeconds`, and `decideBy`. A request is available for 15 minutes and can be decided once. Unknown, decided, and expired requests return the same 404.
+
+Send `POST /owner/requests/{request}` with one of these decisions.
+
+```json
+{"decision":"share","text":"I like Thai curries and noodle soups for lunch.","mode":"keepCurrent"}
+```
+
+```json
+{"decision":"doNotShare"}
+```
+
+A share decision requires `mode`. Use `shareOnce` to share once. A yes creates the permission and its first version in a single transaction. Both decisions return 200 with a `returnTo` URL containing `request` and, after a yes, `permission`. Send the browser to that address. The company first reads the permission with `?request=<handle>` before `decideBy`, then sends its highest retained version as `?received=<version>`. An unread permission is removed at `decideBy`.
+
+Both periods are whole seconds from 1 to 2592000. A share-once permission expires `lastsSeconds` after the first approval. In either mode each answer has a `useBy` of the read time plus `stopWithinSeconds`, capped at the permission's expiry when it has one.
+
+### View and change permissions
+
+| Request | Result |
+| --- | --- |
+| `GET /owner/permissions` | List permissions. Filter with `?status=active`, `revoked`, or `expired`. |
+| `POST /owner/answers/{id}` | Approve the exact text in `{"text":"..."}` as the next version in either mode. It takes effect immediately. |
+| `DELETE /owner/answers/{id}` | Set the answer aside. The permission stays active with no answer until the person approves new text or the permission ends. |
+| `GET /owner/answers/{id}` | List versions with their exact text, `effectiveAt`, and `author`. The author is `person` for approved text and `personalAgent` for automatic versions. |
+| `DELETE /owner/permissions/{id}` | Revoke an active permission immediately. A permission that has ended or was already revoked keeps its status. |
+| `GET /owner/history` | Read flat activity records for requests, decisions, reads, versions, held text and its outcome, answers set aside, revocations, expiries, and unread permissions removed at `decideBy`. |
+| `GET /owner/notes`, `POST /owner/notes` | List private notes or add one with `{"text":"..."}`. |
+
+A read row records `version` sent, `received` reported by the company, and `highestReceived` accepted so far. A reported value above the highest version already sent is recorded and does not advance `highestReceived`. Version rows preserve the exact text, including for permissions removed before their first read. A `held` row records the proposed text, its ID, and the reason. The resulting row is `heldSent`, `heldDropped`, or `heldDiscarded` if another owner action superseded it. The hold reasons are `unsure`, `personAside`, `typed`, and `withoutNote`. `setAside` records the owner's action.
+
+History returns `entries` and `after`. Pass `?after=<row>` with the returned row number for the next page. A null value means the page contains the newest row. The default page holds 50 entries and the maximum is 100.

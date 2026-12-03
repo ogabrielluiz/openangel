@@ -1,0 +1,27 @@
+{
+  "actor": "tiffin",
+  "id": "tiffin-reads-bento-id",
+  "note": "The token belongs to a different company.",
+  "request": {
+    "body": null,
+    "headers": {
+      "authorization": "Bearer oa_at_AAAAAAAAAAY"
+    },
+    "method": "GET",
+    "path": "/openangel/permissions/p_AAAAAAAAAAk?request=r_AAAAAAAAAAc"
+  },
+  "response": {
+    "body": {
+      "detail": "Permission unavailable.",
+      "status": 404,
+      "title": "Not Found",
+      "type": "about:blank"
+    },
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/problem+json"
+    },
+    "status": 404
+  },
+  "title": "Tiffin tries Bento's permission"
+}

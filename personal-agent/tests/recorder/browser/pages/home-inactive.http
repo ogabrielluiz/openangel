@@ -1,0 +1,47 @@
+200
+cache-control: no-store
+content-length: 1482
+content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+content-type: text/html; charset=utf-8
+cross-origin-opener-policy: same-origin
+cross-origin-resource-policy: same-origin
+referrer-policy: no-referrer
+x-content-type-options: nosniff
+x-frame-options: DENY
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What you share</title>
+<link rel="stylesheet" href="/screen.css">
+</head>
+<body>
+<header class="bar"><a href="/">OpenAngel</a><form method="post" action="/sign-out"><input type="hidden" name="csrf" value="AAAAAAAAAAQ"><button>Sign out</button></form></header>
+<main>
+<div class="page">
+  <section class="sub">
+    <p class="label">Shared with</p>
+    <ul class="list">
+      <li><a href="/permissions/p_AAAAAAAAAAs"><b>Bento</b><span>Ended on Tue 1 Dec</span></a></li>
+      <li><a href="/permissions/p_AAAAAAAAAAk"><b>Bento</b><span>You stopped sharing</span></a></li>
+    </ul>
+  </section>
+  <form class="column" method="post" action="/notes">
+    <input type="hidden" name="csrf" value="AAAAAAAAAAQ">
+    <label class="field"><span class="label">Tell your agent</span><input type="text" name="text" maxlength="500" required></label>
+    <p class="note">Your agent keeps this as a note. Where you keep an answer current, a note that answers the company’s question can appear in a later version.</p>
+    <div><button class="btn">Keep this note</button></div>
+  </form>
+  <section class="sub">
+    <p class="label">Your notes, newest first</p>
+    <ul class="hold">
+      <li>I crave improbable cobalt confetti dumplings</li>
+      <li>I often get curry with coworkers on Fridays.</li>
+    </ul>
+  </section>
+</div>
+</main>
+</body>
+</html>

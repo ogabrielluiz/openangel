@@ -1,0 +1,27 @@
+[package]
+name = "openangel-conformance"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "openangel-recipient-check"
+path = "src/bin/check/main.rs"
+
+[[bin]]
+name = "openangel-reference-recipient"
+path = "src/bin/reference/main.rs"
+
+[dependencies]
+axum = "0.8.9"
+base64 = "0.23.1"
+futures-util = { version = "0.3.34", default-features = false }
+getrandom = "0.4.3"
+mime = "0.3.17"
+chrono = { version = "0.4.45", features = ["serde"] }
+clap = { version = "4.6.10", features = ["derive"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "time", "sync"] }
+url = "2.5.9"

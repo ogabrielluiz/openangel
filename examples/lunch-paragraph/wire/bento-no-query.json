@@ -1,0 +1,27 @@
+{
+  "actor": "bento",
+  "id": "bento-no-query",
+  "note": "The reply is identical to the read with the wrong request.",
+  "request": {
+    "body": null,
+    "headers": {
+      "authorization": "Bearer oa_at_AAAAAAAAAAQ"
+    },
+    "method": "GET",
+    "path": "/openangel/permissions/p_AAAAAAAAAAk"
+  },
+  "response": {
+    "body": {
+      "detail": "Permission unavailable.",
+      "status": 404,
+      "title": "Not Found",
+      "type": "about:blank"
+    },
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/problem+json"
+    },
+    "status": 404
+  },
+  "title": "Bento reads without a query"
+}

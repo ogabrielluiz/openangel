@@ -1,0 +1,32 @@
+{
+  "actor": "tiffin",
+  "id": "tiffin-first-read",
+  "note": "The answer's use deadline comes before the permission expires.",
+  "request": {
+    "body": null,
+    "headers": {
+      "authorization": "Bearer oa_at_AAAAAAAAAAY"
+    },
+    "method": "GET",
+    "path": "/openangel/permissions/p_AAAAAAAAAAo?request=r_AAAAAAAAAAg"
+  },
+  "response": {
+    "body": {
+      "answer": {
+        "text": "I prefer vegetable stews and grilled fish for dinner.",
+        "useBy": "2026-12-01T12:00:20Z",
+        "version": 1
+      },
+      "askBy": "2026-12-01T12:01:00Z",
+      "purpose": "Plan the weekly dinner menu in Tiffin",
+      "question": "What should we know about your dinner tastes to plan your weekly menu?",
+      "status": "active"
+    },
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "title": "Tiffin reads its share-once answer"
+}

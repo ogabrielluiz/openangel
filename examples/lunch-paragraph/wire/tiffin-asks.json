@@ -1,0 +1,32 @@
+{
+  "actor": "tiffin",
+  "id": "tiffin-asks",
+  "note": "The proposed dinner terms allow a 60-second share and a 15-second use deadline after each read.",
+  "request": {
+    "body": {
+      "account": "ana@mail.example",
+      "lastsSeconds": 60,
+      "purpose": "Plan the weekly dinner menu in Tiffin",
+      "question": "What should we know about your dinner tastes to plan your weekly menu?",
+      "stopWithinSeconds": 15
+    },
+    "headers": {
+      "authorization": "Bearer oa_at_AAAAAAAAAAY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/openangel/permissions"
+  },
+  "response": {
+    "body": {
+      "decideBy": "2026-12-01T12:15:00Z",
+      "request": "r_AAAAAAAAAAg"
+    },
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json"
+    },
+    "status": 201
+  },
+  "title": "Tiffin asks for a dinner permission"
+}

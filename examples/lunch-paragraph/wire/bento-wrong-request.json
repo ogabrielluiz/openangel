@@ -1,0 +1,27 @@
+{
+  "actor": "bento",
+  "id": "bento-wrong-request",
+  "note": "The permission is unavailable with this handle.",
+  "request": {
+    "body": null,
+    "headers": {
+      "authorization": "Bearer oa_at_AAAAAAAAAAQ"
+    },
+    "method": "GET",
+    "path": "/openangel/permissions/p_AAAAAAAAAAk?request=r_AAAAAAAAAAg"
+  },
+  "response": {
+    "body": {
+      "detail": "Permission unavailable.",
+      "status": 404,
+      "title": "Not Found",
+      "type": "about:blank"
+    },
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/problem+json"
+    },
+    "status": 404
+  },
+  "title": "Bento reads with the wrong request"
+}
