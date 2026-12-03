@@ -4,7 +4,7 @@ OpenAngel lets an app ask your personal agent one question for a stated purpose.
 
 For example, a lunch app could ask what you like to eat on weekdays. You could approve “I like soups and sandwiches.” The app can read that answer until its use deadline. If you enable **Keep current**, a later version can reach the app automatically. When you stop sharing, a cooperating app discards its copy on learning of the stop or when its deadline expires. [Follow the exchange](examples/lunch-paragraph/README.md).
 
-**Draft status.** This first public edition is tagged `v0.2.0-draft.1`. Its wire specification is the text used in the interoperability assessment. A separate Go implementation exchanged answers with both tested recipients. Its Share and Stop sharing buttons failed in Chrome even though the automated recipient check passed on a repeat run. [Interoperability results](INTEROPERABILITY.md).
+**Draft status.** The current public edition is tagged `v0.2.0-draft.2` and includes the Apache 2.0 license. Its wire specification is the text used in the interoperability assessment. A separate Go implementation exchanged answers with both tested recipients. Its Share and Stop sharing buttons failed in Chrome even though the automated recipient check passed on a repeat run. [Interoperability results](INTEROPERABILITY.md).
 
 ## Read or try the draft
 
@@ -17,7 +17,7 @@ Run the local walkthrough with Rust (the toolchain is pinned for rustup), Node.j
 ```sh
 git clone https://github.com/ogabrielluiz/openangel.git
 cd openangel
-git switch --detach v0.2.0-draft.1
+git switch --detach v0.2.0-draft.2
 make demo-check
 ```
 
@@ -32,3 +32,7 @@ The protocol's privacy boundary describes what the company receives. An owner ca
 Implementation reports and questions about ambiguous requirements are welcome in [GitHub Issues](https://github.com/ogabrielluiz/openangel/issues). Include the draft tag and the behavior you expected. Use synthetic examples and remove credentials from reports.
 
 The name draws on the guardian angel idea in Scott Alexander's [Against Against Handover](https://www.astralcodexten.com/p/against-against-handover) and Gwern's [Guardian Angels](https://gwern.net/guardian-angel).
+
+## License
+
+OpenAngel's original specification, documentation, examples, and source code are licensed under the [Apache License, Version 2.0](LICENSE). This grant also covers those materials as published in [the first public draft](https://github.com/ogabrielluiz/openangel/releases/tag/v0.2.0-draft.1). Third-party materials retain their respective licenses. See [third-party notices](THIRD-PARTY-NOTICES.md).
