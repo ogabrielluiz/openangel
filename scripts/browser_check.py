@@ -46,10 +46,11 @@ def ready(process, url, expected=200):
 
 
 def recipient_state(path):
-    if not path.exists():
+    try:
+        header, _, text = path.read_text().partition("\n")
+        return json.loads(header), text
+    except (FileNotFoundError, json.JSONDecodeError):
         return {}, ""
-    header, _, text = path.read_text().partition("\n")
-    return json.loads(header), text
 
 
 def owner_call(agent, code, path, body=None):
@@ -145,7 +146,7 @@ def check(folder, stack, go_binary, chrome, observations):
     else:
         page.get_by_role("textbox", name="New text").fill(SOUPS)
         submit(page, "Use this text from now on")
-    verify_held(state_file, 2, SOUPS)
+    require(verify_held(state_file, 2, SOUPS) == permission, "The update belonged to a different permission.")
     observations["bento_v2_matches_update"] = True
     if rust:
         page.get_by_role("link", name=re.compile("Bento")).click()
@@ -153,7 +154,7 @@ def check(folder, stack, go_binary, chrome, observations):
 
     def revoked():
         state, text = recipient_state(state_file)
-        return state.get("held", {}).get("kind") == "revoked" and text == ""
+        return state.get("id") == permission and state.get("held", {}).get("kind") == "revoked" and text == ""
 
     wait_for("Bento's scheduled read to clear the held answer", revoked, STOP_WITHIN + 2)
     events = [row for row in owner_call(agent, code, "/owner/history")["entries"]
