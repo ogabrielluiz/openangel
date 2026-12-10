@@ -16,6 +16,10 @@ impl FromStr for Origin {
 }
 
 impl Origin {
+    pub(crate) fn is_loopback(&self) -> bool {
+        loopback(&self.0)
+    }
+
     pub(crate) fn url(&self) -> &Url {
         &self.0
     }
@@ -55,15 +59,19 @@ fn web_address(raw: &str) -> Option<Url> {
         return None;
     }
     let url = Url::parse(raw).ok()?;
-    let loopback = match url.host()? {
-        Host::Ipv4(ip) => ip.is_loopback(),
-        Host::Ipv6(ip) => ip.is_loopback(),
-        Host::Domain(_) => false,
-    };
-    ((url.scheme() == "https" || (url.scheme() == "http" && loopback))
+    url.host()?;
+    ((url.scheme() == "https" || (url.scheme() == "http" && loopback(&url)))
         && url.username().is_empty()
         && url.password().is_none()
         && url.query().is_none()
         && url.fragment().is_none())
     .then_some(url)
+}
+
+fn loopback(url: &Url) -> bool {
+    match url.host() {
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
+        _ => false,
+    }
 }

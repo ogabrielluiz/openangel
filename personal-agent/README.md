@@ -10,12 +10,12 @@ make serve DATA_DIR=data
 
 The default listener is `127.0.0.1:8787`. The binary accepts `serve --listen <address> --data-dir <path>`. Use a loopback address and port `0` to let the OS pick a free port. The server prints the bound address and owner token file path. For deployment, put the loopback listener behind an HTTPS reverse proxy.
 
-The data directory holds the owner token in `owner-token`, a lock, and SQLite. The agent opens a new database or one with the current schema version. To use this release with an older database, keep the old directory and start with a new data directory. If the database was written by a newer version, open it with that version.
+The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and SQLite. The agent opens a new database or one with the current schema version. To use this release with an older database, keep the old directory and start with a new data directory. If the database was written by a newer version, open it with that version.
 
 
 ## Browser pages
 
-Sign in with the code in the data directory's `owner-token` file. Open `/openangel/connect/{request}` to review a company's question, choose which sentences to share, and choose how long to share them. The home page lists permissions and links to their details and stop controls.
+Sign in with the code in the data directory's `sign-in-code` file. Open `/openangel/connect/{request}` to review a company's question, choose which sentences to share, and choose how long to share them. The home page lists permissions and links to their details and stop controls.
 
 Use **Tell your agent** and **Keep this note** on the home page to add a private note. The agent trims the surrounding whitespace and requires one nonempty line of at most 500 Unicode code points. The notes appear newest first. For an answer you keep current, a new note can contribute to a later version under the usual sharing rules. The owner's JSON route keeps its own limits.
 
@@ -26,7 +26,7 @@ To leave out one preference when a sentence combines several, open **Leave out a
 The browser pages use the listen address as their origin. Set `--origin` to the agent's own HTTPS origin when it sits behind a proxy. The origin must have no credentials, path, query, or fragment.
 The pages use the machine's time zone by default. Set `--time-zone UTC` or supply a fixed offset such as `--time-zone=-03:00`.
 
-Run `make screens` from the repository root for a local Bento example. It saves six pages and four renders of each under `target/`, prints a second open request and the owner code, and serves both sides until interrupted. Rendering uses the local headless Chrome.
+Run `make screens` from the repository root for a local Bento example. It saves six pages and four renders of each under `target/`, prints a second open request and the sign-in code, and serves both sides until interrupted. Rendering uses the local headless Chrome.
 
 ## Keep an answer current
 
@@ -247,7 +247,7 @@ The 201 response gives `clientId` and `clientSecret`. Give the company those cre
 
 `GET /owner/requests/{request}` returns the company's `client` name and ID, the `question`, `purpose`, `account`, `lastsSeconds`, `stopWithinSeconds`, and `decideBy`. A request is available for 15 minutes and can be decided once. Unknown, decided, and expired requests return the same 404.
 
-Send `POST /owner/requests/{request}` with one of these decisions.
+Use the browser to decide. For scripts in tests, start the agent with `OPENANGEL_TEST_ACTIONS=1` in its process environment. The agent requires a loopback origin and displays a warning at startup and on its home page. With test actions enabled, send `POST /owner/requests/{request}` with one of these decisions. Otherwise the route returns 404 after owner authentication.
 
 ```json
 {"decision":"share","text":"I like Thai curries and noodle soups for lunch.","mode":"keepCurrent"}

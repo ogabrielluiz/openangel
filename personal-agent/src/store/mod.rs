@@ -60,10 +60,6 @@ impl Store {
         Self(Arc::new(Engine::new(data, clock, ids)))
     }
 
-    pub(crate) fn owner_token(&self) -> &str {
-        self.0.owner_token()
-    }
-
     pub(crate) fn company(&self) -> CompanyStore {
         CompanyStore(self.0.clone())
     }

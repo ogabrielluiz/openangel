@@ -66,13 +66,21 @@ struct Browser {
     default_port: Option<u16>,
     secure: bool,
     zone: ScreenZone,
+    test_actions: bool,
 }
 
-pub(super) fn router(store: Store, origin: &Url, drafting: Drafting, zone: ScreenZone) -> Router {
+pub(super) fn router(
+    store: Store,
+    origin: &Url,
+    drafting: Drafting,
+    zone: ScreenZone,
+    test_actions: bool,
+) -> Router {
     let browser = Browser {
         store,
         drafting,
         zone,
+        test_actions,
         host: Arc::from(&origin[Position::BeforeHost..Position::AfterPort]),
         secure: origin.scheme() == "https",
         default_port: origin

@@ -63,6 +63,7 @@ impl Real {
         let origin = format!("http://{listen}");
         let mut command = Command::new(&args.agent);
         command
+            .env("OPENANGEL_TEST_ACTIONS", "1")
             .args(["serve", "--listen"])
             .arg(listen.to_string())
             .arg("--data-dir")

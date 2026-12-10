@@ -24,18 +24,25 @@ pub(crate) fn router(
     origin: &Origin,
     drafting: Drafting,
     zone: ScreenZone,
+    test_actions: bool,
 ) -> Router {
     let owner = Owner::new(store.clone());
     oauth::router(store.tokens())
         .merge(permissions::router(store.company()))
         .merge(owner::router(owner))
-        .merge(browser::router(store.clone(), origin.url(), drafting, zone))
+        .merge(browser::router(
+            store.clone(),
+            origin.url(),
+            drafting,
+            zone,
+            test_actions,
+        ))
         .fallback(|| async { ProblemError::generic(StatusCode::NOT_FOUND, "Endpoint not found.") })
         .method_not_allowed_fallback(|| async {
             ProblemError::generic(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed.")
         })
         .layer(middleware::from_fn_with_state(
-            store.clone(),
+            (store.clone(), test_actions),
             owner::authorize,
         ))
         .layer(middleware::from_fn(privacy_headers))

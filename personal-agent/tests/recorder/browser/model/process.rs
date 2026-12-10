@@ -39,10 +39,11 @@ impl Running {
         let LoggedAgent {
             process,
             http,
-            owner,
             lines,
+            ..
         } = launch_logged(data, flags).await;
-        let cookie = signed_in_cookie(&http, &owner).await;
+        let code = std::fs::read_to_string(data.join("sign-in-code")).unwrap();
+        let cookie = signed_in_cookie(&http, code.trim()).await;
         Self {
             _process: process,
             data: data.to_owned(),

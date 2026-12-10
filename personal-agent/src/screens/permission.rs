@@ -22,7 +22,13 @@ pub(crate) fn home(
     csrf: &str,
     notes: &[PrivateNote],
     refused: bool,
+    test_actions: bool,
 ) -> Markup {
+    let warning = if test_actions {
+        markup!(r#"<p class="error">Test actions are on. Scripts can make sharing decisions.</p>"#)
+    } else {
+        Markup::default()
+    };
     let inner = if permissions.is_empty() {
         markup!(r#"<p class="note">You share nothing with any company.</p>"#)
     } else {
@@ -54,7 +60,7 @@ pub(crate) fn home(
         markup!("<ul class=\"hold\">\n{rows}    </ul>", rows)
     };
     let body = markup!(
-        r#"<div class="page">
+        r#"<div class="page">{warning}
   <section class="sub">
     <p class="label">Shared with</p>
     {inner}
@@ -70,6 +76,7 @@ pub(crate) fn home(
     {notes}
   </section>
 </div>"#,
+        warning,
         inner,
         csrf,
         error,

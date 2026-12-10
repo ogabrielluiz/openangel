@@ -2,7 +2,7 @@ use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
 use clap::{Parser, Subcommand};
 use openangel_agent::{
-    Agent, DEFAULT_CALL_SECONDS, DraftEffort, ModelDrafter, Origin, ScreenZone,
+    Agent, DEFAULT_CALL_SECONDS, DraftEffort, ModelDrafter, Origin, ScreenZone, TestActions,
     ports::{Checker, Clock, Drafter, FixedDrafter, OffsetClock, RandomIds, SystemClock},
 };
 
@@ -61,6 +61,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if !listen.ip().is_loopback() {
         return Err("The HTTP listener must bind to loopback.".into());
     }
+    let listener = tokio::net::TcpListener::bind(listen).await?;
+    let address = listener.local_addr()?;
+    let origin =
+        origin.unwrap_or_else(|| format!("http://{address}").parse().expect("listen origin"));
+    let actions = if std::env::var("OPENANGEL_TEST_ACTIONS").as_deref() == Ok("1") {
+        let actions = TestActions::for_origin(&origin)?;
+        eprintln!("WARNING: OPENANGEL_TEST_ACTIONS=1 allows scripted sharing decisions.");
+        actions
+    } else {
+        TestActions::default()
+    };
     let clock: Arc<dyn Clock> = match clock_offset_file {
         Some(file) => {
             eprintln!("The clock can be moved by the file {file:?} (demo and tests only).");
@@ -92,12 +103,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         checker,
         Duration::from_secs(model.draft_timeout_seconds),
     )?;
-    let listener = tokio::net::TcpListener::bind(listen).await?;
-    let address = listener.local_addr()?;
     let token_path = Agent::owner_token_path(&data_dir);
-    let origin =
-        origin.unwrap_or_else(|| format!("http://{address}").parse().expect("listen origin"));
-    let router = agent.router(&origin, time_zone);
+    let router = agent.router_with_test_actions(&origin, time_zone, actions);
     eprintln!("Owner token file: {}", token_path.display());
     eprintln!("Listening on {address}");
     tokio::select! {

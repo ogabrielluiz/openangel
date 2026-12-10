@@ -157,6 +157,7 @@ def main():
             [str(TARGET / "release/openangel-agent"), "serve", "--listen", "127.0.0.1:0",
              "--data-dir", str(directory)],
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            env=dict(os.environ, OPENANGEL_TEST_ACTIONS="1"),
         ) as process:
             try:
                 port = listen_address(process)

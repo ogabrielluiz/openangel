@@ -8,6 +8,9 @@ use std::{
     time::Duration,
 };
 
+use reqwest::Method;
+use serde_json::Value;
+
 use crate::support::*;
 
 pub(super) struct Process(Child);
@@ -25,7 +28,7 @@ pub(super) async fn launch(directory: &Path) -> (Process, Http, String) {
         http,
         owner,
         ..
-    } = launch_logged(directory, &[]).await;
+    } = launch_with(directory, &[], false).await;
     (process, http, owner)
 }
 
@@ -37,7 +40,15 @@ pub(super) struct LoggedAgent {
 }
 
 pub(super) async fn launch_logged(directory: &Path, flags: &[&str]) -> LoggedAgent {
-    let mut child = spawn_with(directory, flags);
+    launch_with(directory, flags, true).await
+}
+
+async fn launch_with(directory: &Path, flags: &[&str], test_actions: bool) -> LoggedAgent {
+    let mut command = command(directory, flags);
+    if test_actions {
+        command.env("OPENANGEL_TEST_ACTIONS", "1");
+    }
+    let mut child = Process(command.spawn().unwrap());
     let output = BufReader::new(child.0.stderr.take().unwrap()).lines();
     let (sender, mut lines) = tokio::sync::mpsc::unbounded_channel();
     std::thread::spawn(move || {
@@ -47,6 +58,13 @@ pub(super) async fn launch_logged(directory: &Path, flags: &[&str]) -> LoggedAge
     });
     let (token_line, listening) = tokio::time::timeout(Duration::from_secs(2), async {
         let mut first = lines.recv().await.unwrap();
+        if test_actions {
+            assert!(
+                first.contains("WARNING: OPENANGEL_TEST_ACTIONS=1"),
+                "{first}"
+            );
+            first = lines.recv().await.unwrap();
+        }
         if let Some(index) = flags.iter().position(|flag| *flag == "--clock-offset-file") {
             let file = Path::new(flags[index + 1]);
             assert_eq!(
@@ -90,7 +108,8 @@ pub(super) async fn launch_unheard(directory: &Path, flags: &[&str]) -> (Process
     let owner = fs::read_to_string(token_path).unwrap().trim().to_string();
     let http = Http::new(format!("http://{address}"), owner.clone());
     seed_private_notes(&http).await;
-    (child, http, owner)
+    let code = fs::read_to_string(directory.join("sign-in-code")).unwrap();
+    (child, http, code.trim().to_owned())
 }
 
 fn spawn(directory: &Path) -> Process {
@@ -98,18 +117,19 @@ fn spawn(directory: &Path) -> Process {
 }
 
 pub(super) fn spawn_with(directory: &Path, flags: &[&str]) -> Process {
+    Process(command(directory, flags).spawn().unwrap())
+}
+
+fn command(directory: &Path, flags: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_openangel-agent"));
     command
         .args(["serve", "--listen", "127.0.0.1:0", "--data-dir"])
         .arg(directory)
-        .args(flags);
-    Process(
-        command
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap(),
-    )
+        .args(flags)
+        .env_remove("OPENANGEL_TEST_ACTIONS")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    command
 }
 
 pub(super) async fn refusal(mut process: Process) -> (ExitStatus, String) {
@@ -351,7 +371,11 @@ async fn a_newer_version_in_the_write_ahead_log_is_refused_without_changes() {
 #[tokio::test]
 async fn a_token_keeps_working_after_restart() {
     let directory = scratch();
-    let (first, http, _) = launch(directory.path()).await;
+    let LoggedAgent {
+        process: first,
+        http,
+        ..
+    } = launch_logged(directory.path(), &[]).await;
     let secret = BENTO.register(&http).await;
     let initial = field(
         &http.token(BENTO.id, &secret).await.expect(200).body,
@@ -395,4 +419,67 @@ async fn neither_agent_address_accepts_empty_userinfo() {
         );
         assert!(fs::read_dir(directory.path()).unwrap().next().is_none());
     }
+}
+
+#[tokio::test]
+async fn scripted_decisions_require_startup_opt_in() {
+    for enabled in [false, true] {
+        let directory = scratch();
+        let agent = launch_with(directory.path(), &[], enabled).await;
+        let token = BENTO.token(&agent.http).await;
+        let asked = agent
+            .http
+            .ask(Some(&token), BENTO.ask_body(Terms::new(60, 10)))
+            .await
+            .expect(201);
+        let request = field(&asked.body, "request");
+        let path = format!("/owner/requests/{request}");
+        agent
+            .http
+            .send(Method::POST, &path, None, BENTO.share(Sharing::KeepCurrent))
+            .await
+            .problem(401);
+        agent
+            .http
+            .owner(Method::GET, &path, Value::Null)
+            .await
+            .expect(200);
+        agent
+            .http
+            .decide(&request, BENTO.share(Sharing::KeepCurrent))
+            .await
+            .expect(if enabled { 200 } else { 404 });
+        let permissions = agent
+            .http
+            .owner(Method::GET, "/owner/permissions", Value::Null)
+            .await
+            .expect(200);
+        assert_eq!(
+            permissions.body["permissions"].as_array().unwrap().len(),
+            usize::from(enabled)
+        );
+        if !enabled {
+            agent
+                .http
+                .owner(Method::GET, &path, Value::Null)
+                .await
+                .expect(200);
+        }
+    }
+}
+
+#[tokio::test]
+async fn scripted_decisions_require_a_loopback_origin() {
+    let directory = scratch();
+    let child = command(directory.path(), &["--origin", "https://agent.example"])
+        .env("OPENANGEL_TEST_ACTIONS", "1")
+        .spawn()
+        .unwrap();
+    let (status, error) = refusal(Process(child)).await;
+    assert!(!status.success());
+    assert!(
+        error.contains("OPENANGEL_TEST_ACTIONS requires a loopback origin"),
+        "{error}"
+    );
+    assert!(fs::read_dir(directory.path()).unwrap().next().is_none());
 }

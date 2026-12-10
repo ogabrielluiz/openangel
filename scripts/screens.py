@@ -48,6 +48,7 @@ class Agent:
         self.base = base
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
         self.owner = ""
+        self.code = ""
         self.cookie = ""
 
     def call(self, path, status=200, *, method="GET", headers=None, form=None, body=None):
@@ -101,7 +102,7 @@ def show_screens(agent, folder, bento_port):
 
     headers, _ = agent.call(path, 303)
     save(folder, "sign-in", agent.call(headers["Location"])[1])
-    headers, _ = agent.call("/sign-in", 303, method="POST", form={"code": agent.owner, "next": path})
+    headers, _ = agent.call("/sign-in", 303, method="POST", form={"code": agent.code, "next": path})
     if headers["Location"] != path:
         raise RuntimeError("Sign in did not return to the sharing screen.")
     agent.cookie = headers["Set-Cookie"].split(";", 1)[0]
@@ -164,11 +165,12 @@ def main():
             try:
                 agent = Agent(f"http://{listen_address(process, log)}")
                 agent.owner = (data / "owner-token").read_text(encoding="utf-8").strip()
+                agent.code = (data / "sign-in-code").read_text(encoding="utf-8").strip()
                 link = show_screens(agent, folder, bento.server_address[1])
                 subprocess.run(["bash", ROOT / "scripts/render-screens.sh", folder], check=True)
                 print(f"Saved pages: {folder}", flush=True)
                 print(f"Open request: {link}", flush=True)
-                print(f"Owner code: {agent.owner}", flush=True)
+                print(f"Sign-in code: {agent.code}", flush=True)
                 print("Press Ctrl+C to stop the agent and Bento.", flush=True)
                 if process.wait() != 0:
                     raise RuntimeError("The personal agent stopped unexpectedly.")

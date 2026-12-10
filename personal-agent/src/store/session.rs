@@ -16,13 +16,25 @@ pub(crate) struct Session {
 #[derive(Clone)]
 pub(crate) struct Change(());
 
+impl crate::data_dir::OwnerToken {
+    fn authorize(&self, token: &str) -> Option<Change> {
+        bool::from(digest(&self.0).ct_eq(&digest(token))).then_some(Change(()))
+    }
+}
+
+impl crate::data_dir::SignInCode {
+    fn verify(&self, code: &str) -> bool {
+        bool::from(digest(&self.0).ct_eq(&digest(code)))
+    }
+}
+
 impl Store {
     pub(crate) fn authorize_owner(&self, token: &str) -> Option<Change> {
-        bool::from(self.owner_token().as_bytes().ct_eq(token.as_bytes())).then_some(Change(()))
+        self.0.owner_token().authorize(token)
     }
 
     pub(crate) fn sign_in(&self, code: &str) -> Result<Option<Session>> {
-        if !bool::from(digest(self.owner_token()).ct_eq(&digest(code))) {
+        if !self.0.sign_in_code().verify(code) {
             return Ok(None);
         }
         let session = Session {

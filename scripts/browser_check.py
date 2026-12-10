@@ -53,9 +53,9 @@ def recipient_state(path):
         return {}, ""
 
 
-def owner_call(agent, code, path, body=None):
+def owner_call(agent, owner_token, path, body=None):
     _, _, reply = Browser().fetch(agent + path, 201 if body is not None else 200,
-                                  body=body, headers={"Authorization": f"Bearer {code}"})
+                                  body=body, headers={"Authorization": f"Bearer {owner_token}"})
     return json.loads(reply)
 
 
@@ -96,11 +96,12 @@ def start_services(folder, stack, go_binary):
         args.extend(["--draft-endpoint", endpoint, "--draft-model", "browser-fixture"])
     personal = start(stack, args)
     ready(personal, agent + "/openangel/permissions/probe", 401)
-    code = (data / "owner-token").read_text().strip()
+    owner_token = (data / "owner-token").read_text().strip()
+    code = (data / "sign-in-code").read_text().strip() if rust else owner_token
     if rust:
         for note in NOTES[:3]:
-            owner_call(agent, code, "/owner/notes", {"text": note})
-    secret = owner_call(agent, code, "/owner/clients", {
+            owner_call(agent, owner_token, "/owner/notes", {"text": note})
+    secret = owner_call(agent, owner_token, "/owner/clients", {
         "clientId": "bento", "name": "Bento", "returnAddress": bento + "/settings/return",
     })["clientSecret"]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("OA_", "BENTO_"))}
@@ -111,11 +112,11 @@ def start_services(folder, stack, go_binary):
     company = start(stack, ["node", ROOT / "delivery-agent/src/main.ts"], env)
     ready(company, bento + "/settings")
 
-    return agent, bento, code, state_file
+    return agent, bento, owner_token, code, state_file
 
 
 def check(folder, stack, go_binary, chrome, observations):
-    agent, bento, code, state_file = start_services(folder, stack, go_binary)
+    agent, bento, owner_token, code, state_file = start_services(folder, stack, go_binary)
     rust = go_binary is None
     driver = stack.enter_context(sync_playwright())
     browser = driver.chromium.launch(channel="chrome", executable_path=chrome, chromium_sandbox=True)
@@ -157,7 +158,7 @@ def check(folder, stack, go_binary, chrome, observations):
         return state.get("id") == permission and state.get("held", {}).get("kind") == "revoked" and text == ""
 
     wait_for("Bento's scheduled read to clear the held answer", revoked, STOP_WITHIN + 2)
-    events = [row for row in owner_call(agent, code, "/owner/history")["entries"]
+    events = [row for row in owner_call(agent, owner_token, "/owner/history")["entries"]
               if row.get("permission") == permission]
     stop_index = next(i for i, event in enumerate(events) if event["kind"] in {"revoke", "revoked"})
     reads = [row for row in events[stop_index + 1:] if row["kind"] == "read"]

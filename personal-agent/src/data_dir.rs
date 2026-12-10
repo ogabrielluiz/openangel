@@ -8,13 +8,21 @@ use std::{
 
 use rusqlite::{Connection, OpenFlags, config::DbConfig};
 
-use crate::{ports::IdSource, store};
+use crate::{
+    ports::{IdSource, RandomIds},
+    store,
+};
 
 pub(crate) const OWNER_TOKEN_FILE: &str = "owner-token";
+pub(crate) const SIGN_IN_CODE_FILE: &str = "sign-in-code";
+
+pub(crate) struct OwnerToken(pub(crate) String);
+pub(crate) struct SignInCode(pub(crate) String);
 
 pub(crate) struct DataDir {
     pub(crate) database: Mutex<Connection>,
-    pub(crate) owner_token: String,
+    pub(crate) owner_token: OwnerToken,
+    pub(crate) sign_in_code: SignInCode,
     _lock: File,
 }
 
@@ -44,10 +52,19 @@ impl DataDir {
         let mut database = Connection::open(path)?;
         let state = store::check_database(&database)?;
         store::initialize(&mut database, state)?;
-        let owner_token = owner_token(directory, ids)?;
+        let owner_token = secret(directory, OWNER_TOKEN_FILE, || {
+            format!("oa_owner_{}", ids.opaque())
+        })?;
+        let sign_in_code = secret(directory, SIGN_IN_CODE_FILE, || {
+            format!("oa_sign_in_{}", RandomIds.opaque())
+        })?;
+        if owner_token == sign_in_code {
+            return Err("The owner token and sign-in code must be different.".into());
+        }
         Ok(Self {
             database: Mutex::new(database),
-            owner_token,
+            owner_token: OwnerToken(owner_token),
+            sign_in_code: SignInCode(sign_in_code),
             _lock: lock,
         })
     }
@@ -125,21 +142,21 @@ fn private_file(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-fn owner_token(directory: &Path, ids: &dyn IdSource) -> io::Result<String> {
-    let path = directory.join(OWNER_TOKEN_FILE);
+fn secret(directory: &Path, name: &str, create: impl FnOnce() -> String) -> io::Result<String> {
+    let path = directory.join(name);
     match fs::set_permissions(&path, Permissions::from_mode(0o600)) {
         Ok(()) => {
             let token = fs::read_to_string(path)?.trim().to_owned();
             if token.is_empty() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    "Owner token is empty.",
+                    format!("{name} is empty."),
                 ));
             }
             Ok(token)
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let token = format!("oa_owner_{}", ids.opaque());
+            let token = create();
             let mut file = tempfile::NamedTempFile::new_in(directory)?;
             writeln!(file, "{token}")?;
             file.as_file().sync_all()?;

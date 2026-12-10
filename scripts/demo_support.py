@@ -170,7 +170,8 @@ class Demo:
                              self.agent_log.read_text(), re.MULTILINE)
 
         self.agent = "http://" + wait_for("the personal agent to listen", listen_address)[1]
-        self.code = (data / "owner-token").read_text().strip()
+        self.owner_token = (data / "owner-token").read_text().strip()
+        self.code = (data / "sign-in-code").read_text().strip()
         for note in notes:
             self.owner_json("/owner/notes", {"text": note})
         secret = self.owner_json("/owner/clients", {
@@ -212,7 +213,7 @@ class Demo:
     def owner_json(self, path, body=None):
         _, _, raw = self.owner.fetch(
             self.agent + path, 201 if body is not None else 200, body=body,
-            headers={"Authorization": f"Bearer {self.code}"},
+            headers={"Authorization": f"Bearer {self.owner_token}"},
         )
         return json.loads(raw)
 

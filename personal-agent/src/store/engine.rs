@@ -21,8 +21,12 @@ impl Engine {
         }
     }
 
-    pub(super) fn owner_token(&self) -> &str {
+    pub(super) fn owner_token(&self) -> &crate::data_dir::OwnerToken {
         &self.data.owner_token
+    }
+
+    pub(super) fn sign_in_code(&self) -> &crate::data_dir::SignInCode {
+        &self.data.sign_in_code
     }
 
     pub(super) fn clock(&self) -> &dyn Clock {

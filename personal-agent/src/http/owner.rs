@@ -70,7 +70,7 @@ pub(super) fn router(owner: Owner) -> Router {
 const OWNER_BODY_LIMIT: usize = 64 * 1024;
 
 pub(super) async fn authorize(
-    State(store): State<Store>,
+    State((store, test_actions)): State<(Store, bool)>,
     mut request: Request,
     next: Next,
 ) -> Result<Response, ProblemError> {
@@ -81,6 +81,15 @@ pub(super) async fn authorize(
     let change = store
         .authorize_owner(token)
         .ok_or_else(ProblemError::invalid_token)?;
+    if !test_actions
+        && request.method() == axum::http::Method::POST
+        && request.uri().path().starts_with("/owner/requests/")
+    {
+        return Err(ProblemError::generic(
+            StatusCode::NOT_FOUND,
+            "Endpoint not found.",
+        ));
+    }
     request.extensions_mut().insert(change);
     limit_request_body(request, next, OWNER_BODY_LIMIT).await
 }

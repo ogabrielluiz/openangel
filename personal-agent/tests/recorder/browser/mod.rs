@@ -88,7 +88,7 @@ impl Visit {
 }
 
 fn code(server: &Server) -> String {
-    std::fs::read_to_string(server.data.path().join("owner-token"))
+    std::fs::read_to_string(server.data.path().join("sign-in-code"))
         .unwrap()
         .trim()
         .to_owned()

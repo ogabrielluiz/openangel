@@ -50,7 +50,7 @@ def open_request(agent):
                         form={"grant_type": "client_credentials"})
     handle = agent.ask(json.loads(raw)["access_token"])
     path = f"/openangel/connect/{handle}"
-    headers, _ = agent.call("/sign-in", 303, method="POST", form={"code": agent.owner, "next": path})
+    headers, _ = agent.call("/sign-in", 303, method="POST", form={"code": agent.code, "next": path})
     agent.cookie = headers["Set-Cookie"].split(";", 1)[0]
     return handle, path
 
@@ -90,6 +90,7 @@ def main(endpoint, model, key_file):
             try:
                 agent = Agent(f"http://{listen_address(process, log)}")
                 agent.owner = (data / "owner-token").read_text().strip()
+                agent.code = (data / "sign-in-code").read_text().strip()
                 handle, path = open_request(agent)
                 try:
                     for sentence in follow(agent, path):

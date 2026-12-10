@@ -39,7 +39,7 @@ pub(crate) fn sign_in(next: &str, wrong: bool) -> Markup {
   <div class="column">
     <h1 class="status">Sign in to your agent</h1>{error}
     <label class="field"><span class="label">Owner code</span><input type="password" name="code" autocomplete="current-password" required></label>
-    <p class="note">The code is in the file <b>owner-token</b>, in your agent’s data folder.</p>
+    <p class="note">The code is in the file <b>sign-in-code</b>, in your agent’s data folder.</p>
     <div><button class="btn btn--go">Sign in</button></div>
     <input type="hidden" name="next" value="{next}">
   </div>

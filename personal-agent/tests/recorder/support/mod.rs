@@ -17,7 +17,7 @@ use base64::{
 };
 use chrono::{DateTime, TimeDelta, Utc};
 use openangel_agent::{
-    Agent, DEFAULT_CALL_SECONDS,
+    Agent, DEFAULT_CALL_SECONDS, TestActions,
     ports::{Checker, Clock, Drafter, FixedDrafter, IdSource},
 };
 use reqwest::{Client, Method};
@@ -81,15 +81,26 @@ pub struct Server {
     task: JoinHandle<()>,
     shutdown: Option<oneshot::Sender<()>>,
     ids: Arc<SeededIds>,
+    test_actions: bool,
 }
 
 impl Server {
     pub async fn start() -> Self {
-        Self::start_browser(Arc::new(FixedDrafter::default())).await
+        Self::start_server(
+            Arc::new(FixedDrafter::default()),
+            Duration::from_secs(DEFAULT_CALL_SECONDS),
+        )
+        .await
     }
 
     pub async fn start_browser(drafter: Arc<dyn Drafter>) -> Self {
-        Self::start_server(drafter, Duration::from_secs(DEFAULT_CALL_SECONDS)).await
+        Self::start_with(
+            drafter,
+            None,
+            Duration::from_secs(DEFAULT_CALL_SECONDS),
+            false,
+        )
+        .await
     }
 
     pub async fn start_server(drafter: Arc<dyn Drafter>, limit: Duration) -> Self {
@@ -101,11 +112,20 @@ impl Server {
         checker: Option<Arc<dyn Checker>>,
         limit: Duration,
     ) -> Self {
+        Self::start_with(drafter, checker, limit, true).await
+    }
+
+    async fn start_with(
+        drafter: Arc<dyn Drafter>,
+        checker: Option<Arc<dyn Checker>>,
+        limit: Duration,
+        test_actions: bool,
+    ) -> Self {
         let data = scratch();
         let clock = Arc::new(ManualClock::new());
         let ids = Arc::new(SeededIds::default());
         let (http, task, shutdown) =
-            Self::serve(&data, &clock, &ids, drafter, checker, limit).await;
+            Self::serve(&data, &clock, &ids, drafter, checker, limit, test_actions).await;
         seed_private_notes(&http).await;
         Self {
             data,
@@ -114,6 +134,7 @@ impl Server {
             shutdown: Some(shutdown),
             http,
             ids,
+            test_actions,
         }
     }
 
@@ -127,6 +148,7 @@ impl Server {
             drafter,
             checker,
             Duration::from_secs(DEFAULT_CALL_SECONDS),
+            self.test_actions,
         )
         .await;
         self.http = http;
@@ -141,6 +163,7 @@ impl Server {
         drafter: Arc<dyn Drafter>,
         checker: Option<Arc<dyn Checker>>,
         limit: Duration,
+        test_actions: bool,
     ) -> (Http, JoinHandle<()>, oneshot::Sender<()>) {
         let agent = Agent::open_with_checker(
             data.path(),
@@ -157,7 +180,13 @@ impl Server {
             format!("http://{}", listener.local_addr().unwrap()),
             owner.trim().to_owned(),
         );
-        let router = agent.router(&http.base.parse().unwrap(), "UTC".parse().unwrap());
+        let origin = http.base.parse().unwrap();
+        let actions = if test_actions {
+            TestActions::for_origin(&origin).unwrap()
+        } else {
+            TestActions::default()
+        };
+        let router = agent.router_with_test_actions(&origin, "UTC".parse().unwrap(), actions);
         let (shutdown, stop) = oneshot::channel();
         let task = tokio::spawn(async move {
             let server = axum::serve(listener, router).with_graceful_shutdown(async {

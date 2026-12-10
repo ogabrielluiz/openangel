@@ -114,3 +114,38 @@ async fn sign_out_checks_the_form_and_expires_the_session() {
     visit.server.clock.advance(TimeDelta::hours(12));
     assert_eq!(visit.get("/").await.status(), 303);
 }
+
+#[tokio::test]
+async fn owner_token_and_browser_code_open_different_doors() {
+    let server = Server::start_browser(Script::new(&[])).await;
+    let owner =
+        std::fs::read_to_string(openangel_agent::Agent::owner_token_path(server.data.path()))
+            .unwrap();
+    let wrong = sign_in(&server, owner.trim(), "/").await;
+    assert!(!wrong.headers().contains_key(header::SET_COOKIE));
+    assert!(page(wrong, 200).await.contains("That code is not right."));
+    let code = code(&server);
+    assert_eq!(sign_in(&server, &code, "/").await.status(), 303);
+    let rejected = server
+        .http
+        .page(Method::GET, "/owner/permissions")
+        .bearer_auth(code)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(rejected.status(), 401);
+    server
+        .http
+        .owner(Method::GET, "/owner/permissions", serde_json::Value::Null)
+        .await
+        .expect(200);
+}
+
+#[tokio::test]
+async fn home_warns_only_when_scripted_decisions_are_enabled() {
+    let ordinary = Visit::start(Script::new(&[])).await;
+    let scripted = Visit::sign_in(Server::start().await).await;
+    let warning = "Test actions are on. Scripts can make sharing decisions.";
+    assert!(!page(ordinary.get("/").await, 200).await.contains(warning));
+    assert!(page(scripted.get("/").await, 200).await.contains(warning));
+}

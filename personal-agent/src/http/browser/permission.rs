@@ -41,6 +41,7 @@ fn home_page(browser: &Browser, session: &Session, refused: bool) -> Result<Resp
             session.csrf(),
             &notes,
             refused,
+            browser.test_actions,
         ),
     ))
 }

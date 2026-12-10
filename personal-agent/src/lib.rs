@@ -24,6 +24,18 @@ use drafting::Drafting;
 use ports::{Clock, IdSource};
 use store::Store;
 
+#[derive(Clone, Copy, Default)]
+pub struct TestActions(bool);
+
+impl TestActions {
+    pub fn for_origin(origin: &Origin) -> Result<Self, &'static str> {
+        if !origin.is_loopback() {
+            return Err("OPENANGEL_TEST_ACTIONS requires a loopback origin.");
+        }
+        Ok(Self(true))
+    }
+}
+
 pub struct Agent {
     store: Store,
     drafting: Drafting,
@@ -65,7 +77,17 @@ impl Agent {
     }
 
     pub fn router(&self, origin: &Origin, zone: ScreenZone) -> Router {
-        http::router(&self.store, origin, self.drafting.clone(), zone)
+        self.router_with_test_actions(origin, zone, TestActions::default())
+    }
+
+    pub fn router_with_test_actions(
+        &self,
+        origin: &Origin,
+        zone: ScreenZone,
+        actions: TestActions,
+    ) -> Router {
+        assert!(!actions.0 || origin.is_loopback());
+        http::router(&self.store, origin, self.drafting.clone(), zone, actions.0)
     }
 
     pub async fn run(&self) -> rusqlite::Result<()> {
