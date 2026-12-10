@@ -182,12 +182,7 @@ async fn answers_refuse_default_ignorable_characters_on_every_approval_path() {
         .connect(http, &token, Terms::new(60, 10), Sharing::KeepCurrent)
         .await;
 
-    let mut body = BENTO.ask_body(Terms::new(60, 10));
-    body["question"] = json!("May I include a zero-width space?\u{200b}");
-    let request = field(
-        &http.ask(Some(&token), body).await.expect(201).body,
-        "request",
-    );
+    let request = request(http, &token).await;
 
     for character in ['\u{ad}', '\u{200b}', '\u{200d}', '\u{fe0f}', '\u{e0041}'] {
         let text = format!("Some{character} text");
@@ -220,4 +215,19 @@ async fn answers_refuse_default_ignorable_characters_on_every_approval_path() {
             .body["answer"]["version"],
         1
     );
+}
+
+#[tokio::test]
+async fn request_members_refuse_default_ignorable_characters_before_recording() {
+    let server = Server::start().await;
+    let http = &server.http;
+    let token = BENTO.token(http).await;
+    let before = http.history().await;
+
+    for member in ["question", "purpose", "account"] {
+        let mut body = BENTO.ask_body(Terms::new(60, 10));
+        body[member] = json!("May I include a zero-width space?\u{200b}");
+        http.ask(Some(&token), body).await.problem(400);
+        assert_eq!(http.history().await, before, "{member} created a request");
+    }
 }

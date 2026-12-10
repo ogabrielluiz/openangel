@@ -89,6 +89,8 @@ Content-Type: application/json
 | `lastsSeconds` | How long one text stands, in whole seconds, from 1 to 2592000, which is 30 days. If the person shares once, the company may use the text for this long and no longer. If the person keeps the answer current, the personal agent replaces a text no sooner than this long after it took effect. |
 | `stopWithinSeconds` | How long the company may go on using a text after the person stops sharing, in whole seconds, from 1 to 2592000. |
 
+`question`, `purpose` and `account` hold no character Unicode marks Default_Ignorable_Code_Point, so they show on the person’s screen as they were sent. A request that breaks this gets 400.
+
 A line holds at least one character that is not white space, by the Unicode property White_Space. It holds no control character, which is U+0000 to U+001F and U+007F to U+009F, and neither of the separators U+2028 and U+2029. So it has no line break and no tab. It also holds none of the characters that only change the direction of text: U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069. With one of those, a text could show on the person's screen in another order than it was sent.
 
 All five members are required. The company does not propose whether the person shares once or keeps the answer current. The person chooses that.
@@ -314,5 +316,5 @@ A company learns three things from all of this: whether the person said yes, whe
 - **More than one person.** A personal agent serves one person. One that served several would have to tie each request to one of them.
 - **A hint to read now.** A company learns that the person stopped sharing, or that a new version exists, at its next read. It learns of a stop at the latest when `useBy` passes. Nothing is pushed to the company.
 - **Seeing a version first.** Under keep current, the person may not have seen a version before the company can read it.
-- **Every script.** Some scripts and many emoji need joiners or variation selectors. Rule 4 of section 5 keeps those out of an answer, so a text that needs them cannot be shared yet.
+- **Every script.** Some scripts and many emoji need joiners or variation selectors. Rule 4 of section 5 keeps those out of an answer, so a text that needs them cannot be shared yet. A company that needs joiners or variation selectors in `question`, `purpose` or `account` cannot ask yet.
 - **Other formats.** For example, ranking a company's menu items.

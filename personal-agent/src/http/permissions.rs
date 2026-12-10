@@ -38,6 +38,12 @@ struct RequestBody {
 
 impl RequestBody {
     fn validate(self) -> Option<RequestDetails> {
+        if [&self.question, &self.purpose, &self.account]
+            .iter()
+            .any(|member| holds_default_ignorable(member))
+        {
+            return None;
+        }
         Some(RequestDetails {
             question: Question::parse(self.question)?,
             purpose: Purpose::parse(self.purpose)?,
