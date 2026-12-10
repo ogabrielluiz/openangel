@@ -30,11 +30,11 @@ sequenceDiagram
     C->>P: Send the browser to the connect screen for that request
     P->>A: Opens the decision screen
     Note over P,A: Person reads the question, purpose, account and exact text. Chooses share once or keep current. Says yes or no.
-    A->>P: Send the browser to the return address with request and permission
+    A->>P: Send the browser to the return address with request, and permission after a yes
     P->>C: Browser arrives at the return address
     C->>A: First read, with request
     A-->>C: 200 with status, question, purpose, askBy, answer (text, version, useBy)
-    loop Before each useBy
+    loop To keep using the answer, before each useBy
         C->>A: Read again, with received
         A-->>C: 200 with the current answer, or revoked, or expired
     end
@@ -44,13 +44,13 @@ In words, with the lunch example:
 
 1. **Setup.** Before anything happens, Bento is given three things: the personal agent's origin, a client id and a client secret. The personal agent is given two: Bento's name and Bento's return address. Version 0.2 has no message for handing these over.
 2. **Token.** Ana chooses to connect her agent in Bento's app. Bento sends `POST /openangel/token` with its client id and secret, as OAuth client credentials. It gets a bearer token that works for Bento's requests and nothing else.
-3. **Request.** Bento sends `POST /openangel/permissions` with a `question`, a `purpose`, an `account` (the account Ana is signed in to at Bento, which receives the answer), `lastsSeconds` (how long one text stands) and `stopWithinSeconds` (how long Bento may keep using a text after Ana stops sharing). The reply is 201 with a `request` handle and `decideBy`, the time the attempt ends. The request gives Bento nothing yet.
+3. **Request.** Bento sends `POST /openangel/permissions` with a `question`, a `purpose`, an `account` (the account Ana is signed in to at Bento, which receives the answer), `lastsSeconds` (under share once, how long Bento may use the text; under keep current, the least time before the personal agent replaces it) and `stopWithinSeconds` (how long Bento may keep using a text after Ana stops sharing). The reply is 201 with a `request` handle and `decideBy`, the deadline for the whole attempt: Ana must decide, and Bento's first read must be answered, before it. The request gives Bento nothing yet.
 4. **Decision.** Bento sends Ana's browser to `/openangel/connect/{request}` on her personal agent. Ana reads the question, the purpose, the account and the exact text, chooses share once or keep current, and says yes or no. She decides on her own agent's screen, not Bento's.
 5. **Return.** Her personal agent sends the browser back to Bento's return address with `request`, and after a yes also `permission`, the id of the new permission. This is the only way Bento learns the id, so the id reaches only the browser where Ana decided, and the answer goes to the account signed in to Bento there. Bento acts on the return only in the browser session that holds that request, and only once. After a no, only `request` comes back.
 6. **First read.** Bento reads `GET /openangel/permissions/{id}?request=…`. A 200 carries `status`, `question`, `purpose`, `askBy` and `answer`. The answer has `text`, `version` and `useBy`.
 7. **Later reads.** Every read after that carries `received`, the highest version Bento has kept (0 if none), instead of `request`. Bento reads again whenever it chooses. To keep using the answer, it needs a read that returns it before each `useBy`.
 
-Two fields matter on every read. `useBy` says how long Bento may use the text: it is set on every read that returns an answer, to the time of the answer plus `stopWithinSeconds`, never later than `askBy`. `received` tells the personal agent which version arrived. Under keep current, a new version takes effect only after Bento has said the current one arrived. Both are explained in [section 3 of the specification](spec/openangel.md).
+Two fields matter on every read. `useBy` is the time until which Bento may use the text. Every read that returns an answer sets a new one: the moment the personal agent answers that read, plus `stopWithinSeconds`, never later than `askBy`. `received` tells the personal agent which version arrived. Under keep current, a new version takes effect only after Bento has said the current one arrived. Both are explained in [section 3 of the specification](spec/openangel.md).
 
 ## What the company gets, and what it never learns
 
@@ -73,10 +73,10 @@ The personal agent keeps to these limits (section 5, rules 10 to 14, of the spec
 - A version is built only from what the personal agent holds that answers the question.
 - It leaves out everything the person removed.
 - It is one line of plain text.
-- It takes effect no sooner than `lastsSeconds` after the version before it.
+- It takes effect no sooner than `lastsSeconds` after the version before it took effect.
 - It takes effect only after the company said the current version arrived.
 - Only one new version takes effect at a time.
-- If the person typed words of their own, or the personal agent cannot be sure a new text leaves out everything removed, it does not send the text. It shows the person and waits for approval.
+- If the person wrote some of the text in their own words, or the personal agent cannot be sure a new text keeps the person's edits and leaves out everything removed, it does not send the text. It shows the person and waits for approval.
 
 ## When the person stops
 
@@ -88,14 +88,14 @@ A text sent just before the stop may still be in use. The company may use it unt
 
 The company cannot check from outside how the personal agent keeps its rules in section 5 of the specification: that a text comes only from what answers the question, that nothing removed comes back, that the person saw the first text. The person relies on their own personal agent for these. The person can read its history of every request, read and version.
 
-The person cannot see from the protocol whether the company deletes the text or limits its use. The contract binds the company, but the protocol cannot show that it keeps its side. The recipient check (see below) tests some company behaviour on a local test setup. What a company does with an answer elsewhere needs separate evidence.
+The person cannot see from the protocol whether the company deletes the text or limits its use. The specification binds the company, but the protocol cannot show that it keeps its side. The recipient check (see below) tests some company behaviour on a local test setup. What a company does with an answer elsewhere needs separate evidence.
 
 ## What 0.2 leaves out
 
 - Registering: a company getting its client id and secret, or a personal agent getting a company's name and return address, over the wire.
 - More than one person per personal agent.
 - A hint that tells the company to read now. It learns of a stop or a new version at its next read.
-- Seeing a version first under keep current.
+- A way for the person to see each later version under keep current before the company can read it.
 - Text that needs joiners or variation selectors, which covers some scripts and many emoji.
 - Other formats, such as ranking a company's menu items.
 

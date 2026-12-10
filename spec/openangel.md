@@ -4,7 +4,7 @@ OpenAngel lets a company's agent ask a person's own agent a question the person 
 
 This document is the contract between the two agents. MUST and MUST NOT have the meanings RFC 2119 gives them.
 
-Recorded exchanges for every message below are in [`examples/lunch-paragraph/`](../examples/lunch-paragraph/README.md). The snippets in this document show shapes. The recorded exchanges are the tested truth.
+Recorded exchanges for every message between the two agents are in [`examples/lunch-paragraph/`](../examples/lunch-paragraph/README.md). The snippets in this document show shapes. The recorded exchanges are the tested truth.
 
 ## Names
 
@@ -136,7 +136,7 @@ Authorization: Bearer oa_Zr7wLpQx…
 	"answer": {
 		"text": "I like Thai curries and noodle soups for lunch.",
 		"version": 1,
-		"useBy": "2026-12-02T12:00:05Z"
+		"useBy": "2026-12-02T12:00:10Z"
 	}
 }
 ```
