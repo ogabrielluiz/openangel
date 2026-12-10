@@ -1,16 +1,112 @@
-# OpenAngel 0.2 · Public draft
+# OpenAngel 0.2
 
-OpenAngel lets an app ask your personal agent one question for a stated purpose. You review the exact answer and choose whether to share it once or let your agent keep it current. The app receives the answer you authorized. Your underlying notes stay outside the company-facing API.
+OpenAngel lets a company's agent ask a person's own agent one question, for a stated purpose. If the person says yes, the company gets one short text that answers it. That text is the only personal content that reaches the company.
 
-For example, a lunch app could ask what you like to eat on weekdays. You could approve “I like soups and sandwiches.” The app can read that answer until its use deadline. If you enable **Keep current**, a later version can reach the app automatically. When you stop sharing, a cooperating app discards its copy on learning of the stop or when its deadline expires. [Follow the exchange](examples/lunch-paragraph/README.md).
+Three parties take part. This page uses these names throughout.
 
-**Draft status.** The current public edition is tagged `v0.2.0-draft.3`. Chrome now exercises Share and Stop sharing in the Rust personal agent and a corrected revision of the independently written Go agent. The original Go revision refused both actions. [Interoperability results](INTEROPERABILITY.md).
+| Name | What it is | What it runs |
+| --- | --- | --- |
+| **person** | The human the answer is about. | A browser, which carries the decision between the two agents. |
+| **personal agent** | The person's own agent. It serves one person, holds what it knows about them, asks them to approve, and answers company agents. | The server side of the protocol: the token, permission and decision-screen paths under its origin. |
+| **company agent** | The agent a company runs. It asks one question and uses the answer. | The client side of the protocol: it gets a token, sends a request, and reads the answer. |
+
+Other files in this repository say "owner" for the person, and "app", "company" or "recipient" for the company agent. They mean the same parties.
+
+For example, a lunch app called Bento asks Ana's personal agent: "What should we know about your weekday lunch tastes to recommend meals?" Ana sees the text her agent would send, "I like Thai curries and noodle soups for lunch.", and says yes. Bento can use that text for recommending lunches, and nothing else.
+
+## How a request goes
+
+```mermaid
+sequenceDiagram
+    participant P as Person (browser)
+    participant C as Company agent
+    participant A as Personal agent
+    Note over C,A: Given beforehand: origin, client id and secret to the company agent. Company name and return address to the personal agent.
+    P->>C: Chooses to connect their agent in the company's app
+    C->>A: Ask for a token (client id and secret)
+    A-->>C: Bearer token
+    C->>A: Send the request (question, purpose, account, lastsSeconds, stopWithinSeconds)
+    A-->>C: 201 with request handle and decideBy
+    C->>P: Send the browser to the connect screen for that request
+    P->>A: Opens the decision screen
+    Note over P,A: Person reads the question, purpose, account and exact text. Chooses share once or keep current. Says yes or no.
+    A->>P: Send the browser to the return address with request and permission
+    P->>C: Browser arrives at the return address
+    C->>A: First read, with request
+    A-->>C: 200 with status, question, purpose, askBy, answer (text, version, useBy)
+    loop Before each useBy
+        C->>A: Read again, with received
+        A-->>C: 200 with the current answer, or revoked, or expired
+    end
+```
+
+In words, with the lunch example:
+
+1. **Setup.** Before anything happens, Bento is given three things: the personal agent's origin, a client id and a client secret. The personal agent is given two: Bento's name and Bento's return address. Version 0.2 has no message for handing these over.
+2. **Token.** Ana chooses to connect her agent in Bento's app. Bento sends `POST /openangel/token` with its client id and secret, as OAuth client credentials. It gets a bearer token that works for Bento's requests and nothing else.
+3. **Request.** Bento sends `POST /openangel/permissions` with a `question`, a `purpose`, an `account` (the account Ana is signed in to at Bento, which receives the answer), `lastsSeconds` (how long one text stands) and `stopWithinSeconds` (how long Bento may keep using a text after Ana stops sharing). The reply is 201 with a `request` handle and `decideBy`, the time the attempt ends. The request gives Bento nothing yet.
+4. **Decision.** Bento sends Ana's browser to `/openangel/connect/{request}` on her personal agent. Ana reads the question, the purpose, the account and the exact text, chooses share once or keep current, and says yes or no. She decides on her own agent's screen, not Bento's.
+5. **Return.** Her personal agent sends the browser back to Bento's return address with `request`, and after a yes also `permission`, the id of the new permission. This is the only way Bento learns the id. Bento acts on the return only in the browser session that holds that request, and only once. After a no, only `request` comes back.
+6. **First read.** Bento reads `GET /openangel/permissions/{id}?request=…`. A 200 carries `status`, `question`, `purpose`, `askBy` and `answer`. The answer has `text`, `version` and `useBy`.
+7. **Later reads.** Every read after that carries `received`, the highest version Bento has kept (0 if none), instead of `request`. Bento reads again whenever it chooses, but at least once before each `useBy`.
+
+Two fields set how long Bento may use a text. `useBy` is set on every read that returns an answer: the time of the answer plus `stopWithinSeconds`, never later than `askBy`. To keep using the answer, Bento must read again before each `useBy`. `received` tells the personal agent which version arrived. Under keep current, a new version takes effect only after Bento has said the current one arrived. Both are explained in [section 3 of the specification](spec/openangel.md).
+
+## What the company gets, and what it never learns
+
+The company learns three things: whether the person said yes, whether they share once or keep the answer current, and the text, with its versions. After a no, it knows only that the person said no.
+
+It never gets the person's notes or conversations. It never learns that a sentence was removed or edited, or that anything was left out. The text has no excerpt of the notes and nothing that lets the company look them up.
+
+## Share once or keep current
+
+The person chooses, on the decision screen. The company does not propose it.
+
+The company can tell from `askBy`. It is a time under **share once**: the person shares one text, the personal agent never replaces it on its own, and from `askBy` the permission is `expired`. It is `null` under **keep current**: the personal agent may write later versions, and the company sees each one at its next read.
+
+## Keep current: versions the person has not seen
+
+Under keep current, a later version can reach the company before the person has seen it. The person approves the first text, and also approves that the personal agent may write later ones. The person can read every version afterwards, and can stop sharing at once.
+
+The personal agent keeps to these limits (section 5, rules 10 to 14, of the specification):
+
+- A version is built only from what the personal agent holds that answers the question.
+- It leaves out everything the person removed.
+- It is one line of plain text.
+- It takes effect no sooner than `lastsSeconds` after the version before it.
+- It takes effect only after the company said the current version arrived.
+- Only one new version takes effect at a time.
+- If the person typed words of their own, or the personal agent cannot be sure a new text leaves out everything removed, it does not send the text. It shows the person and waits for approval.
+
+## When the person stops
+
+From the moment the person stops sharing, every read returns `revoked` with no answer. Nothing is pushed to the company. It learns at its next read, and then it deletes the text at once and never reads that permission again.
+
+A text sent just before the stop may still be in use. The company may use it until its `useBy`, which is at most `stopWithinSeconds` after the read that returned it. A company that stops reading stops using the text within `stopWithinSeconds` of its last read.
+
+## What can be checked, and what is trusted
+
+The company cannot check from outside how the personal agent keeps its rules in section 5 of the specification: that a text comes only from what answers the question, that nothing removed comes back, that the person saw the first text. The person relies on their own personal agent for these. The person can read its history of every request, read and version.
+
+The person cannot see from the protocol whether the company deletes the text or limits its use. The contract binds the company, but the protocol cannot show that it keeps its side. The recipient check (see below) tests some company behaviour on a local test setup. What a company does with an answer elsewhere needs separate evidence.
+
+## What 0.2 leaves out
+
+- Registering: a company getting its client id and secret, or a personal agent getting a company's name and return address, over the wire.
+- More than one person per personal agent.
+- A hint that tells the company to read now. It learns of a stop or a new version at its next read.
+- Seeing a version first under keep current.
+- Text that needs joiners or variation selectors, which covers some scripts and many emoji.
+- Other formats, such as ranking a company's menu items.
 
 ## Read or try the draft
 
-- [Protocol specification](spec/openangel.md) covers the request, approval, answer versions, deadlines and revocation.
-- [Recorded exchanges](examples/README.md) show synthetic requests and responses, including approval, updates, expiry and revocation.
-- [Personal agent](personal-agent/README.md) is the Rust reference implementation. [Bento](delivery-agent/NOTES.md) is the TypeScript example of a company agent. The [recipient check](conformance/README.md) includes a second recipient in Rust.
+- The [protocol specification](spec/openangel.md) is the authority. This page simplifies it.
+- [Recorded exchanges](examples/README.md) show synthetic requests and responses for every message, including approval, updates, expiry and revocation. The [lunch example](examples/lunch-paragraph/README.md) follows the flow above.
+- The [personal agent](personal-agent/README.md) is the Rust reference implementation.
+- [Bento](delivery-agent/NOTES.md) is a TypeScript example of a company agent: a small lunch app that acts as the company.
+- The **recipient check** is a test program. It runs a real personal agent, makes the person's decisions through a test control, records what a company agent sends, and checks what it keeps and deletes. It includes a second company agent in Rust. See [conformance/README.md](conformance/README.md).
+- The **Chrome check** drives the person's actual buttons in Chrome against Bento. See [conformance/CHROME.md](conformance/CHROME.md).
 
 Run the local walkthrough with Rust (the toolchain is pinned for rustup), Node.js 25 or newer, Python 3 and `make`:
 
@@ -21,17 +117,25 @@ git switch --detach v0.2.0-draft.3
 make demo-check
 ```
 
-The walkthrough starts the Rust personal agent and Bento on loopback with a scripted drafting model. It exercises approval, a later update and revocation without a model account. To run the recipient check with the Rust reference recipient, use `make recipient-check-reference`. To run it with Bento, use `make recipient-check-bento`.
+The walkthrough starts the Rust personal agent and Bento on loopback with a scripted drafting model. The **drafting model** is the model a personal agent can use to write the text of an answer from the notes it holds. Scripting it means the walkthrough needs no model account. It exercises approval, a later update and revocation.
 
-To exercise the owner's actual buttons in Chrome and inspect what Bento holds after each step, run `make browser-check`. [Browser check prerequisites and instructions](conformance/CHROME.md).
+To run the recipient check with the Rust reference company agent, use `make recipient-check-reference`. To run it with Bento, use `make recipient-check-bento`.
 
-## Implementation notes
+To exercise the person's actual buttons in Chrome and inspect what Bento holds after each step, run `make browser-check`. [Browser check prerequisites and instructions](conformance/CHROME.md).
 
-Version 0.1 expected the company to start with a permission ID. Version 0.2 adds a request and a decision in the person's browser before the first read. Implementers of 0.1 need to update the connection flow to speak this draft.
+## Draft status
 
-The protocol's privacy boundary describes what the company receives. An owner can configure local drafting or a hosted model. With the optional Claude Code adapter, Anthropic processes the supplied drafting and exclusion-check inputs. A recipient check can observe protocol messages and local deletion in its fixture. What an app does with a previously received answer elsewhere requires separate evidence.
+The current public edition is tagged `v0.2.0-draft.3`. Version 0.1 expected the company to start with a permission id. Version 0.2 adds a request and a decision in the person's browser before the first read, so implementers of 0.1 need to update the connection flow. [Interoperability results](INTEROPERABILITY.md) cover the Rust personal agent and a Go personal agent that someone else wrote independently. The Go agent is not in this repository.
+
+## Hosted models
+
+A person can set up their personal agent with a local drafting model or a hosted one. With the optional Claude Code adapter, Anthropic processes the inputs the personal agent gives its drafting model and its **removal check**. The removal check is the personal agent's test that a new text leaves out everything the person removed (rule 6 of section 5). The protocol's privacy boundary describes only what the company receives.
+
+## Report an attempt
 
 If you try the draft in an app you maintain, we would like to hear what preference your app needed and where you first needed help. A partial attempt is welcome. [Report an implementation attempt](https://github.com/ogabrielluiz/openangel/issues/new?template=implementation-report.md). For questions about ambiguous requirements, include the draft tag and the behavior you expected in [GitHub Issues](https://github.com/ogabrielluiz/openangel/issues).
+
+## Name
 
 The name draws on the guardian angel idea in Scott Alexander's [Against Against Handover](https://www.astralcodexten.com/p/against-against-handover) and Gwern's [Guardian Angels](https://gwern.net/guardian-angel).
 
