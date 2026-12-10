@@ -149,3 +149,27 @@ async fn home_warns_only_when_scripted_decisions_are_enabled() {
     assert!(!page(ordinary.get("/").await, 200).await.contains(warning));
     assert!(page(scripted.get("/").await, 200).await.contains(warning));
 }
+
+#[tokio::test]
+async fn sign_in_rejects_posts_from_other_sites() {
+    let server = Server::start_browser(Script::new(&[])).await;
+    let code = code(&server);
+    for site in ["cross-site", "same-site", "none", "same-origin"] {
+        let response = server
+            .http
+            .page(Method::POST, "/sign-in")
+            .header("sec-fetch-site", site)
+            .header(header::ORIGIN, "null")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(serde_urlencoded::to_string([("code", &code)]).unwrap())
+            .send()
+            .await
+            .unwrap();
+        let expected = if site == "same-origin" { 303 } else { 403 };
+        assert_eq!(response.status(), expected, "{site}");
+        assert_eq!(
+            response.headers().contains_key(header::SET_COOKIE),
+            expected == 303
+        );
+    }
+}

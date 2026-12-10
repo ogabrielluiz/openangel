@@ -60,6 +60,14 @@ impl Fields {
 }
 
 pub(super) async fn fields(request: Request) -> Result<Fields> {
+    if request
+        .headers()
+        .get_all("sec-fetch-site")
+        .iter()
+        .any(|value| value != "same-origin")
+    {
+        return Err(BrowserError::Refused);
+    }
     let bytes = read_body(request, |kind| {
         kind.essence_str() == "application/x-www-form-urlencoded"
     })
@@ -98,14 +106,6 @@ impl FromRequest<Browser> for Form {
 
     async fn from_request(request: Request, browser: &Browser) -> Result<Self> {
         let session = session(browser, request.headers())?.ok_or(BrowserError::Refused)?;
-        if request
-            .headers()
-            .get_all("sec-fetch-site")
-            .iter()
-            .any(|value| value != "same-origin")
-        {
-            return Err(BrowserError::Refused);
-        }
         let fields = fields(request).await?;
         let change = fields
             .one("csrf")
