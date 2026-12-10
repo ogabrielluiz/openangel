@@ -15,9 +15,9 @@ The data directory holds the owner token in `owner-token`, the browser code in `
 
 ## Browser pages
 
-Sign in with the code in the data directory's `sign-in-code` file. Open `/openangel/connect/{request}` to review a company's question, choose which sentences to share, and choose how long to share them. The home page lists permissions and links to their details and stop controls.
+Sign in with the code in the data directory's `sign-in-code` file. Open `/openangel/connect/{request}` to review a company's question, choose which sentences to share, and choose whether to share once or keep the answer current. The screen shows the periods the company asked for. The home page lists permissions and links to their details and stop controls.
 
-Use **Tell your agent** and **Keep this note** on the home page to add a private note. The agent trims the surrounding whitespace and requires one nonempty line of at most 500 Unicode code points. The notes appear newest first. For an answer you keep current, a new note can contribute to a later version under the usual sharing rules. The owner's JSON route keeps its own limits.
+Use **Tell your agent** and **Keep this note** on the home page to add a private note. The agent trims the surrounding whitespace and requires one nonempty line of at most 500 Unicode code points. The notes appear newest first. For an answer you keep current, a new note can contribute to a later version under the usual sharing rules. `POST /owner/notes` does not apply the one-line, 500-code-point rule. It takes any text that is not blank, within its 64 KiB body limit, so a note added there can be longer than the page allows.
 
 When you open a request, the agent saves the list of notes for the draft and starts writing. While it writes, the page locks the sharing options and reloads every two seconds. A ready draft lets you choose sentences. If writing fails, use **Try again**. An unfinished request resumes with the same notes and exclusions after a restart. **Don’t share** works throughout.
 
@@ -26,7 +26,7 @@ To leave out one preference when a sentence combines several, open **Leave out a
 The browser pages use the listen address as their origin. Set `--origin` to the agent's own HTTPS origin when it sits behind a proxy. The origin must have no credentials, path, query, or fragment.
 The pages use the machine's time zone by default. Set `--time-zone UTC` or supply a fixed offset such as `--time-zone=-03:00`.
 
-Run `make screens` from the repository root for a local Bento example. It saves six pages and four renders of each under `target/`, prints a second open request and the sign-in code, and serves both sides until interrupted. Rendering uses the local headless Chrome.
+Run `make screens` from the repository root to see the pages. It starts the personal agent and a stand-in for Bento's return page (not the app in `delivery-agent/`). It saves six pages and four renders of each under `target/`, prints the address of a second request that is still open and the sign-in code, and serves both sides until interrupted. Rendering needs Google Chrome in `/Applications` and the macOS `sips` tool, so it runs on macOS only.
 
 ## Keep an answer current
 
@@ -97,13 +97,9 @@ be removed after sharing yet. The automatic set-aside in contract rule 14
 and the last sentence of rule 12 need support for removing notes after sharing.
 
 The check is a small model's judgment about each sentence separately. Two
-sentences can together tell something that neither tells on its own. The
-model measurements covered one removed sentence and up to twelve notes. They
-didn't test more than one removed sentence, a note with two facts, or larger
-sets of notes.
-
-A live run of later versions and removing a sentence from an already shared
-answer on the permission page are planned separately.
+sentences can together tell something that neither tells on its own. It has
+been tried only with one removed sentence and up to twelve notes, not with more
+than one removed sentence, a note with two facts, or larger sets of notes.
 
 ## Move the clock for a demo
 
@@ -192,7 +188,7 @@ drafts and checks. Each line has the outcome, seconds, and sentence count. Priva
 text and the bearer key stay out of the log. A failed first draft can be retried
 from the page or by reopening the request after a restart.
 
-`make draft-live` uses a temporary data directory and three example notes. Set `DRAFT_ENDPOINT`, `DRAFT_MODEL`, and `DRAFT_KEY_FILE` to choose a local server. Their defaults use Inkling on port 18841. Set `DRAFT_KEY_FILE=` for a server that accepts calls without a key.
+`make draft-live` uses a temporary data directory and three example notes. Set `DRAFT_ENDPOINT`, `DRAFT_MODEL`, and `DRAFT_KEY_FILE` to choose a local server. The defaults assume a local OpenAI-compatible server at `http://127.0.0.1:18841/v1` serving a model named `inkling-2-mini`, with its key read from the file named by `DRAFT_KEY_FILE`. That server is not part of this repository, so set all three variables to match your own server. Set `DRAFT_KEY_FILE=` for a server that accepts calls without a key.
 
 ### Draft with Claude Code
 

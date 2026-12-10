@@ -41,7 +41,8 @@ current step names, cases and expectations in run order.
 ## Real personal agent
 
 The fixture registers the company's return URL with `openangel-agent` and
-makes decisions through the owner API. It runs the browser side of the return
+makes decisions through the owner API's test route, with the agent started under
+`OPENANGEL_TEST_ACTIONS=1`. It runs the browser side of the return
 with the appropriate cookie jar. A loopback relay records company requests.
 Owner calls go directly to the personal agent.
 

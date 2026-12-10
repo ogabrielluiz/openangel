@@ -50,7 +50,7 @@ In words, with the lunch example:
 6. **First read.** Bento reads `GET /openangel/permissions/{id}?request=…`. A 200 carries `status`, `question`, `purpose`, `askBy` and `answer`. The answer has `text`, `version` and `useBy`.
 7. **Later reads.** Every read after that carries `received`, the highest version Bento has kept (0 if none), instead of `request`. Bento reads again whenever it chooses. To keep using the answer, it needs a read that returns it before each `useBy`.
 
-Two fields matter on every read. `useBy` is the time until which Bento may use the text. Every read that returns an answer sets a new one: the moment the personal agent answers that read, plus `stopWithinSeconds`, never later than `askBy`. `received` tells the personal agent which version arrived. Under keep current, a new version takes effect only after Bento has said the current one arrived. Both are explained in [section 3 of the specification](spec/openangel.md).
+Two fields matter on every read. `useBy` is the time until which Bento may use the text. Every read that returns an answer sets a new one: the moment the personal agent answers that read, plus `stopWithinSeconds`, never later than `askBy`. `received` tells the personal agent which version arrived. Under keep current, a version the personal agent writes takes effect only after Bento has said the current one arrived. A text Ana approves herself takes effect at once. Both fields are explained in [section 3 of the specification](spec/openangel.md), and when a new version takes effect in section 5.
 
 ## What the company gets, and what it never learns
 
@@ -96,7 +96,7 @@ The person cannot see from the protocol whether the company deletes the text or 
 - More than one person per personal agent.
 - A hint that tells the company to read now. It learns of a stop or a new version at its next read.
 - A way for the person to see each later version under keep current before the company can read it.
-- Text that needs joiners or variation selectors, which covers some scripts and many emoji.
+- An answer, or a company's question, purpose or account, that needs joiners or variation selectors, which covers some scripts and many emoji.
 - Other formats, such as ranking a company's menu items.
 
 ## Read or try the draft
@@ -113,7 +113,7 @@ Run the local walkthrough with Rust (the toolchain is pinned for rustup), Node.j
 ```sh
 git clone https://github.com/ogabrielluiz/openangel.git
 cd openangel
-git switch --detach v0.2.0-draft.3
+git switch --detach v0.2.0-draft.4
 make demo-check
 ```
 
@@ -125,7 +125,7 @@ To exercise the person's actual buttons in Chrome and inspect what Bento holds a
 
 ## Draft status
 
-The current public edition is tagged `v0.2.0-draft.3`. Version 0.1 expected the company to start with a permission id. Version 0.2 adds a request and a decision in the person's browser before the first read, so implementers of 0.1 need to update the connection flow. [Interoperability results](INTEROPERABILITY.md) cover the Rust personal agent and a Go personal agent that someone else wrote independently. The Go agent is not in this repository.
+The current public edition is tagged `v0.2.0-draft.4`. Version 0.1 expected the company to start with a permission id. Version 0.2 adds a request and a decision in the person's browser before the first read, so implementers of 0.1 need to update the connection flow. Draft 4 adds one rule a company agent meets: `question`, `purpose` and `account` hold no character that a screen may leave out, or the request gets 400. [Interoperability results](INTEROPERABILITY.md) cover the Rust personal agent and a Go personal agent that an independent AI implementer built from the specification, the recorded examples and a description of the test controls. The Go agent is not in this repository.
 
 ## Hosted models
 
