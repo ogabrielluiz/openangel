@@ -21,7 +21,7 @@ sequenceDiagram
     participant P as Person (browser)
     participant C as Company agent
     participant A as Personal agent
-    Note over C,A: Given beforehand: origin, client id and secret to the company agent. Company name and return address to the personal agent.
+    Note over C,A: Set up beforehand (step 1 below)
     P->>C: Chooses to connect their agent in the company's app
     C->>A: Ask for a token (client id and secret)
     A-->>C: Bearer token
@@ -46,11 +46,11 @@ In words, with the lunch example:
 2. **Token.** Ana chooses to connect her agent in Bento's app. Bento sends `POST /openangel/token` with its client id and secret, as OAuth client credentials. It gets a bearer token that works for Bento's requests and nothing else.
 3. **Request.** Bento sends `POST /openangel/permissions` with a `question`, a `purpose`, an `account` (the account Ana is signed in to at Bento, which receives the answer), `lastsSeconds` (how long one text stands) and `stopWithinSeconds` (how long Bento may keep using a text after Ana stops sharing). The reply is 201 with a `request` handle and `decideBy`, the time the attempt ends. The request gives Bento nothing yet.
 4. **Decision.** Bento sends Ana's browser to `/openangel/connect/{request}` on her personal agent. Ana reads the question, the purpose, the account and the exact text, chooses share once or keep current, and says yes or no. She decides on her own agent's screen, not Bento's.
-5. **Return.** Her personal agent sends the browser back to Bento's return address with `request`, and after a yes also `permission`, the id of the new permission. This is the only way Bento learns the id. Bento acts on the return only in the browser session that holds that request, and only once. After a no, only `request` comes back.
+5. **Return.** Her personal agent sends the browser back to Bento's return address with `request`, and after a yes also `permission`, the id of the new permission. This is the only way Bento learns the id, so the id reaches only the browser where Ana decided, and the answer goes to the account signed in to Bento there. Bento acts on the return only in the browser session that holds that request, and only once. After a no, only `request` comes back.
 6. **First read.** Bento reads `GET /openangel/permissions/{id}?request=…`. A 200 carries `status`, `question`, `purpose`, `askBy` and `answer`. The answer has `text`, `version` and `useBy`.
-7. **Later reads.** Every read after that carries `received`, the highest version Bento has kept (0 if none), instead of `request`. Bento reads again whenever it chooses, but at least once before each `useBy`.
+7. **Later reads.** Every read after that carries `received`, the highest version Bento has kept (0 if none), instead of `request`. Bento reads again whenever it chooses. To keep using the answer, it needs a read that returns it before each `useBy`.
 
-Two fields set how long Bento may use a text. `useBy` is set on every read that returns an answer: the time of the answer plus `stopWithinSeconds`, never later than `askBy`. To keep using the answer, Bento must read again before each `useBy`. `received` tells the personal agent which version arrived. Under keep current, a new version takes effect only after Bento has said the current one arrived. Both are explained in [section 3 of the specification](spec/openangel.md).
+Two fields matter on every read. `useBy` says how long Bento may use the text: it is set on every read that returns an answer, to the time of the answer plus `stopWithinSeconds`, never later than `askBy`. `received` tells the personal agent which version arrived. Under keep current, a new version takes effect only after Bento has said the current one arrived. Both are explained in [section 3 of the specification](spec/openangel.md).
 
 ## What the company gets, and what it never learns
 
@@ -62,7 +62,7 @@ It never gets the person's notes or conversations. It never learns that a senten
 
 The person chooses, on the decision screen. The company does not propose it.
 
-The company can tell from `askBy`. It is a time under **share once**: the person shares one text, the personal agent never replaces it on its own, and from `askBy` the permission is `expired`. It is `null` under **keep current**: the personal agent may write later versions, and the company sees each one at its next read.
+The company can tell from `askBy`. It is a time under **share once**: the person shares one text, the personal agent never replaces it on its own, and from `askBy` the permission is `expired`, unless the person stopped sharing first. It is `null` under **keep current**: the personal agent may write later versions, and the company sees each one at its next read.
 
 ## Keep current: versions the person has not seen
 
@@ -102,7 +102,7 @@ The person cannot see from the protocol whether the company deletes the text or 
 ## Read or try the draft
 
 - The [protocol specification](spec/openangel.md) is the authority. This page simplifies it.
-- [Recorded exchanges](examples/README.md) show synthetic requests and responses for every message, including approval, updates, expiry and revocation. The [lunch example](examples/lunch-paragraph/README.md) follows the flow above.
+- [Recorded exchanges](examples/README.md) show synthetic requests and replies between the two agents, including approval, updates, expiry and revocation. The person's browser steps are described in prose. The [lunch example](examples/lunch-paragraph/README.md) follows the flow above.
 - The [personal agent](personal-agent/README.md) is the Rust reference implementation.
 - [Bento](delivery-agent/NOTES.md) is a TypeScript example of a company agent: a small lunch app that acts as the company.
 - The **recipient check** is a test program. It runs a real personal agent, makes the person's decisions through a test control, records what a company agent sends, and checks what it keeps and deletes. It includes a second company agent in Rust. See [conformance/README.md](conformance/README.md).
