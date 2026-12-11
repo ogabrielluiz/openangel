@@ -50,7 +50,7 @@ async fn only_open_sharing_pages_ask_for_a_draft_and_keep_the_first() {
 #[tokio::test]
 async fn legacy_requests_with_invisible_text_cannot_be_shown_or_decided() {
     for member in ["question", "purpose", "account"] {
-        let visit = Visit::sign_in(
+        let mut visit = Visit::sign_in(
             Server::start_server(Script::new(&[FIRST]), Duration::from_secs(5)).await,
         )
         .await;
@@ -85,13 +85,19 @@ async fn legacy_requests_with_invisible_text_cannot_be_shown_or_decided() {
                 [&format!("$.{member}"), text, &historical.request],
             ).unwrap(), 1);
         }
+        mark_as_pre_upgrade(visit.server.data.path());
+        visit.server.restart(Script::new(&[]), None).await;
+        let visit = Visit::sign_in(visit.server).await;
+        let http = visit.http();
 
         let screen = visit.get(&path).await;
         let screen_status = screen.status().as_u16();
         let screen_text = screen.text().await.unwrap();
+        let home = page(visit.get("/").await, 200).await;
         let form = format!(
-            "{}&decision=share&mode=once&keep=0",
-            checked_preview(&shown)
+            "csrf={}&preview={}&decision=share&mode=once&keep=0",
+            csrf(&home),
+            preview_id(&shown),
         );
         let browser = visit.post(&path, &form).await;
         let scripted = http
@@ -126,6 +132,63 @@ async fn legacy_requests_with_invisible_text_cannot_be_shown_or_decided() {
                     && entry[member] == text)
         );
     }
+}
+
+#[tokio::test]
+async fn retiring_a_legacy_request_frees_the_last_open_slot_and_keeps_its_history() {
+    let mut server = Server::start().await;
+    let token = BENTO.token(&server.http).await;
+    for _ in 0..4 {
+        request(&server.http, &token).await;
+    }
+    let legacy = request(&server.http, &token).await;
+    let body = BENTO.ask_body(Terms::new(60, 10));
+    server
+        .http
+        .ask(Some(&token), body.clone())
+        .await
+        .problem(429);
+    let account = "ana\u{200b}@mail.example";
+    {
+        let database =
+            rusqlite::Connection::open(server.data.path().join("openangel.sqlite")).unwrap();
+        assert_eq!(
+            database
+                .execute(
+                    "UPDATE requests SET account = ?1 WHERE id = ?2",
+                    [account, &legacy]
+                )
+                .unwrap(),
+            1
+        );
+        assert_eq!(database.execute(
+            "UPDATE history SET event = json_set(event, '$.account', ?1)
+             WHERE json_extract(event, '$.request') = ?2 AND json_extract(event, '$.kind') = 'requested'",
+            [account, &legacy],
+        ).unwrap(), 1);
+    }
+    mark_as_pre_upgrade(server.data.path());
+    server.restart(Script::new(&[]), None).await;
+
+    server
+        .http
+        .ask(Some(&token), body.clone())
+        .await
+        .expect(201);
+    server.http.ask(Some(&token), body).await.problem(429);
+    let events: Vec<_> = server
+        .http
+        .history()
+        .await
+        .into_iter()
+        .filter(|event| event["request"] == legacy)
+        .collect();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["kind"], "requested");
+    assert_eq!(events[0]["account"], account);
+    assert_eq!(events[1]["kind"], "requestRetired");
+    assert_eq!(events[1]["author"], "personalAgent");
+    assert!(events[1]["permission"].is_null());
 }
 
 #[tokio::test]

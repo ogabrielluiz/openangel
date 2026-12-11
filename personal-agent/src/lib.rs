@@ -61,7 +61,7 @@ impl Agent {
         checker: Option<Arc<dyn ports::Checker>>,
         limit: Duration,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
-        let data = data_dir::DataDir::open(directory, ids.as_ref())?;
+        let data = data_dir::DataDir::open(directory, ids.as_ref(), clock.as_ref())?;
         let store = Store::open(data, clock, ids);
         let model = Arc::new(model_owner::Model::new(drafter, checker, limit));
         let drafting = Drafting::new(store.clone(), model.clone());

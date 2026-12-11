@@ -241,7 +241,7 @@ The 201 response gives `clientId` and `clientSecret`. Give the company those cre
 
 ### Review and decide a request
 
-`GET /owner/requests/{request}` returns the company's `client` name and ID, the `question`, `purpose`, `account`, `lastsSeconds`, `stopWithinSeconds`, and `decideBy`. A request is available for 15 minutes and can be decided once. Unknown, decided, and expired requests return the same 404. So does a request still pending from an older version of this agent whose `question`, `purpose`, or `account` holds a default-ignorable character, which this version refuses with 400 when a company asks.
+`GET /owner/requests/{request}` returns the company's `client` name and ID, the `question`, `purpose`, `account`, `lastsSeconds`, `stopWithinSeconds`, and `decideBy`. A request is available for 15 minutes and can be decided once. Unknown, decided, and expired requests return the same 404. The 404 also applies to pending requests the agent retires at upgrade for a default-ignorable character in `question`, `purpose`, or `account`, the same rule that returns 400 on a new request.
 
 Use the browser to decide. For scripts in tests, start the agent with `OPENANGEL_TEST_ACTIONS=1` in its process environment. The agent requires a loopback origin and displays a warning at startup and on its home page. With test actions enabled, send `POST /owner/requests/{request}` with one of these decisions. Otherwise the route returns 404 after owner authentication.
 

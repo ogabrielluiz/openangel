@@ -169,10 +169,12 @@ async fn introducing_the_sign_in_code_retires_existing_sessions_once() {
         home_with_cookie(&first.http, &legacy_cookie).await.status(),
         200
     );
+    let history = first.http.history().await;
     drop(first);
 
     // A pre-split directory has the same session rows and only the owner credential.
     fs::remove_file(&code_file).unwrap();
+    mark_as_pre_upgrade(path);
     fs::set_permissions(&owner_file, fs::Permissions::from_mode(0o644)).unwrap();
     let (upgraded, http, upgraded_owner) = launch(path).await;
     let refused = home_with_cookie(&http, &legacy_cookie).await;
@@ -194,6 +196,7 @@ async fn introducing_the_sign_in_code_retires_existing_sessions_once() {
         .await
         .expect(200);
     assert_eq!(permissions.body["permissions"][0]["id"], permission.id);
+    assert_eq!(http.history().await, history);
     for file in [&owner_file, &code_file] {
         assert_eq!(
             fs::metadata(file).unwrap().permissions().mode() & 0o777,
@@ -207,6 +210,79 @@ async fn introducing_the_sign_in_code_retires_existing_sessions_once() {
     let (_restarted, http, _) = launch(path).await;
     assert_eq!(fs::read_to_string(&code_file).unwrap(), code);
     assert_eq!(home_with_cookie(&http, &new_cookie).await.status(), 200);
+}
+
+#[tokio::test]
+async fn a_staged_upgrade_retires_sessions_even_with_a_sign_in_code_file() {
+    use crate::process::launch;
+
+    let directory = scratch();
+    let path = directory.path();
+    let (first, http, owner) = launch(path).await;
+    let code_file = path.join("sign-in-code");
+    let code = fs::read_to_string(&code_file).unwrap();
+    // The owner-token-era issuer stored the same hash, expiry and CSRF fields.
+    let legacy_cookie = signed_in_cookie(&http, code.trim()).await;
+    assert_eq!(home_with_cookie(&http, &legacy_cookie).await.status(), 200);
+    drop(first);
+    mark_as_pre_upgrade(path);
+
+    let (_upgraded, http, upgraded_owner) = launch(path).await;
+    let response = home_with_cookie(&http, &legacy_cookie).await;
+    assert_eq!(response.status(), 303);
+    assert!(
+        response.headers()[header::LOCATION]
+            .to_str()
+            .unwrap()
+            .starts_with("/sign-in?")
+    );
+    assert_eq!(fs::read_to_string(&code_file).unwrap(), code);
+    assert_eq!(upgraded_owner, owner);
+    http.send(
+        Method::GET,
+        "/owner/permissions",
+        Some(&format!("Bearer {owner}")),
+        Value::Null,
+    )
+    .await
+    .expect(200);
+}
+
+#[tokio::test]
+async fn a_marked_database_keeps_new_sessions_and_stays_unchanged_on_restart() {
+    use crate::process::launch;
+
+    let directory = scratch();
+    let path = directory.path();
+    let database = path.join("openangel.sqlite");
+    let (fixture, http, _) = launch(path).await;
+    let token = BENTO.token(&http).await;
+    request(&http, &token).await;
+    drop(fixture);
+    mark_as_pre_upgrade(path);
+
+    let (first, http, _) = launch(path).await;
+    let code = fs::read_to_string(path.join("sign-in-code")).unwrap();
+    let cookie = signed_in_cookie(&http, code.trim()).await;
+    assert_eq!(home_with_cookie(&http, &cookie).await.status(), 200);
+    drop(first);
+    let before = fs::read(&database).unwrap();
+
+    let (second, http, _) = launch(path).await;
+    assert_eq!(home_with_cookie(&http, &cookie).await.status(), 200);
+    drop(second);
+    assert!(
+        fs::read(&database).unwrap() == before,
+        "startup changed the database"
+    );
+    let application_id: i64 = rusqlite::Connection::open(database)
+        .unwrap()
+        .pragma_query_value(None, "application_id", |row| row.get(0))
+        .unwrap();
+    assert_ne!(
+        application_id, 0,
+        "startup did not persist the upgrade marker"
+    );
 }
 
 async fn home_with_cookie(http: &Http, cookie: &str) -> Response {

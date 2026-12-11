@@ -10,7 +10,9 @@ mod refresh;
 mod requests;
 mod rows;
 mod session;
-pub(crate) use session::{Change, SESSION_LIFETIME, Session, clear_sessions};
+mod upgrade;
+pub(crate) use session::{Change, SESSION_LIFETIME, Session};
+pub(crate) use upgrade::upgrade_stored_data;
 
 pub(crate) use company::{CompanyStore, TokenFailure, TokenStore};
 pub(crate) use held::{HeldDecision, HeldText};

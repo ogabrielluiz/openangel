@@ -12,7 +12,7 @@ fn stored_events_match_the_schema_version_fixture() {
     assert_eq!(
         header,
         format!(
-            "# Schema version {version}. A change to these records needs a new schema version."
+            "# Schema version {version}. Changes to existing record formats need a new schema version."
         )
     );
 
@@ -150,5 +150,11 @@ fn sample(kind: &EventKind, at: Timestamp) -> (bool, Event) {
         EventKind::UnreadRemoved => (true, Event::UnreadRemoved),
         EventKind::NotShared => (false, Event::NotShared),
         EventKind::RequestExpired => (false, Event::RequestExpired),
+        EventKind::RequestRetired => (
+            false,
+            Event::RequestRetired {
+                author: Author::PersonalAgent,
+            },
+        ),
     }
 }
