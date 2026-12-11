@@ -47,8 +47,8 @@ In words, with the lunch example:
 3. **Request.** Bento sends `POST /openangel/permissions` with a `question`, a `purpose`, an `account` (the account Ana is signed in to at Bento, which receives the answer), `lastsSeconds` (under share once, how long Bento may use the text; under keep current, the least time before the personal agent replaces it) and `stopWithinSeconds` (how long, at most, Bento may keep using a text after Ana stops sharing). The reply is 201 with a `request` handle and `decideBy`, the deadline for the whole attempt: Ana must decide, and the personal agent must have answered Bento's first read, before it. The request gives Bento nothing yet.
 4. **Decision.** Bento sends Ana's browser to `/openangel/connect/{request}` on her personal agent. Ana reads the question, the purpose, the account and the exact text, chooses share once or keep current, and says yes or no. She decides on her own agent's screen, not Bento's.
 5. **Return.** Her personal agent sends the browser back to Bento's return address with `request`, and after a yes also `permission`, the id of the new permission. This is the only way Bento learns the id, so the id reaches only the browser where Ana decided, and the answer goes to the account signed in to Bento there. Bento acts on the return only in the browser session that holds that request, and only once. After a no, only `request` comes back.
-6. **First read.** Bento reads `GET /openangel/permissions/{id}?request=…`. A 200 carries `status`, `question`, `purpose`, `askBy` (when the permission ends under share once, `null` under keep current) and `answer`. The answer has `text`, `version` and `useBy`.
-7. **Later reads.** Every read after that carries `received`, the highest version Bento has kept (0 if none), instead of `request`. Bento reads again whenever it chooses. To keep using the answer, it needs a read that returns it before each `useBy`.
+6. **First read.** Bento reads `GET /openangel/permissions/{id}?request=…`. A 200 carries `status`, `question`, `purpose`, `askBy` (under share once, the time the permission ends; under keep current, `null`) and `answer`. The answer has `text`, `version` and `useBy`.
+7. **Later reads.** Once a read with `request` has returned 200, every read carries `received`, the highest version Bento has kept (0 if none), instead of `request`. Bento reads again whenever it chooses. To keep using the answer, it needs a read that returns it before each `useBy`.
 
 Two fields matter on every read. `useBy` is the time until which Bento may use the text. Every read that returns an answer sets a new one: the moment the personal agent answers that read, plus `stopWithinSeconds`, never later than `askBy` when `askBy` is a time. `received` tells the personal agent which version arrived. A version takes effect at the moment reads start returning it. Under keep current, a version the personal agent writes takes effect only after Bento has said the current one arrived. A text Ana approves herself takes effect at once. Both fields are explained in [section 3 of the specification](spec/openangel.md), and when a new version takes effect in section 5.
 
@@ -60,9 +60,12 @@ It never gets the person's notes or conversations. It never learns that a senten
 
 ## Share once or keep current
 
-The person chooses, on the decision screen. The company does not propose it.
+The person chooses, on the decision screen. The company does not propose it. In both modes the text can change after the first read.
 
-The company can tell from `askBy`. It is a time under **share once**: the personal agent never writes a new text, and from `askBy` the permission is `expired`, unless the person stopped sharing first. Only Ana can change the text: an edit she approves becomes the next version, and if she sets the text aside, reads return no answer. It is `null` under **keep current**: the personal agent may write later versions. Each read returns the version current at that moment, so a version replaced before the company's next read never reaches it.
+- **Share once.** Only Ana changes the text. An edit she approves becomes the next version. If she sets the text aside, reads return `active` with no answer, and the permission stays. The personal agent never writes a new text on its own. The permission ends at `askBy`.
+- **Keep current.** Ana can change the text in the same ways, and the personal agent may also write later versions on its own, within the limits below.
+
+The company can tell which applies from `askBy`: a time under share once, `null` under keep current. From `askBy`, a share-once permission is `expired`, unless the person stopped sharing first. Each read returns the version current at that moment, so a version replaced before the company's next read never reaches it.
 
 ## Keep current: versions the person has not seen
 
