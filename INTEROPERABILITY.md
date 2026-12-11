@@ -15,7 +15,7 @@ The [recipient check](conformance/README.md) passed all 71 steps with the refere
 
 The [Chrome check](conformance/CHROME.md) passed in Chrome 158.0.8127.108. Bento held the exact approved text at version 1 and the expected replacement at version 2. After the person clicked Stop sharing, the first read that followed returned no answer, and Bento cleared its held text.
 
-Draft 5 moves the code under `implementations/` and `demo/` and gives each rule of the specification a BCP 14 keyword. The recorded examples are the same as in draft 4. [CHANGELOG.md](CHANGELOG.md) lists the readings the editor chose where the old wording left room. The Rust personal agent's source is the same as in draft 4 apart from one test's file path, so it still uses database schema version 20 and opens a draft 4 data directory.
+Draft 5 moves the code under `implementations/` and `demo/` and gives each rule of the specification a BCP 14 keyword. The recorded examples are the same as in draft 4. [CHANGELOG.md](CHANGELOG.md) lists the readings the editor chose where the old wording left room. The Rust personal agent's runtime code is the same as in draft 4; only file paths in its test code changed with the move. So it still uses database schema version 20 and opens a draft 4 data directory.
 
 ## `v0.2.0-draft.4`
 
