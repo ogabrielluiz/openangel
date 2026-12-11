@@ -7,6 +7,9 @@
 Parse CommonMark with raw HTML, tables and strikethrough. Bare-URL autolinking
 is unnecessary because a bare URL is never a local path. Check HTML <a href>
 and <img src> and resolve fragments against headings, IDs and named anchors.
+Each block's inline content is rendered to HTML and read by one HTML parser,
+so raw-text elements such as <style> hide what they contain, as in a browser.
+Destinations are percent-encoded as GitHub does, without trimming them.
 A link in a long paragraph reports the paragraph's first line. HTML blocks
 report each tag's line. List lowercase protocol keywords in the spec.
 """
@@ -23,12 +26,15 @@ import unicodedata
 from urllib.parse import unquote, urlsplit
 
 from markdown_it import MarkdownIt
+import mdurl
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = "spec/openangel.md"
 KEYWORDS = re.compile(r"\b(?:must not|should not|must|should|shall|required|may)\b")
 MARKDOWN = MarkdownIt("commonmark").enable(["table", "strikethrough"])
+# Percent-encode destinations as GitHub does, without trimming characters such as U+00A0.
+MARKDOWN.normalizeLink = mdurl.encode
 
 
 class DocumentHtml(HTMLParser):
@@ -48,13 +54,12 @@ class DocumentHtml(HTMLParser):
                 self.anchors.add(value)
 
 
-def collect_html(token, line, links, anchors):
+def collect_html(html_text, line, raw_block, links, anchors):
     parser = DocumentHtml()
-    parser.feed(token.content)
+    parser.feed(html_text)
     parser.close()
     for tag_line, target in parser.targets:
-        offset = tag_line - 1 if token.type == "html_block" else 0
-        links.append((line + offset, target))
+        links.append((line + (tag_line - 1 if raw_block else 0), target))
     anchors.update(parser.anchors)
 
 
@@ -67,7 +72,7 @@ def heading_slug(inline, env, slugs):
             alt = MARKDOWN.renderer.renderInlineAsText(token.children, MARKDOWN.options, env)
             parts.append(alt.replace("\n", " "))
         elif token.type == "softbreak":
-            parts.append(" ")
+            parts.append("\n")
 
     title = "".join(parts).strip().lower()
     base = "".join(
@@ -92,18 +97,13 @@ def scan_document(text):
     anchors = set()
     for index, token in enumerate(tokens):
         if token.type == "html_block":
-            collect_html(token, token.map[0] + 1, links, anchors)
+            collect_html(token.content, token.map[0] + 1, True, links, anchors)
         elif token.type == "inline":
             line = token.map[0] + 1
             if tokens[index - 1].type == "heading_open":
                 slugs.add(heading_slug(token, env, slugs))
-            for child in token.children:
-                if child.type == "html_inline":
-                    collect_html(child, line, links, anchors)
-                elif child.type == "link_open":
-                    links.append((line, child.attrs["href"]))
-                elif child.type == "image":
-                    links.append((line, child.attrs["src"]))
+            rendered = MARKDOWN.renderer.renderInline(token.children, MARKDOWN.options, env)
+            collect_html(rendered, line, False, links, anchors)
     return sorted(links), slugs | anchors
 
 
