@@ -28,12 +28,9 @@ Read [how it works](docs/overview.md), with the flow and the lunch example, then
 
 ## Try it
 
-Run the local walkthrough with Rust (the toolchain is pinned for rustup), Node.js 25 or newer, Python 3 and `make`:
+Run the local walkthrough from the root of this checkout. It needs Rust (the toolchain is pinned for rustup), Node.js 25 or newer, Python 3 and `make`.
 
 ```sh
-git clone https://github.com/ogabrielluiz/openangel.git
-cd openangel
-git switch --detach v0.2.0-draft.5
 make demo-check
 ```
 
