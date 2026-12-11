@@ -5,7 +5,7 @@
 set -euo pipefail
 
 here="$(cd "$1" && pwd)"
-chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+chrome="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 work="$(mktemp -d "$here/.render.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 

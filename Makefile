@@ -55,19 +55,21 @@ screens:
 
 .PHONY: draft-live
 
-DRAFT_ENDPOINT ?= http://127.0.0.1:18841/v1
-DRAFT_MODEL ?= inkling-2-mini
-DRAFT_KEY_FILE ?= $(HOME)/.local/share/t3-pi/inkling-api-key
+define require_draft_settings
+$(if $(strip $(DRAFT_ENDPOINT)),,$(error Set DRAFT_ENDPOINT to the URL of your OpenAI-compatible drafting server))
+$(if $(strip $(DRAFT_MODEL)),,$(error Set DRAFT_MODEL to the name of the model served at DRAFT_ENDPOINT))
+$(if $(filter undefined,$(origin DRAFT_KEY_FILE)),$(error Set DRAFT_KEY_FILE to a bearer-key file or pass DRAFT_KEY_FILE= for a server that needs no key))
+endef
 
 draft-live:
+	$(require_draft_settings)
 	"$(CARGO)" build --bin openangel-agent
 	python3 -B demo/draft_live.py "$(DRAFT_ENDPOINT)" "$(DRAFT_MODEL)" "$(DRAFT_KEY_FILE)"
 
 .PHONY: claude-server test-claude-server
 
-CLAUDE_KEY_FILE ?= $(HOME)/.local/share/openangel/claude-adapter.key
-
 claude-server:
+	$(if $(strip $(CLAUDE_KEY_FILE)),,$(error Set CLAUDE_KEY_FILE to the file for the Claude adapter's private bearer key))
 	python3 -B demo/claude_server.py --key-file "$(CLAUDE_KEY_FILE)"
 
 test-claude-server:
@@ -82,12 +84,14 @@ demo-check:
 .PHONY: demo-live
 
 demo-live:
+	$(require_draft_settings)
 	"$(CARGO)" build --bin openangel-agent
 	python3 -B demo/demo.py live "$(DRAFT_ENDPOINT)" "$(DRAFT_MODEL)" "$(DRAFT_KEY_FILE)"
 
 .PHONY: demo
 
 demo:
+	$(require_draft_settings)
 	"$(CARGO)" build --bin openangel-agent
 	python3 -B demo/demo.py interactive "$(DRAFT_ENDPOINT)" "$(DRAFT_MODEL)" "$(DRAFT_KEY_FILE)"
 
@@ -95,3 +99,21 @@ demo:
 browser-check:
 	"$(CARGO)" build --bin openangel-agent
 	uv run --no-project --script demo/browser_check.py $(BROWSER_ARGS)
+
+.PHONY: bento-check check-docs check
+
+bento-check:
+	@test -d implementations/bento/node_modules || { echo 'Run pnpm install --frozen-lockfile in implementations/bento first.' >&2; exit 1; }
+	cd implementations/bento && pnpm exec tsc --noEmit && node --test
+
+check-docs:
+	python3 -I -B scripts/check-docs.py
+
+# Run recipient-check-reference, recipient-check-bento, recipient-check-selftest,
+# and demo-check separately.
+check:
+	$(MAKE) lint
+	$(MAKE) test
+	$(MAKE) bento-check
+	$(MAKE) test-claude-server
+	$(MAKE) check-docs

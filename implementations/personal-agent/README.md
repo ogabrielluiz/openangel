@@ -26,7 +26,7 @@ To leave out one preference when a sentence combines several, open **Leave out a
 The browser pages use the listen address as their origin. Set `--origin` to the agent's own HTTPS origin when it sits behind a proxy. The origin must have no credentials, path, query, or fragment.
 The pages use the machine's time zone by default. Set `--time-zone UTC` or supply a fixed offset such as `--time-zone=-03:00`.
 
-Run `make screens` from the repository root to see the pages. It starts the personal agent and a stand-in for Bento's return page (not the app in `implementations/bento/`). It saves six pages and four renders of each under `target/`, prints the address of a second request that is still open and the sign-in code, and serves both sides until interrupted. Rendering needs Google Chrome in `/Applications` and the macOS `sips` tool, so it runs on macOS only.
+Run `make screens` from the repository root to see the pages. It starts the personal agent and a stand-in for Bento's return page (not the app in `implementations/bento/`). It saves six pages and four renders of each under `target/`, prints the address of a second request that is still open and the sign-in code, and serves both sides until interrupted. Rendering needs Google Chrome and the macOS `sips` tool, so it runs on macOS only. Use `make screens CHROME=/path/to/chrome` to override the default Chrome path in `/Applications`.
 
 ## Keep an answer current
 
@@ -188,7 +188,14 @@ drafts and checks. Each line has the outcome, seconds, and sentence count. Priva
 text and the bearer key stay out of the log. A failed first draft can be retried
 from the page or by reopening the request after a restart.
 
-`make draft-live` uses a temporary data directory and three example notes. Set `DRAFT_ENDPOINT`, `DRAFT_MODEL`, and `DRAFT_KEY_FILE` to choose a local server. The defaults assume a local OpenAI-compatible server at `http://127.0.0.1:18841/v1` serving a model named `inkling-2-mini`, with its key read from the file named by `DRAFT_KEY_FILE`. That server is not part of this repository, so set all three variables to match your own server. Set `DRAFT_KEY_FILE=` for a server that accepts calls without a key.
+`make draft-live` uses a temporary data directory and three example notes. Pass the URL and model name of your local OpenAI-compatible server and the file containing its bearer key. For a server that accepts calls without a key, pass `DRAFT_KEY_FILE=` as in this example.
+
+```sh
+make draft-live \
+  DRAFT_ENDPOINT=http://127.0.0.1:8000/v1 \
+  DRAFT_MODEL=local-model \
+  DRAFT_KEY_FILE=
+```
 
 ### Draft with Claude Code
 
@@ -199,10 +206,10 @@ overrides, custom configuration-directory variables, and proxy variables are not
 From the repository root, start the loopback adapter in one terminal.
 
 ```sh
-make claude-server
+make claude-server CLAUDE_KEY_FILE="$HOME/.local/share/openangel/claude-adapter.key"
 ```
 
-The adapter creates a private bearer key at `~/.local/share/openangel/claude-adapter.key`
+The adapter creates a private bearer key at the path you pass in `CLAUDE_KEY_FILE`
 on first use. In a second terminal, select Claude Code for the live drafting check.
 
 ```sh
@@ -212,7 +219,8 @@ make draft-live \
   DRAFT_KEY_FILE="$HOME/.local/share/openangel/claude-adapter.key"
 ```
 
-Use the same variables with `make demo` or `make demo-live`. For `openangel-agent serve`,
+For `make demo` or `make demo-live`, replace `draft-live` in the command above
+and keep all three variable assignments. For `openangel-agent serve`,
 pass those values to `--draft-endpoint`, `--draft-model`, and `--draft-key-file`.
 The adapter supports `low`, `medium`, and `high` effort. It accepts OpenAngel's fixed
 `max_tokens` field for compatibility and bounds the reply by bytes and time.
