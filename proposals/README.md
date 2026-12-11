@@ -41,6 +41,7 @@ The editor decides. See [GOVERNANCE.md](../GOVERNANCE.md).
 | [0007](0007-json-details.md) | JSON details | open |
 | [0008](0008-references-for-named-mechanisms.md) | References for named mechanisms | open |
 | [0009](0009-expired-answer.md) | No answer on an expired permission | in the specification |
+| [0010](0010-copies-of-a-deleted-answer.md) | Copies of a deleted answer | open |
 
 ## Known gaps not yet written up
 
@@ -50,4 +51,3 @@ These are places where the specification is silent and an implementer has to cho
 - How a read's query is parsed. Section 3 says the company agent MUST put exactly one of two things in the query, and that the personal agent MUST answer 404 to a read that carries neither. The text already answers a read that has no member, and a read with both, since exactly one is required. What is open: a repeated member, an unknown member, and a `received` that is not a plain whole number.
 - What the return address may contain. Section 1 gives the return address "such as" a plain URL. The specification does not say what the personal agent does when it already has a query or a fragment, or which redirect status it uses to send the browser back.
 - A change of account in the middle of an attempt. Section 3 says the answer goes to the account the request named, and section 4 says the company agent MUST tie the permission to the account the request named. What is open: whether the company agent MUST refuse a return when the session now shows another account.
-- Copies of a deleted answer. Section 4 says to delete the answer a company agent holds. The text does not say whether that reaches logs, backups or caches. The company agent test interface already requires the text to be gone from "every other file beside" the state file. That is test tooling and not part of the protocol, so the gap in the specification remains.
