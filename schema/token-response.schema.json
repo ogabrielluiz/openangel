@@ -1,0 +1,29 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "token-response.schema.json",
+	"$comment": "Informative. Where this schema and spec/openangel.md differ, the specification wins.",
+	"title": "Token response",
+	"description": "Body of the 200 answer to POST /openangel/token (section 2). The shape is the access token response of RFC 6749, section 5.1.",
+	"type": "object",
+	"required": [
+		"access_token",
+		"token_type",
+		"expires_in"
+	],
+	"properties": {
+		"access_token": {
+			"description": "Section 2 (RFC 6749, section 5.1): the token. A non-empty string. Section 3 sends it as 'Authorization: Bearer'.",
+			"type": "string",
+			"minLength": 1
+		},
+		"token_type": {
+			"description": "Section 2 shows Bearer and section 3 sends 'Authorization: Bearer'. Section 2 does not say whether the value is case-sensitive. RFC 6749, section 7.1 makes it case-insensitive, so the schema accepts any case.",
+			"type": "string",
+			"pattern": "^[Bb][Ee][Aa][Rr][Ee][Rr]$(?!\\n)"
+		},
+		"expires_in": {
+			"description": "Section 2: the response always carries expires_in. Section 5, rule 9: a token works until this many seconds have passed. The specification fixes no range, no minimum and no maximum, and does not say whether 3600.0 is a whole number, so the schema says integer only.",
+			"type": "integer"
+		}
+	}
+}

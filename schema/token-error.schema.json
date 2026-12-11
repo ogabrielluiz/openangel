@@ -1,0 +1,26 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "token-error.schema.json",
+	"$comment": "Informative. Where this schema and spec/openangel.md differ, the specification wins.",
+	"title": "Token error",
+	"description": "Body of a refused POST /openangel/token (section 2): the error response of RFC 6749, section 5.2. A wrong client id or secret is 'invalid_client' with status 401.",
+	"type": "object",
+	"required": [
+		"error"
+	],
+	"properties": {
+		"error": {
+			"description": "Section 2 (RFC 6749, section 5.2): a required error code. Section 2 names only invalid_client, which goes with status 401 for a wrong client id or secret; a schema cannot tie a member to the status code. Section 2 does not fix the other codes or the character set, so the schema takes any non-empty string.",
+			"type": "string",
+			"minLength": 1
+		},
+		"error_description": {
+			"description": "Section 2 (RFC 6749, section 5.2): optional text for a developer.",
+			"type": "string"
+		},
+		"error_uri": {
+			"description": "Section 2 (RFC 6749, section 5.2): optional URI of a page about the error.",
+			"type": "string"
+		}
+	}
+}

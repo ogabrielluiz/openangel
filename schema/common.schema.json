@@ -1,0 +1,54 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "common.schema.json",
+	"$comment": "Informative. Where this schema and spec/openangel.md differ, the specification wins.",
+	"title": "Shared definitions",
+	"description": "Definitions the other schemas refer to. This file describes no message.",
+	"$defs": {
+		"handle": {
+			"description": "Section 1: a client id, a permission id, and the handle of a request are each made of ASCII letters, digits, '-' and '_', at most 128 of them. At least one is implied by the word 'made of'. The pattern ends with (?!\\n) so that a handle followed by a line feed is refused in engines where $ also matches before a final line feed (Python). Section 1 says a handle is made of only those characters.",
+			"type": "string",
+			"pattern": "^[A-Za-z0-9_-]{1,128}$(?!\\n)"
+		},
+		"time": {
+			"description": "Section 6: a time is UTC, with a capital T and a capital Z, like 2026-12-02T12:00:05Z, or with one to three digits after the seconds. Seconds run from 00 to 59. Section 6 also says the date exists. The pattern cannot check that (it accepts 2026-02-30 and the year 0000); scripts/check-schemas.py does. The pattern ends with (?!\\n) so that a trailing line feed is refused in every engine.",
+			"type": "string",
+			"pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?Z$(?!\\n)"
+		},
+		"line": {
+			"description": "Section 3: a line holds at least one character that is not white space (Unicode White_Space), no control character (U+0000 to U+001F and U+007F to U+009F), neither of U+2028 and U+2029, and none of the direction-changing characters U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069. The length limit is set where the line is used, in Unicode code points (JSON Schema maxLength counts code points).",
+			"type": "string",
+			"allOf": [
+				{
+					"$comment": "At least one character that is not Unicode White_Space.",
+					"pattern": "[^\\t-\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]"
+				},
+				{
+					"$comment": "No control character, line separator or direction-changing character.",
+					"not": {
+						"pattern": "[\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u061C\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]"
+					}
+				}
+			]
+		},
+		"visibleLine": {
+			"description": "A line (above) that also holds no character Unicode marks Default_Ignorable_Code_Point. Section 3 says this for question, purpose and account. Section 5, rule 4 says it for an answer text, and that rule belongs to the personal agent: a company agent MUST NOT refuse a reply because of it (section 4), so a company agent MUST NOT use this definition to refuse an answer text. The pattern uses \\uXXXX escapes for code points in the Basic Multilingual Plane only, which Python's re and ECMA-262 without the u flag read the same way. It lists the Unicode 16 set and may lag a later version. It leaves out the code points above U+FFFF: U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A and U+E0000 to U+E0FFF (the tag characters, including U+E0041). A validator cannot refuse those with this pattern. scripts/check-schemas.py checks the full set with Python.",
+			"allOf": [
+				{
+					"$ref": "#/$defs/line"
+				},
+				{
+					"not": {
+						"pattern": "[\\u00AD\\u034F\\u061C\\u115F-\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0\\uFFF0-\\uFFF8]"
+					}
+				}
+			]
+		},
+		"periodSeconds": {
+			"description": "Section 3: whole seconds, from 1 to 2592000, which is 30 days. The one-hour floor of section 6 binds a company in a deployment ('a company MUST NOT ask for a period shorter than one hour'; shorter periods are for tests on one machine). It is not a rule of the message, so the schema accepts 1. A sender in a deployment keeps to at least 3600. JSON Schema integer accepts a number written with a zero fraction, such as 3600.0. The specification says 'whole seconds' and does not say whether that form is one, so the schema does not refuse it.",
+			"type": "integer",
+			"minimum": 1,
+			"maximum": 2592000
+		}
+	}
+}

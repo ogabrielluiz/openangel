@@ -28,4 +28,5 @@ jobs:
           version: '10.32.1'
       - run: pnpm install --frozen-lockfile
         working-directory: implementations/bento
+      - uses: astral-sh/setup-uv@v6
       - run: make check

@@ -100,7 +100,7 @@ browser-check:
 	"$(CARGO)" build --bin openangel-agent
 	uv run --no-project --script demo/browser_check.py $(BROWSER_ARGS)
 
-.PHONY: bento-check check-docs check
+.PHONY: bento-check check-docs check-schemas check
 
 bento-check:
 	@test -d implementations/bento/node_modules || { echo 'Run pnpm install --frozen-lockfile in implementations/bento first.' >&2; exit 1; }
@@ -108,6 +108,9 @@ bento-check:
 
 check-docs:
 	python3 -I -B scripts/check-docs.py
+
+check-schemas:
+	uv run --no-project --script scripts/check-schemas.py
 
 # Run recipient-check-reference, recipient-check-bento, recipient-check-selftest,
 # and demo-check separately.
@@ -117,3 +120,4 @@ check:
 	$(MAKE) bento-check
 	$(MAKE) test-claude-server
 	$(MAKE) check-docs
+	$(MAKE) check-schemas

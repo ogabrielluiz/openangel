@@ -1,0 +1,52 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "permission-request.schema.json",
+	"$comment": "Informative. Where this schema and spec/openangel.md differ, the specification wins.",
+	"title": "Permission request",
+	"description": "Request body of POST /openangel/permissions (section 3, 'Sending a request'). Sent as application/json (section 6). A body that is not a JSON object, or that lacks a member or breaks a rule, gets 400. The specification does not say what a personal agent does with members it does not name, so the schema allows them.",
+	"type": "object",
+	"required": [
+		"question",
+		"purpose",
+		"account",
+		"lastsSeconds",
+		"stopWithinSeconds"
+	],
+	"properties": {
+		"question": {
+			"description": "Section 3: what the company asks. One line of at most 500 Unicode code points, with no Default_Ignorable_Code_Point.",
+			"allOf": [
+				{
+					"$ref": "common.schema.json#/$defs/visibleLine"
+				}
+			],
+			"maxLength": 500
+		},
+		"purpose": {
+			"description": "Section 3: what the company will use the answer for. One line of at most 500 code points, with no Default_Ignorable_Code_Point.",
+			"allOf": [
+				{
+					"$ref": "common.schema.json#/$defs/visibleLine"
+				}
+			],
+			"maxLength": 500
+		},
+		"account": {
+			"description": "Section 3: how the person knows their account at the company. One line of at most 200 code points, with no Default_Ignorable_Code_Point. That it names the account signed in at the company is a rule the schema cannot check.",
+			"allOf": [
+				{
+					"$ref": "common.schema.json#/$defs/visibleLine"
+				}
+			],
+			"maxLength": 200
+		},
+		"lastsSeconds": {
+			"description": "Section 3: how long one text stands, in whole seconds, from 1 to 2592000. Section 6: a company MUST NOT ask for less than 3600 in a deployment; the schema does not state that floor.",
+			"$ref": "common.schema.json#/$defs/periodSeconds"
+		},
+		"stopWithinSeconds": {
+			"description": "Section 3: how long the company may go on using a text after the person stops sharing, in whole seconds, from 1 to 2592000. Section 6: a company MUST NOT ask for less than 3600 in a deployment; the schema does not state that floor.",
+			"$ref": "common.schema.json#/$defs/periodSeconds"
+		}
+	}
+}

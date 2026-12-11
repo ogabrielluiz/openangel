@@ -1,0 +1,108 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "permission-read.schema.json",
+	"$comment": "Informative. Where this schema and spec/openangel.md differ, the specification wins.",
+	"title": "Permission read",
+	"description": "Body of the 200 answer to GET /openangel/permissions/{id} (section 3, 'Reading a permission'). It is application/json (section 6). Section 3: a 200 has one shape, and its body is a JSON object. A company agent ignores members it does not name (section 4), so the schema allows them. Section 4 says a company agent that sees status revoked or expired settles the read from status alone and lets nothing else in the body change that, so this schema describes what the personal agent sends and a company agent MUST NOT refuse a reply on a ground in it beyond those section 4 names. For answer: revoked requires null (section 5, rule 7: no answer). For expired the specification lists 'answer is null' as a case in section 3 but binds it with no keyword, so the schema leaves answer open for expired. The specification does not tie expired, revoked or active to a particular askBy, so askBy is open for every status. A version is a whole number; JSON Schema integer accepts 1.0, and the specification does not say whether that form counts. Comparing useBy with askBy, and a version with the version held before, is not expressible here.",
+	"type": "object",
+	"required": [
+		"status",
+		"question",
+		"purpose",
+		"askBy",
+		"answer"
+	],
+	"properties": {
+		"status": {
+			"description": "Section 3: active, revoked, or expired.",
+			"enum": [
+				"active",
+				"revoked",
+				"expired"
+			]
+		},
+		"question": {
+			"description": "Section 3: the question the person approved. A string. Section 4 lets the company agent check no more of it.",
+			"type": "string"
+		},
+		"purpose": {
+			"description": "Section 3: the use the person approved. A string.",
+			"type": "string"
+		},
+		"askBy": {
+			"description": "Section 3: null when the person chose to keep the answer current, a time when they chose to share once. A time as section 6 defines it. The member is always present (section 3, 'A 200 has one shape'). Section 3 says share once has a time askBy and keep current has null. It does not tie status to either form, so the schema does not.",
+			"oneOf": [
+				{
+					"type": "null"
+				},
+				{
+					"$ref": "common.schema.json#/$defs/time"
+				}
+			]
+		},
+		"answer": {
+			"description": "Section 3: the current answer, or null. Always present.",
+			"oneOf": [
+				{
+					"type": "null"
+				},
+				{
+					"$ref": "#/$defs/answer"
+				}
+			]
+		}
+	},
+	"allOf": [
+		{
+			"$comment": "Section 5, rule 7: a read of a revoked permission returns revoked with no answer. For expired, section 3 lists answer as null but with no keyword; left open.",
+			"if": {
+				"properties": {
+					"status": {
+						"const": "revoked"
+					}
+				},
+				"required": [
+					"status"
+				]
+			},
+			"then": {
+				"properties": {
+					"answer": {
+						"type": "null"
+					}
+				}
+			}
+		}
+	],
+	"$defs": {
+		"answer": {
+			"description": "Section 3: an answer has three members.",
+			"type": "object",
+			"required": [
+				"text",
+				"version",
+				"useBy"
+			],
+			"properties": {
+				"text": {
+					"description": "Section 3: one line of plain text of at most 1000 Unicode code points. Section 5, rule 4 (no Default_Ignorable_Code_Point) is the personal agent's to keep. This schema keeps it as a sender-side check. A company agent MUST NOT refuse a reply because its text breaks it; it checks only that the text is a line of at most 1000 code points (section 4).",
+					"allOf": [
+						{
+							"$ref": "common.schema.json#/$defs/visibleLine"
+						}
+					],
+					"maxLength": 1000
+				},
+				"version": {
+					"description": "Section 3: starts at 1 and rises. A whole number of at least 1. JSON Schema integer also accepts 1.0; the specification does not say whether that form is a whole number.",
+					"type": "integer",
+					"minimum": 1
+				},
+				"useBy": {
+					"description": "Section 3: the company may use this text until this time. A time as section 6 defines it. When askBy is a time, useBy is not later than it (not checked here).",
+					"$ref": "common.schema.json#/$defs/time"
+				}
+			}
+		}
+	}
+}

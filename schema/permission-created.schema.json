@@ -1,0 +1,19 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "permission-created.schema.json",
+	"$comment": "Informative. Where this schema and spec/openangel.md differ, the specification wins.",
+	"title": "Permission request created",
+	"description": "Body of the 201 answer to POST /openangel/permissions (section 3). It is application/json (section 6). Section 4 says a 201 breaks the contract when request is not a handle as section 1 defines one or decideBy is not a time. A company agent ignores members it does not name (section 4), so the schema allows them.",
+	"type": "object",
+	"required": ["request", "decideBy"],
+	"properties": {
+		"request": {
+			"description": "Section 3: the handle of the new request. Section 1 defines a handle.",
+			"$ref": "common.schema.json#/$defs/handle"
+		},
+		"decideBy": {
+			"description": "Section 3: when the request ends. The personal agent sets it. A time as section 6 defines it.",
+			"$ref": "common.schema.json#/$defs/time"
+		}
+	}
+}
