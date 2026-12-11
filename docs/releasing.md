@@ -1,0 +1,32 @@
+# Releasing a draft
+
+This is the checklist to prepare a draft `v0.2.0-draft.N`. Publishing is the editor's step. [GOVERNANCE.md](../GOVERNANCE.md) says what a draft means.
+
+## Before tagging
+
+1. Run the full bar from the repository root. Bento needs `pnpm install --frozen-lockfile` in `implementations/bento` first.
+   - `make check`
+   - `make recipient-check-reference`
+   - `make recipient-check-bento`
+   - `make recipient-check-selftest`
+   - `make demo-check`
+   - `make browser-check` (needs Chrome)
+2. Check that the recorded examples did not change:
+
+   ```sh
+   git rev-parse HEAD:examples
+   ```
+
+   The value matches the last tag's value (`git rev-parse v0.2.0-draft.<N-1>:examples`), unless the draft changes a message on purpose. If it does, run `make examples`, review the diff, and say so in the changelog.
+3. In [CHANGELOG.md](../CHANGELOG.md), move the "Unreleased" entries under a heading for the new tag, with the commit and the date. Start a new empty "Unreleased" section.
+4. Add an entry to [INTEROPERABILITY.md](../INTEROPERABILITY.md), newest first, with the results from step 1: how many steps each recipient check run passed, the Chrome version, and which personal agents were run.
+5. In [README.md](../README.md), update the status line that names the latest tagged draft, and the `git switch --detach` line in the clone steps.
+6. Commit those changes. Create an annotated tag on that commit:
+
+   ```sh
+   git tag -a v0.2.0-draft.N -m "OpenAngel 0.2 draft N: <one line>"
+   ```
+
+## Publishing
+
+The editor pushes the branch and the tag, and creates the GitHub release. Nothing else in this checklist publishes anything.

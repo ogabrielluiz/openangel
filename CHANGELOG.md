@@ -1,0 +1,97 @@
+# Changelog
+
+This file lists what each draft of OpenAngel 0.2 changed, newest first. Drafts are tagged `v0.2.0-draft.N`. Each entry traces to a commit or a document in this repository. [INTEROPERABILITY.md](INTEROPERABILITY.md) has the test results for each draft.
+
+Each entry says who has to act on it:
+
+- **Company agent:** a rule or a check a company agent meets changed.
+- **Personal agent:** a rule or a check a personal agent meets changed.
+- **No action:** documents, tools or checks only. No duty of any party changed.
+
+[GOVERNANCE.md](GOVERNANCE.md) says what a draft means. Nothing here promises that a later draft keeps an earlier rule.
+
+## Unreleased (v0.2.0-draft.5)
+
+### Repository
+
+- The repository is laid out as a protocol repository, with the specification first. The Rust personal agent moved from `personal-agent/` to `implementations/personal-agent/`. Bento, the example company agent, moved from `delivery-agent/` to `implementations/bento/`, and `app-reference/` moved into it. The walkthrough scripts, screens and the Chrome check moved from `scripts/` to `demo/`. (Commit bb18186.) No action.
+- The specification is the authority. The recorded examples and the schemas are informative. (Editor's decision for this round.) No action.
+- New JSON Schemas in `schema/` for the messages, informative. `make check-schemas` checks that each is a valid schema and that every JSON body in the recorded exchanges validates against one. No action.
+- Eight proposals in [proposals/](proposals/README.md), all open, on places where the specification leaves a choice or is silent. They change no rule. No action.
+- New documents: an overview ([docs/overview.md](docs/overview.md)), this changelog, [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [SECURITY.md](SECURITY.md), [docs/releasing.md](docs/releasing.md), [docs/spec-style.md](docs/spec-style.md), [proposals/README.md](proposals/README.md), a spec question issue template and a pull request template. No action.
+- `make check-docs` checks the links of tracked Markdown files and lists lowercase protocol keywords in the specification. (Commit 7545e20.) `make check` runs the format and lint checks, the Rust tests, Bento's type check and tests, the Claude adapter's tests, the docs check and the schema check. (Commit a232be7 for the first version of `make check`; `check-schemas` was added after it.) No action.
+- A GitHub Actions workflow, `.github/workflows/check.yml`, runs `make check` on pushes and pull requests to `main`. (Commit 34fe229.) The workflow also installs `uv`, which the schema check needs. No action.
+- Live drafting settings (`DRAFT_ENDPOINT`, `DRAFT_MODEL`, `DRAFT_KEY_FILE`) are now required explicitly by the `make` targets that use them. (Commit a232be7.) No action.
+
+### Specification
+
+- The specification's rules use the BCP 14 keywords in capitals, each with the party it binds as its subject. [docs/spec-style.md](docs/spec-style.md) says how. **Company agent, personal agent:** the rules are worded afresh, so read the specification again. The conversion is meant to keep each rule's meaning. A change of meaning needs a proposal first.
+- New sections in [the specification](spec/openangel.md): an abstract, [status](spec/openangel.md#status-of-this-document), [conventions](spec/openangel.md#conventions), [conformance](spec/openangel.md#conformance), [security considerations](spec/openangel.md#8-security-considerations), [privacy considerations](spec/openangel.md#9-privacy-considerations), [IANA considerations](spec/openangel.md#10-iana-considerations) and [references](spec/openangel.md#11-references). The conformance section names the two conformance targets, the personal agent and the company agent. It is informative and adds no requirement. No action.
+
+## v0.2.0-draft.4 (6e0a49f, 2026-12-10)
+
+Tagged locally. Not yet published.
+
+### Protocol text
+
+- **Company agent must act.** `question`, `purpose` and `account` in a request hold no character that Unicode marks Default_Ignorable_Code_Point, such as the zero-width space U+200B. A request that breaks this gets 400. (Commit 0febb2e, clarified in 46c33ac. The README for draft 4 and INTEROPERABILITY.md name this as the one rule a company agent meets.) The specification adds that a company that needs joiners or variation selectors in these fields cannot ask yet (9550ccc).
+- **Personal agent must act.** When the browser sends `Sec-Fetch-Site`, the personal agent uses it to tell the screen's own posts from another site's. The specification says Chrome sends `Origin: null` with those posts under `Referrer-Policy: no-referrer`. (Commit e931958; spec text in section 5, rule 1.)
+- Clarified, no new duty: rule 6 of section 5 now says the company agent gets the changed text, or `answer` set to `null`, at its next read, and is not told that a sentence was removed. A company that stops reading is not told why its `useBy` passed. The recordings cover the messages between the two agents, not the browser steps. The spec's read example now shows `useBy` as recorded. (Commits 9550ccc, 237cd11.)
+- The front page was rewritten around the parties, the flow and the promises, and later clarified: share once and keep current as two bullets, who changes the text, what `decideBy` and `useBy` mean, and what `lastsSeconds` means under each mode. (Commits d08adb4, 558a2d5, 237cd11, b0b8045, b587b2c, 464f8b6.) No action.
+
+### Implementations
+
+- **Personal agent (Rust).** It checks `Sec-Fetch-Site` on the sign-in posts too. (Commit 5b1f6ee.) The specification states this rule for the screen's posts only.
+- **Personal agent (Rust).** It refuses a pending request whose text holds a default-ignorable character. The specification states no rule on pending requests. (Commit 30fca6e.)
+- **Personal agent (Rust): needs a new data directory.** Draft 4 uses database schema version 20. An older directory is not opened. Keep the old directory and start with a new one. (Commits 1dd1486, 6e0a49f; INTEROPERABILITY.md.) A one-time upgrade was written in commit 764dd1d and replaced by this rule in 1dd1486, so the released agent has no upgrade.
+- **Personal agent (Rust).** The browser sign-in code is its own file, `sign-in-code`, in the data directory. The owner token stays in `owner-token`. Browser sessions are cleared when the sign-in code is introduced or reissued. (Commits 78c5368, 1dd1486; implementations/personal-agent/README.md in 7e3c2dc.)
+- **Personal agent (Rust).** The owner API's JSON decision route works only when the agent starts with `OPENANGEL_TEST_ACTIONS=1`. Otherwise it returns 404 after owner authentication. The agent then requires a loopback origin and prints a warning at startup and on its home page. The screen is the person's only way to a permission (section 5, rule 1). (Commits 7e3c2dc, 7b0e28f.)
+- The demo scripts and the Chrome check clear that opt-in when they start a browser-facing agent. (Commit 5d2ff3c.) No action.
+
+### Checks
+
+- The recipient check passed all 71 steps with the reference recipient and with Bento, including offline expiry. It starts the Rust agent with `OPENANGEL_TEST_ACTIONS=1`. (INTEROPERABILITY.md; commit 7e3c2dc.)
+- The Chrome check passed in Chrome 158.0.8127.108. (INTEROPERABILITY.md.)
+- The Go agent was not run again on draft 4. (INTEROPERABILITY.md.)
+- The recorder tests cover default-ignorable characters in requests and fetch metadata on consent posts. (Commits 30fca6e, 0febb2e, e931958.) No action.
+- Documentation passages that an audit against the specification found wrong or misleading were fixed. (Commit e389576.) No action.
+
+## v0.2.0-draft.3 (da57658, 2026-12-03)
+
+### Protocol text
+
+- **Personal agent must act.** The personal agent sends `Referrer-Policy: no-referrer` on every response from `/openangel/connect/{request}`, including a redirect to sign in and an error. In draft 2 only the screen carried it. (Commit 4353136; INTEROPERABILITY.md.)
+- **Personal agent must act.** Every HTML page served on that path, including an HTML error page, prevents framing. Framing headers are optional on redirects and non-HTML errors. (Commit 4353136; INTEROPERABILITY.md.)
+- **Personal agent must act.** A signed-in person can submit the decision in a browser with the screen's required headers in effect. (Commit 4353136.)
+
+### Implementations
+
+- The Rust personal agent sets the headers above in one place for the consent path. (Commit 4353136.)
+- The demo's lunch change is an explicit replacement. (Commit e7a0e17.) No action.
+
+### Checks
+
+- New Chrome check, `make browser-check`, in which the person's decisions are made in Chrome and compared with what Bento holds. (Commits 87aa709, 5262cfc; [conformance/CHROME.md](conformance/CHROME.md).)
+- **Company agent (when checked).** The recipient check tests share-once deadlines inside their observation windows. A missed window is reported as a fixture error with a nonzero exit. A recipient that reports a wrong deadline during the window still fails. (Commit ee7eff9; INTEROPERABILITY.md.)
+- An implementation report issue template was added. (Commit 311cd65.) No action.
+- Results: the recipient check passed 71 of 71 in each of four pairings (Rust and a later Go revision, each with the reference recipient and with Bento). The Chrome check passed with the Rust agent and the later Go revision. (INTEROPERABILITY.md.)
+
+## v0.2.0-draft.2 (172619d, 2026-12-02)
+
+- The repository is licensed under the Apache License 2.0, and this also covers the materials as published in draft 1. (Commit 172619d; LICENSE; README.) No action.
+- No change to the protocol text, the implementations or the checks. (The commit changes `LICENSE`, `README.md` and three manifest files.)
+
+## v0.2.0-draft.1 (781fb99, 2026-12-02)
+
+The first public commit. It holds:
+
+- The protocol text, `spec/openangel.md`.
+- The Rust personal agent.
+- Bento, a TypeScript example company agent, with its recorded pages.
+- The recipient check, which tests company agents (71 steps).
+- The recorded examples.
+- Interoperability results for the Rust agent and a Go agent built by an independent AI implementer. These results are listed under draft 1 in [INTEROPERABILITY.md](INTEROPERABILITY.md).
+
+## 0.1 to 0.2
+
+In 0.1 the company agent started with a permission id. In 0.2 the company agent first sends a request, and the person decides in their own browser on their personal agent's screen. The company agent reads only after that. An implementer of 0.1 has to change the connection flow. (README of draft 4, "Draft status"; [spec/openangel.md](spec/openangel.md).)
