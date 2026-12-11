@@ -21,7 +21,7 @@ This is the checklist to prepare a draft `v0.2.0-draft.N`. Publishing is the edi
 3. In [CHANGELOG.md](../CHANGELOG.md), move the "Unreleased" entries under a heading for the new tag, with the date. The tag names the commit. Start a new empty "Unreleased" section.
 4. Add an entry to [INTEROPERABILITY.md](../INTEROPERABILITY.md), newest first, with the results from step 1: how many steps each recipient check run passed, the Chrome version, and which personal agents were run.
 5. In [README.md](../README.md), update the status line that names the latest tagged draft, and the `git switch --detach` line in the clone steps.
-6. Commit those changes. Create an annotated tag on that commit:
+6. Commit those changes. Run `make check` again on that commit, so the release documents are checked too. Then create an annotated tag on it:
 
    ```sh
    git tag -a v0.2.0-draft.N -m "OpenAngel 0.2 draft N: <one line>"

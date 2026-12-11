@@ -20,15 +20,17 @@ The recorded exchanges in [`examples/lunch-paragraph/`](../examples/lunch-paragr
 
 ## Conformance
 
-This document has two conformance targets: a personal agent and a company agent. [Names](#names) defines both. The text also binds two other parties, a company and a deployment. They are not conformance targets.
+This document has two conformance targets: a personal agent and a company agent. [Names](#names) defines both. This document also binds two other parties: a company, which runs a company agent, and a deployment, the two agents as they run for real use rather than in a test on one machine. They are not conformance targets.
 
 The requirements of section 4 apply to the company agent, except the three rules that section 4 introduces with "Three more rules bind the company". So do the sentences of sections 1, 2, 3, 5 and 6 whose subject is the company agent.
 
-Those three rules of section 4 apply to the company as an organization. So does any other sentence whose subject is the company: in section 3, the permission to use a text for a stated time; in section 5, rule 6, the permission to use an answer sent just before a removal until its `useBy`; and in section 6, the one-hour floor on the periods a company asks for.
+Those three rules of section 4 apply to the company as an organization. So does any other sentence whose subject is the company: in section 3, the sentences on how long a company can use a text; in section 5, rule 6, the permission to use an answer sent just before a removal until its `useBy`; and in section 6, the one-hour floor on the periods a company asks for.
 
 The requirements of section 5 apply to the personal agent. So do the sentences of sections 1, 2, 3 and 6 whose subject is the personal agent.
 
-Two sentences of section 6 bind deployments: the one on HTTPS for the personal agent's origin and the company's return address, and the one on keeping each side's clock within 30 seconds of true time. Each side there means the personal agent and the company agent. Two more sentences of section 6 name no party. The one on HTTP caches binds any party that would store a response from an OpenAngel path, and the personal agent's part of it is the `Cache-Control: no-store` header. The one on problem details binds the personal agent, which sends the responses of the two permission paths. The rest of section 6 names its party: a company agent, a personal agent, or a company.
+A sentence of sections 1, 2, 3 or 6 whose subject is a message, or a member of one, binds the party that sends that message. So the rules on `version` and `useBy` bind the personal agent.
+
+Two sentences of section 6 bind deployments: the one on HTTPS for the personal agent's origin and the company's return address, and the one on keeping each side's clock within 30 seconds of true time. In that sentence, each side means the personal agent and the company agent. Two more sentences of section 6 name no party. The one on HTTP caches binds any party that would store a response from an OpenAngel path, and the personal agent's part of it is the `Cache-Control: no-store` header. The one on problem details binds the personal agent, which sends the responses of the two permission paths. The rest of section 6 names its party: a company agent, a personal agent, or a company.
 
 A company agent cannot check the rules of section 5 from outside. Section 5 says the person relies on their own agent for them. The recipient check in [`conformance/`](../conformance/README.md) tests company agents only.
 
@@ -113,7 +115,7 @@ Content-Type: application/json
 | --- | --- |
 | `question` | What the company asks. One line of at most 500 Unicode code points. |
 | `purpose` | What the company will use the answer for, in its own words. One line of at most 500 code points. |
-| `account` | How the person knows their account at the company, such as the address they sign in with. It MUST name the account that is signed in at the company in the browser where the person chose to connect. That account receives the answer. One line of at most 200 code points. |
+| `account` | How the person knows their account at the company, such as the address they sign in with. The company agent MUST name the account that is signed in at the company in the browser where the person chose to connect. That account receives the answer. One line of at most 200 code points. |
 | `lastsSeconds` | How long one text stands, in whole seconds, from 1 to 2592000, which is 30 days. If the person shares once, the company MAY use the text for this long. The company MUST NOT use it for longer. If the person keeps the answer current, the personal agent MUST NOT replace a text on its own sooner than this long after it took effect. |
 | `stopWithinSeconds` | How long the company MAY go on using a text after the person stops sharing, in whole seconds, from 1 to 2592000. |
 
@@ -210,7 +212,7 @@ An answer has three members.
 - `status` is `revoked`. The person ended the permission.
 - `status` is `expired`. The permission was to share once, and its time is over.
 
-**The use time.** Each read that returns an answer MUST return a new `useBy`: the time the personal agent answers plus `stopWithinSeconds`. When `askBy` is a time, a `useBy` MUST NOT be later than it. These rules hold whether the person shares once or keeps the answer current. A company agent that stops reading stops using the text within `stopWithinSeconds` of its last read.
+**The use time.** Each read that returns an answer MUST return a new `useBy`: the time the personal agent answers plus `stopWithinSeconds`, or `askBy` if `askBy` is a time and is earlier. These rules hold whether the person shares once or keeps the answer current. A company agent that stops reading stops using the text within `stopWithinSeconds` of its last read.
 
 **Share once.** The person shares one text. The personal agent MUST NOT replace it on its own. Only the person changes it: they can edit it, and the edited text is the next version, or set it aside, and then `answer` is `null`. `askBy` is the time they first approved it plus `lastsSeconds`. A company agent MAY read as often as it likes before then, so a failed attempt loses nothing. From `askBy` on, `status` MUST be `expired`, unless the person has revoked the permission. A revoked permission MUST stay `revoked`.
 
@@ -356,7 +358,7 @@ A company learns three things from all of this: whether the person said yes, whe
 This section is informative. It adds no requirement.
 
 - A token names one company and works for that company's requests and permissions only (section 2). It works until its `expires_in` seconds have passed (section 5, rule 9).
-- A permission id and the handle of a request cannot be guessed (section 1). A read of an id that is unknown, belongs to another company, or fails the query rules gets the same 404 (section 3).
+- A permission id and the handle of a request are made so that they cannot be guessed (section 1). A read of an id that is unknown, belongs to another company, or fails the query rules gets the same 404 (section 3).
 - The permission id reaches only the browser that decided. The company agent acts on a return once, and only in the browser session that holds the request (sections 3 and 4).
 - Only what the signed-in person does on the personal agent's screen is a decision. The personal agent tells the screen's own posts from another site's with `Sec-Fetch-Site`, or, for an already signed-in person, with its own per-session check where the browser sends none (section 5, rule 1).
 - A decision counts once, for the exact text and terms the screen showed, and only before `decideBy` (section 5, rule 1).
@@ -373,15 +375,15 @@ This section is informative. It adds no requirement.
 
 This section is informative. It adds no requirement.
 
-- A company learns three things: whether the person said yes, whether they share once or keep the answer current, and the text (section 5, last paragraph). The answer is the only personal content that reaches it (Abstract).
+- A company learns three things: whether the person said yes, whether they share once or keep the answer current, and the text (section 5, last paragraph). Its reads also tell it when a text is set aside or the person stops sharing (section 4). The answer is the only personal content that reaches it (Abstract).
 - An answer carries no excerpt of the notes or conversations it was written from. What the person left out is never sent, and neither is the fact that something was left out (section 5, rule 4).
 - The company never learns that a sentence was removed or edited (section 5, last paragraph).
 - After a no, the company learns that the person said no, because the browser comes back without a permission. If the person leaves without deciding, nothing comes back (section 3).
-- After a stop, the company learns at its next read that the permission is `revoked` (section 4; section 5, rule 7; section 7). An answer sent just before can still be on its way, and the company can use it until its `useBy`, so a stop reaches it within `stopWithinSeconds` (section 3, the use time; section 5, rule 6).
+- After a stop, the company learns that the permission is `revoked` only at its next read that gets a response, and if it never reads again it never learns why (section 4; section 5, rule 7; section 7). Its use of the text ends sooner: an answer sent just before the stop can still be on its way, and the company can use it until its `useBy`, so the company stops using the text within `stopWithinSeconds` of the stop, give or take the clock difference that section 6 allows (section 3, the use time; section 5, rule 6).
 - If the person shares once, the company can use the text for `lastsSeconds` and no longer (section 3). Under keep current, the company can read each new version from the moment it takes effect, and the person might not have seen it first (section 5, rule 10; section 7).
-- The company is bound to use an answer only for the purpose the person approved, not to hand it to another company, and not to treat it as a statement about safety (section 4).
+- The company is bound to use an answer only for the purpose the person approved, not to hand it to another company, and not to treat it as a statement about safety (section 4). Nothing in the protocol lets the personal agent check this.
 - The person has a history of each request, decision, read, version and revocation, and can read the text of every version (section 5, rule 8).
-- A note on scope: this document says what the company receives, and nothing about how a personal agent writes a text. A drafting model that a personal agent uses, local or hosted, is outside this document.
+- A note on scope: this document limits what a personal agent builds a text from, when it calls its drafting model, and what a text can say (section 5, rules 10 and 11). It does not say which model writes the text or where that model runs. If the model is hosted, what the personal agent sends to it is outside this document.
 
 ## 10. IANA considerations
 
@@ -395,8 +397,10 @@ This document asks IANA for nothing.
 - **[RFC6749]** Hardt, D., Ed., "The OAuth 2.0 Authorization Framework", RFC 6749, October 2012, <https://www.rfc-editor.org/rfc/rfc6749>.
 - **[RFC8174]** Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words", BCP 14, RFC 8174, May 2017, <https://www.rfc-editor.org/rfc/rfc8174>.
 - **[RFC9457]** Nottingham, M., Wilde, E., and S. Dalal, "Problem Details for HTTP APIs", RFC 9457, July 2023, <https://www.rfc-editor.org/rfc/rfc9457>.
-- **[UNICODE]** The Unicode Consortium, "The Unicode Standard" (no version: see [proposals/0005](../proposals/0005-the-unicode-version.md)). The text names the properties White_Space and Default_Ignorable_Code_Point, and rules of sections 3 and 5 depend on them.
+- **[UNICODE]** The Unicode Consortium, "The Unicode Standard" (no version: see [proposals/0005](../proposals/0005-the-unicode-version.md)). This document uses the properties White_Space and Default_Ignorable_Code_Point, and rules in sections 3 and 5 depend on them.
 
 ### Informative references
+
+Mechanisms this document names without a reference, such as HTTP and its headers, JSON, bearer tokens and Base64, are the subject of [proposals/0008](../proposals/0008-references-for-named-mechanisms.md).
 
 - **[RFC3339]** Klyne, G. and C. Newman, "Date and Time on the Internet: Timestamps", RFC 3339, July 2002, <https://www.rfc-editor.org/rfc/rfc3339>.

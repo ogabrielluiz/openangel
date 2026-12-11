@@ -63,4 +63,3 @@ Leave it to each personal agent, and say so. Add that a 429 gives no guarantee a
 - Should the minimum of one stay if proposal 0002 is accepted in some form?
 
 ## Decision
-

@@ -59,4 +59,3 @@ Keep none, and rely on the origin. A deployment would say which version it runs,
 - What should a company agent do when the personal agent speaks a version it does not know?
 
 ## Decision
-

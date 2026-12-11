@@ -55,4 +55,3 @@ Say nothing and have the reference code and the notice record the versions it us
 - If a version is named, who updates it when Unicode publishes a new one, and does that count as a change of the contract?
 
 ## Decision
-

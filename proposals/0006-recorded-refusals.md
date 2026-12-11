@@ -54,4 +54,3 @@ Keep the sentence as it is. The refusal's form is its code and its prose rule.
 - Should the problem detail's members be fixed, so a recording means something?
 
 ## Decision
-

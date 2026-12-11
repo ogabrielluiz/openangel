@@ -56,4 +56,3 @@ Say what is now only implied: a lost 201 can leave a request open until `decideB
 - Does a request that the person never saw count the same as one they declined, for the limit? Proposal 0003 asks a part of this.
 
 ## Decision
-

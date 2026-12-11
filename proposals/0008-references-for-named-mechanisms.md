@@ -10,7 +10,7 @@ The specification names several web mechanisms and does not cite where each is d
 
 ## Problem
 
-Section 11 lists four normative references: RFC 2119, RFC 6749, RFC 8174 and RFC 9457. It lists two informative references: RFC 3339 and the Unicode Standard. The text names these mechanisms and has no reference for them:
+Section 11 lists five normative references: RFC 2119, RFC 6749, RFC 8174, RFC 9457 and the Unicode Standard. It lists one informative reference: RFC 3339. The text names these mechanisms and has no reference for them:
 
 - Bearer tokens. Section 3 shows `Authorization: Bearer oa_Zr7wLpQx…` and section 2 shows `"token_type": "Bearer"`.
 - Base64. Section 2 says the company agent "MUST form-encode the client id and the secret before the Base64 step".
@@ -58,7 +58,7 @@ Citing as informative changes no behaviour. Citing as normative could make a beh
 
 Cite each as informative, with a sentence saying the specification names the mechanism as used here and the cited document is for background.
 - Company agent and personal agent: no new duty.
-- Specification: new entries in section 11, which has the heading "Informative references" and holds two now, and a sentence on how the references are read.
+- Specification: new entries in section 11, under the heading "Informative references", and a sentence on how the references are read.
 
 Cite each as normative.
 - Company agent: bound by, for example, how a bearer token is sent and how form encoding works.
@@ -77,4 +77,3 @@ Cite some as normative, such as bearer tokens and form encoding, and leave brows
 - Which document, if any, should the media type `application/x-www-form-urlencoded` point to? The keyword review named none.
 
 ## Decision
-

@@ -58,4 +58,3 @@ Say nothing, and say in the specification that the choice belongs to each person
 - Does an escape such as a lone surrogate in a string count as a character the line rules cover?
 
 ## Decision
-
