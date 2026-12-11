@@ -3,7 +3,7 @@
 	"$id": "permission-read.schema.json",
 	"$comment": "Informative. Where this schema and spec/openangel.md differ, the specification wins.",
 	"title": "Permission read",
-	"description": "Body of the 200 answer to GET /openangel/permissions/{id} (section 3, 'Reading a permission'). It is application/json (section 6). Section 3: a 200 has one shape, and its body is a JSON object. A company agent ignores members it does not name (section 4), so the schema allows them. Section 4 says a company agent that sees status revoked or expired settles the read from status alone and lets nothing else in the body change that, so this schema describes what the personal agent sends and a company agent MUST NOT refuse a reply on a ground in it beyond those section 4 names. For answer: revoked requires null (section 5, rule 7: no answer). For expired the specification lists 'answer is null' as a case in section 3 but binds it with no keyword, so the schema leaves answer open for expired. The specification does not tie expired, revoked or active to a particular askBy, so askBy is open for every status. A version is a whole number; JSON Schema integer accepts 1.0, and the specification does not say whether that form counts. Comparing useBy with askBy, and a version with the version held before, is not expressible here.",
+	"description": "Body of the 200 answer to GET /openangel/permissions/{id} (section 3, 'Reading a permission'). It is application/json (section 6). Section 3: a 200 has one shape, and its body is a JSON object. A company agent ignores members it does not name (section 4), so the schema allows them. Section 4 says a company agent that sees status revoked or expired settles the read from status alone and lets nothing else in the body change that, so this schema describes what the personal agent sends and a company agent MUST NOT refuse a reply on a ground in it beyond those section 4 names. For answer: revoked requires null (section 5, rule 7: no answer). For expired the specification lists 'answer is null' as a case in section 3 but binds it with no keyword, so the schema leaves answer open for expired. An expired permission was to share once, so its askBy is a time. Active and revoked permissions can have either form of askBy. A version is a whole number; JSON Schema integer accepts 1.0, and the specification does not say whether that form counts. Comparing useBy with askBy, and a version with the version held before, is not expressible here.",
 	"type": "object",
 	"required": [
 		"status",
@@ -30,7 +30,7 @@
 			"type": "string"
 		},
 		"askBy": {
-			"description": "Section 3: null when the person chose to keep the answer current, a time when they chose to share once. A time as section 6 defines it. The member is always present (section 3, 'A 200 has one shape'). Section 3 says share once has a time askBy and keep current has null. It does not tie status to either form, so the schema does not.",
+			"description": "Section 3: null when the person chose to keep the answer current, a time when they chose to share once. A time as section 6 defines it. The member is always present (section 3, 'A 200 has one shape'). An expired permission was to share once and has a time here. Either form is possible for active or revoked.",
 			"oneOf": [
 				{
 					"type": "null"
@@ -53,6 +53,26 @@
 		}
 	},
 	"allOf": [
+		{
+			"$comment": "Section 3: an expired permission was to share once and its askBy time has passed.",
+			"if": {
+				"properties": {
+					"status": {
+						"const": "expired"
+					}
+				},
+				"required": [
+					"status"
+				]
+			},
+			"then": {
+				"properties": {
+					"askBy": {
+						"$ref": "common.schema.json#/$defs/time"
+					}
+				}
+			}
+		},
 		{
 			"$comment": "Section 5, rule 7: a read of a revoked permission returns revoked with no answer. For expired, section 3 lists answer as null but with no keyword; left open.",
 			"if": {

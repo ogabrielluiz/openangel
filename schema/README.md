@@ -7,16 +7,18 @@ The schemas use JSON Schema draft 2020-12. Their `$id` values are plain file nam
 | File | Message |
 | --- | --- |
 | [`token-response.schema.json`](token-response.schema.json) | `POST /openangel/token`, 200 |
-| [`token-error.schema.json`](token-error.schema.json) | `POST /openangel/token`, any refusal (for example 401 `invalid_client`) |
+| [`token-error.schema.json`](token-error.schema.json) | `POST /openangel/token`, 400 or 401 |
 | [`permission-request.schema.json`](permission-request.schema.json) | `POST /openangel/permissions`, request body |
 | [`permission-created.schema.json`](permission-created.schema.json) | `POST /openangel/permissions`, 201 |
 | [`permission-read.schema.json`](permission-read.schema.json) | `GET /openangel/permissions/{id}`, 200 |
-| [`problem-details.schema.json`](problem-details.schema.json) | `POST /openangel/permissions` and `GET /openangel/permissions/{id}`, any status other than 200 or 201 (400, 401, 404, 429) |
+| [`problem-details.schema.json`](problem-details.schema.json) | `POST /openangel/permissions`, 400, 401 or 429, and `GET /openangel/permissions/{id}`, 401 or 404 |
 | [`common.schema.json`](common.schema.json) | No message. Definitions the others use: handle, time, line, period. |
 
 ## What the schemas are checked against
 
-[`scripts/check-schemas.py`](../scripts/check-schemas.py) checks that each schema is a valid draft 2020-12 schema. It then picks a schema for every JSON body in the recorded exchanges in [`examples/lunch-paragraph/wire/`](../examples/lunch-paragraph/README.md), from the method, the path and the status, and validates the body. Run it with `make check-schemas`.
+Run `make check-schemas` to check the seven required schema files, the recorded exchanges and the script's synthetic exchanges. [`scripts/check-schemas.py`](../scripts/check-schemas.py) checks each schema file for draft 2020-12 validity and its informative notice. It requires at least one recording in [`examples/lunch-paragraph/wire/`](../examples/lunch-paragraph/README.md).
+
+The checker uses the request method and path, the message direction and the response status to select the expected body. The table above includes every JSON-body position the check recognizes. A token request must carry a form string. A permission read request must carry no body, recorded as null or an omitted member. An unmatched method, path or status fails. Every expected JSON body goes through its validator, which refuses strings, null and omitted bodies.
 
 | Schema | Recorded exchanges |
 | --- | --- |
@@ -27,11 +29,11 @@ The schemas use JSON Schema draft 2020-12. Their `$id` values are plain file nam
 | `permission-read` | `bento-first-read`, `bento-acknowledges`, `bento-reads-version-2`, `bento-reads-empty`, `bento-reads-revoked`, `tiffin-first-read`, `tiffin-reads-expired` |
 | `problem-details` | `bento-no-query`, `bento-wrong-request`, `tiffin-reads-bento-id` |
 
-The token request body is form-encoded, not JSON, so no schema covers it. The script also checks one rule a schema cannot state: when `askBy` is a time, `useBy` is not later than it. It also tries a small set of bodies that each schema must refuse.
+The same exchange checker runs against the recordings and synthetic cases that should pass or fail. The Python pass checks the calendar and deadline comparison for the time fields below. It also checks supplementary Default_Ignorable_Code_Point characters in the three permission request fields and the permission read's answer text.
 
 ## What a schema cannot say
 
-- That a date exists (for example 30 February, or year 0000). The script checks every time in a recorded body and in a few made-up ones.
+- That a date exists. The script checks `decideBy`, `askBy` when it is a time, and `answer.useBy`. It applies the RFC 3339 leap-year rule, including to year 0000.
 - That `useBy` is not later than `askBy`. The script checks this one.
 - That `account` names the account signed in at the company, that `question` and `purpose` match what was asked, and every rule of sections 4 and 5 about what an agent does.
 - That a company in a deployment asks for no period under one hour (section 6). The schema accepts 1 second, because section 3 does.
@@ -39,11 +41,13 @@ The token request body is form-encoded, not JSON, so no schema covers it. The sc
 
 ## Regular expressions
 
-Every pattern is written to read the same in Python's `re` and in ECMA-262 without the `u` flag. Each anchored pattern ends with `(?!\n)` after `$`, so a trailing line feed is refused in both. The Default_Ignorable class holds only code points in the Basic Multilingual Plane, as `\uXXXX` escapes, from the Unicode 16 list, which may lag a later version. It leaves out U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A and U+E0000 to U+E0FFF (the tag characters). A validator using this pattern cannot refuse those; the script checks the full set with Python.
+Every pattern is written to read the same in Python's `re` and in ECMA-262 without the `u` flag. Each anchored pattern ends with `(?!\n)` after `$`, so a trailing line feed is refused in both. The Default_Ignorable pattern uses `\uXXXX` escapes for the Unicode 16 Basic Multilingual Plane set. The checker tests that pattern against the BMP set and checks U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A and U+E0000 to U+E0FFF in the applicable message text. The Unicode 16 list may lag a later version.
 
 ## Where the specification is silent, and the schemas are open
 
-- A read with `status` `expired`: `answer` and `askBy` may be anything the shape allows. Section 3 lists `answer` as null for `expired` but with no keyword. A `revoked` read must have a null `answer` (section 5, rule 7). Neither status ties `askBy` to a form.
+- An `expired` read must carry an `askBy` time for the share-once permission. Section 3 lists `answer` as null for `expired` without a keyword, so the schema allows either form of `answer`. A `revoked` read must have a null `answer` (section 5, rule 7). Active and revoked reads can carry either form of `askBy`.
 - The text of an answer: the Default_Ignorable rule is the personal agent's (section 5, rule 4). The schema checks it as a sender-side check. A company agent MUST NOT refuse a reply on that basis (section 4).
 - A number written with a fraction, such as `1.0`: JSON Schema `integer` accepts it. The specification says "whole" and does not say whether this form counts.
-- `expires_in`: no range. `token_type`: any case. `error` in a token error: any non-empty string. Problem details: no media type, every member optional, `status` from 100 to 599.
+- `token_type` accepts any case. Problem details allow every member to be omitted and a `status` from 100 to 599.
+
+The token success schema uses a nonnegative `expires_in` as in RFC 6749 appendix A.14. The token error schema checks the character sets of `error`, `error_description` and `error_uri` defined by RFC 6749 section 5.2 and appendix A.7–A.9.

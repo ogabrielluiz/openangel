@@ -22,8 +22,9 @@
 			"pattern": "^[Bb][Ee][Aa][Rr][Ee][Rr]$(?!\\n)"
 		},
 		"expires_in": {
-			"description": "Section 2: the response always carries expires_in. Section 5, rule 9: a token works until this many seconds have passed. The specification fixes no range, no minimum and no maximum, and does not say whether 3600.0 is a whole number, so the schema says integer only.",
-			"type": "integer"
+			"description": "Section 2 requires expires_in. Section 5, rule 9 says the token works until this many seconds have passed. RFC 6749 appendix A.14 defines expires_in as one or more digits, so the lifetime is a nonnegative integer. JSON Schema integer also accepts 3600.0.",
+			"type": "integer",
+			"minimum": 0
 		}
 	}
 }
