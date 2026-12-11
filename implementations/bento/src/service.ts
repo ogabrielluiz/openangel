@@ -44,7 +44,8 @@ export async function startService(options: ServiceOptions): Promise<Service> {
 	const agent = createAgent({
 		initial: await store.load(),
 		client: createClient({ ...config, timeoutMs: REQUEST_TIMEOUT_MS, clock, shutdown: shutdown.signal }),
-		save: (permission) => store.save(permission),
+		save: store.save,
+		beginRead: store.beginRead,
 		clock,
 		newSession,
 		warn: log,

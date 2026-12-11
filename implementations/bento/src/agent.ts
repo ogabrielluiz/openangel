@@ -62,7 +62,8 @@ export type AgentOptions = {
 	readonly initial: Permission | null;
 	readonly client: PersonalAgentClient;
 	/** Keeps what the agent holds. `null` is nothing held: the file goes. */
-	readonly save: (permission: Permission | null) => Promise<void>;
+	readonly save: (permission: Permission | null, reading: boolean) => Promise<void>;
+	readonly beginRead?: () => Promise<void>;
 	readonly clock: Clock;
 	readonly newSession: () => string;
 	readonly warn: (message: string) => void;
@@ -73,10 +74,11 @@ const NO_ATTEMPT: Attempt = { kind: 'none' };
 const NO_READS: ReadLog = { lastEndedAt: null, lastAnsweredAt: null, lastUsable: true, notFound: false };
 
 export function createAgent(options: AgentOptions): Agent {
-	const { client, save, clock, warn } = options;
+	const { client, save, beginRead, clock, warn } = options;
 	let permission = options.initial;
 	let attempt: Attempt = NO_ATTEMPT;
 	let reads: ReadLog = NO_READS;
+	let reading = false;
 	let writes: Promise<void> = Promise.resolve();
 	let writeFailure: { readonly error: unknown } | undefined;
 	let queue: Promise<unknown> = Promise.resolve();
@@ -118,19 +120,25 @@ export function createAgent(options: AgentOptions): Agent {
 		if (writeFailure !== undefined) throw writeFailure.error;
 	}
 
-	/** Keeps `next` as the permission, in memory, for the timers and the listeners, and in the file. `null` is nothing held. */
-	async function commit(next: Permission | null): Promise<void> {
-		requireStore();
-		permission = next;
+	function enqueueWrite(write: () => Promise<void>): Promise<void> {
 		const run = writes.then(async () => {
 			requireStore();
-			await save(next);
+			await write();
 		});
 		writes = run.catch((error: unknown) => {
 			writeFailure = { error };
 			permission = null;
 			arm();
 		});
+		return run;
+	}
+
+	/** Keeps `next` as the permission, in memory, for the timers and the listeners, and in the file. `null` is nothing held. */
+	async function commit(next: Permission | null): Promise<void> {
+		requireStore();
+		permission = next;
+		const duringRead = reading;
+		const run = enqueueWrite(() => save(next, duringRead));
 		arm();
 		changed();
 		await run;
@@ -267,15 +275,25 @@ export function createAgent(options: AgentOptions): Agent {
 	}
 
 	async function syncHeld(): Promise<SyncOutcome> {
-		const held = permission;
-		if (held === null) return { outcome: 'not-connected' };
-		const closedOutcome = overOutcome(held);
+		if (permission === null) return { outcome: 'not-connected' };
+		const closedOutcome = overOutcome(permission);
 		if (closedOutcome !== undefined) return closedOutcome;
-		const reply = await client.readPermission(held.id, { kind: 'received', version: held.received });
+		const { id, received } = permission;
+		if (beginRead !== undefined) {
+			reading = true;
+			await enqueueWrite(beginRead);
+			requireStore();
+		}
+		const reply = await client.readPermission(id, { kind: 'received', version: received });
 		const endedAt = clock.now();
-		const applied = applyRead(held, reply, endedAt);
+		requireStore();
+		const current = permission;
+		if (current === null) return { outcome: 'not-connected' };
+		const applied = applyRead(current, reply, endedAt);
 		noteRead(endedAt, applied.outcome.outcome !== 'unreachable', reply.kind === 'not-found');
-		if (applied.permission !== held) await commit(applied.permission);
+		const mustSettle = reading;
+		reading = false;
+		if (mustSettle || applied.permission !== current) await commit(applied.permission);
 		else changed();
 		if (applied.outcome.outcome === 'unreachable') warn(`read gave no usable response: ${applied.outcome.reason}`);
 		return applied.outcome;

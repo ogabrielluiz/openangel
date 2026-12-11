@@ -8,7 +8,6 @@ import type { Permission } from './model.ts';
 import { isRecord } from './parse.ts';
 import { parseStateFile, serializePermission } from './state-file.ts';
 import { diskFile, missing, withoutText } from './store.ts';
-import type { Store } from './store.ts';
 
 const RECOVERY_ERROR = 'cannot recover recipient state; check OA_STATE_PATH and OA_FACTS_PATH for a trusted pair or use a fresh pair';
 const SAVE_ERROR = 'cannot persist recipient state; restart with a trusted pair or use a fresh pair';
@@ -16,6 +15,12 @@ const SAVE_ERROR = 'cannot persist recipient state; restart with a trusted pair 
 type Facts = {
 	readonly fallback: Permission | null;
 	readonly digest: string | null;
+};
+
+type RecoveryStore = {
+	load(): Promise<Permission | null>;
+	beginRead(): Promise<void>;
+	save(permission: Permission | null, reading: boolean): Promise<void>;
 };
 
 function sha256(content: string | Buffer): string {
@@ -60,7 +65,7 @@ function sameFile(state: Stats | undefined, facts: Stats | undefined): boolean {
 	return state !== undefined && facts !== undefined && state.dev === facts.dev && state.ino === facts.ino;
 }
 
-export async function createRecoveryStore(config: Config, clock: Clock): Promise<Store> {
+export async function createRecoveryStore(config: Config, clock: Clock): Promise<RecoveryStore> {
 	const { question, purpose } = config.asking;
 	const registration = sha256(JSON.stringify([config.origin.given, config.clientId, config.account, question, purpose]));
 	const [statePath, factsPath] = await Promise.all([canonicalFile(config.statePath), canonicalFile(config.factsPath)]).catch(() => {
@@ -97,10 +102,7 @@ export async function createRecoveryStore(config: Config, clock: Clock): Promise
 		await facts.overwrite('').catch(() => facts.discard()).catch(() => undefined);
 	}
 
-	async function save(permission: Permission | null): Promise<void> {
-		const payload = permission === null ? null : serializePermission(permission);
-		const fallback = permission === null ? null : withoutText(permission);
-		const digest = permission?.held.kind === 'active' && payload !== null ? sha256(payload) : null;
+	async function saveFacts(fallback: Permission | null, digest: string | null): Promise<void> {
 		try {
 			await writeFacts(fallback, digest);
 		} catch {
@@ -109,6 +111,13 @@ export async function createRecoveryStore(config: Config, clock: Clock): Promise
 			await state.discard().catch(() => undefined);
 			throw new Error(SAVE_ERROR);
 		}
+	}
+
+	async function save(permission: Permission | null, reading: boolean): Promise<void> {
+		const payload = permission === null ? null : serializePermission(permission);
+		const fallback = permission === null ? null : withoutText(permission);
+		const digest = permission?.held.kind === 'active' && payload !== null ? sha256(payload) : null;
+		if (!reading) await saveFacts(fallback, digest);
 		if (sameFile(await metadata(statePath).catch(() => undefined), await metadata(factsPath).catch(() => undefined))) {
 			await invalidateFacts();
 			throw new Error(SAVE_ERROR);
@@ -116,7 +125,7 @@ export async function createRecoveryStore(config: Config, clock: Clock): Promise
 		try {
 			await writeState(payload);
 		} catch {
-			if (digest !== null) {
+			if (!reading && digest !== null) {
 				await writeFacts(fallback, null).catch(invalidateFacts);
 			}
 			const redacted = fallback === null ? '' : serializePermission(fallback);
@@ -147,7 +156,7 @@ export async function createRecoveryStore(config: Config, clock: Clock): Promise
 						parsed.value.id === fallback?.id && parsed.value.received === fallback.received
 					) return parsed.value;
 				}
-				await save(fallback);
+				await save(fallback, false);
 			} else {
 				const expected = fallback === null ? null : serializePermission(fallback);
 				if (expected === null ? hasState : !payload?.equals(Buffer.from(expected))) await writeState(expected);
@@ -157,5 +166,5 @@ export async function createRecoveryStore(config: Config, clock: Clock): Promise
 			throw new Error(RECOVERY_ERROR);
 		}
 	}
-	return { load, save };
+	return { load, save, beginRead: () => saveFacts(null, null) };
 }
