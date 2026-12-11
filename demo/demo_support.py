@@ -162,7 +162,9 @@ class Demo:
         if key_file:
             args.extend(["--draft-key-file", key_file])
         self.processes = []
-        self.start(stack, "Personal agent", args, self.agent_log, env=browser_agent_env())
+        agent_env = browser_agent_env()
+        agent_env.pop("OA_FACTS_PATH", None)
+        self.start(stack, "Personal agent", args, self.agent_log, env=agent_env)
 
         def listen_address():
             self.check_processes()
@@ -180,7 +182,8 @@ class Demo:
         env = dict(os.environ, OA_PERSONAL_AGENT_URL=self.agent, OA_CLIENT_ID="bento",
                    OA_CLIENT_SECRET=secret, OA_ACCOUNT=ACCOUNT, OA_LASTS_SECONDS=str(30 * DAY),
                    OA_STOP_WITHIN_SECONDS=str(DAY), OA_LISTEN_ADDR=bento_listen,
-                   OA_STATE_PATH=str(self.state_file), BENTO_SCHEDULER="on",
+                   OA_STATE_PATH=str(self.state_file), OA_FACTS_PATH=str(folder / "bento-facts"),
+                   BENTO_SCHEDULER="on",
                    BENTO_PAUSE_SECONDS="2", BENTO_CLOCK_OFFSET_FILE=str(self.clock))
         bento_args = ["node"]
         if bento_import is not None:

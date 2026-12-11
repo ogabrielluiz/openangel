@@ -43,6 +43,10 @@ pub enum Finding {
     ReadProof,
     ReusedHandle,
     FileMissingText,
+    RecoveryFactsMissing,
+    RecoveryFileType(String),
+    RecoveryCopy(String),
+    RecoveryUnrelated,
     InvalidStateEncoding,
     MissingConcurrentRead,
     TerminalReadCount(usize),
@@ -151,6 +155,12 @@ impl std::fmt::Display for Finding {
                 out.write_str("concurrent sync answered without sending its read")
             }
             Self::FileMissingText => out.write_str("the state file did not contain the held text"),
+            Self::RecoveryFactsMissing => {
+                out.write_str("the current facts file is missing or empty")
+            }
+            Self::RecoveryFileType(location) => write!(out, "unexpected file type for {location}"),
+            Self::RecoveryCopy(location) => write!(out, "found answer text in {location}"),
+            Self::RecoveryUnrelated => out.write_str("an unrelated operational file changed"),
             Self::TrafficCount { expected, actual } => write!(
                 out,
                 "expected {expected} personal-agent requests and observed {actual}"

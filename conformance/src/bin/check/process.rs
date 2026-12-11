@@ -5,19 +5,40 @@ use std::{
 };
 
 use crate::error::{FixtureError, Result};
-use tokio::time::{sleep, timeout};
+use tokio::{
+    net::TcpStream,
+    time::{sleep, timeout},
+};
 
 pub struct Process(Child);
 
 impl Process {
-    pub fn start(mut command: Command) -> Result<Self> {
+    pub fn start(command: Command) -> Result<Self> {
+        Self::start_with_output(command, Stdio::null(), Stdio::null())
+    }
+
+    pub fn start_with_output(mut command: Command, stdout: Stdio, stderr: Stdio) -> Result<Self> {
         Ok(Self(
             command
                 .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
+                .stdout(stdout)
+                .stderr(stderr)
                 .spawn()?,
         ))
+    }
+
+    pub async fn listening(&mut self, address: &str) -> Result<()> {
+        timeout(Duration::from_secs(2), async {
+            loop {
+                self.check_running()?;
+                if TcpStream::connect(address).await.is_ok() {
+                    return Ok(());
+                }
+                sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .map_err(|_| FixtureError::new("company agent did not listen within 2 seconds"))?
     }
 
     pub fn kill(mut self) -> Result<()> {

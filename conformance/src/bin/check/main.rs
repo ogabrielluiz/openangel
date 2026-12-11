@@ -3,6 +3,7 @@ mod fixture;
 mod observe;
 mod personal;
 mod process;
+mod restores;
 mod steps;
 
 use std::{ffi::OsString, path::PathBuf, process::ExitCode};
@@ -29,6 +30,12 @@ struct Args {
         help = "Allow a binary state file containing the exact UTF-8 answer bytes"
     )]
     binary_state: bool,
+    #[arg(
+        long,
+        conflicts_with_all = ["steps", "cases", "list_steps", "findings_json"],
+        help = "Check deletion and restore OA_STATE_PATH with current OA_FACTS_PATH"
+    )]
+    check_restores: bool,
     #[arg(long, value_delimiter = ',', help = "Run selected steps")]
     steps: Vec<Step>,
     #[arg(long, value_delimiter = ',', value_parser = Case::parse, help = "Run selected cases")]
@@ -79,6 +86,10 @@ async fn main() -> Result<ExitCode> {
     if let Err(error) = std::fs::create_dir_all(&args.work_dir) {
         println!("ERROR | could not create the work directory: {error}");
         return Ok(ExitCode::from(2));
+    }
+
+    if args.check_restores {
+        return Ok(restores::report(&args).await);
     }
 
     let mut failed = false;

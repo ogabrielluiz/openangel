@@ -1,4 +1,5 @@
 mod browser;
+mod recovery;
 
 use std::{
     ffi::OsString,
@@ -8,7 +9,10 @@ use std::{
     time::Duration,
 };
 
+const STATE_FILE: &str = "state";
+
 use crate::error::{FixtureError, Result};
+use axum::body::Bytes;
 use chrono::{DateTime, Utc};
 use openangel_conformance::{
     ACCOUNT, AttemptState, CONNECT_PATH, CompanyRoute, Finding, HeldState, Outcome, identifier,
@@ -66,6 +70,7 @@ pub struct Company {
     terms: Terms,
     file: PathBuf,
     binary_state: bool,
+    recovery: Option<RecoveryFiles>,
     http: Client,
 }
 
@@ -83,6 +88,10 @@ impl Company {
         fs::create_dir(&state_dir)?;
         let http = http()?;
         let browser = Browser::new(http.clone(), listen, origin);
+        let recovery = args
+            .check_restores
+            .then(|| RecoveryFiles::new(&state_dir))
+            .transpose()?;
         Ok(Self {
             browser,
             process: None,
@@ -92,8 +101,9 @@ impl Company {
             id: id.to_owned(),
             secret: secret.to_owned(),
             terms,
-            file: state_dir.join("state"),
+            file: state_dir.join(STATE_FILE),
             binary_state: args.binary_state,
+            recovery,
             http,
         })
     }
@@ -112,6 +122,34 @@ impl Company {
     }
 
     pub async fn launch(&mut self) -> Result<()> {
+        let mut process = self.spawn()?;
+        process
+            .ready(&self.http, &self.url("personalization"), 200)
+            .await
+            .map_err(|error| Finding::Ready(error.to_string()))?;
+        self.process = Some(process);
+        Ok(())
+    }
+
+    pub async fn launch_recovery(&mut self, deleted: &[&str]) -> Result<Value> {
+        let mut process = self.spawn()?;
+        process
+            .listening(&self.listen)
+            .await
+            .map_err(|error| Finding::Ready(error.to_string()))?;
+        self.recovery()?.inspect(deleted)?;
+        let body = company_body(self.personalization_response().await?).await?;
+        let first = parse_company_json(&body)?;
+        if !deleted.is_empty() {
+            let location = "the first personalization response";
+            recovery::reject_copies(&body, deleted, location)?;
+            recovery::reject_copies(first.to_string().as_bytes(), deleted, location)?;
+        }
+        self.process = Some(process);
+        Ok(first)
+    }
+
+    fn spawn(&self) -> Result<Process> {
         let mut command = Command::new(&self.command[0]);
         command
             .args(&self.command[1..])
@@ -123,16 +161,30 @@ impl Company {
                 ("OA_LISTEN_ADDR", &self.listen),
             ])
             .env_remove("OA_PERMISSION_ID")
+            .env_remove("OA_FACTS_PATH")
             .env("OA_LASTS_SECONDS", self.terms.lasts.to_string())
             .env("OA_STOP_WITHIN_SECONDS", self.terms.stop.to_string())
             .env("OA_STATE_PATH", &self.file);
-        let mut process = Process::start(command)?;
-        process
-            .ready(&self.http, &self.url("personalization"), 200)
-            .await
-            .map_err(|error| Finding::Ready(error.to_string()))?;
-        self.process = Some(process);
-        Ok(())
+        if let Some(recovery) = &self.recovery {
+            recovery.spawn(command)
+        } else {
+            Process::start(command)
+        }
+    }
+
+    pub fn recovery(&self) -> Result<&RecoveryFiles> {
+        self.recovery
+            .as_ref()
+            .ok_or_else(|| FixtureError::new("recovery storage was not configured").into())
+    }
+
+    pub fn install_backup(&self, backup: &[u8]) -> Result<()> {
+        if self.process.is_some() {
+            return Err(
+                FixtureError::new("cannot restore while the company agent is running").into(),
+            );
+        }
+        self.recovery()?.install(backup)
     }
 
     pub async fn stop(&mut self) -> Result<()> {
@@ -190,22 +242,28 @@ impl Company {
     }
 
     pub async fn personalization(&self) -> Result<Value> {
-        company_json(
-            self.http
-                .get(self.url("personalization"))
-                .send()
-                .await
-                .map_err(company_call)?,
-        )
-        .await
+        company_json(self.personalization_response().await?).await
     }
 
-    pub async fn active(
+    async fn personalization_response(&self) -> Result<Response> {
+        Ok(self
+            .http
+            .get(self.url("personalization"))
+            .send()
+            .await
+            .map_err(company_call)?)
+    }
+
+    pub async fn active(&self, copy: AnswerCopy<'_>) -> Result<DateTime<Utc>> {
+        self.active_state(&self.personalization().await?, copy)
+    }
+
+    pub fn active_state(
         &self,
+        state: &Value,
         AnswerCopy { text, version }: AnswerCopy<'_>,
     ) -> Result<DateTime<Utc>> {
-        let state = self.personalization().await?;
-        check_state(&state, HeldState::Active)?;
+        check_state(state, HeldState::Active)?;
         let actual = openangel_conformance::version_number(&state["version"])
             .ok_or_else(|| Finding::InvalidMember("version".into()))?;
         if actual != version {
@@ -225,7 +283,16 @@ impl Company {
     }
 
     pub async fn same_answer(&self, copy: AnswerCopy<'_>, deadline: DateTime<Utc>) -> Result<()> {
-        let observed = self.active(copy).await?;
+        self.same_answer_state(&self.personalization().await?, copy, deadline)
+    }
+
+    pub fn same_answer_state(
+        &self,
+        state: &Value,
+        copy: AnswerCopy<'_>,
+        deadline: DateTime<Utc>,
+    ) -> Result<()> {
+        let observed = self.active_state(state, copy)?;
         if observed != deadline {
             return Err(Finding::ChangedUseBy {
                 expected: deadline,
@@ -237,23 +304,21 @@ impl Company {
     }
 
     pub async fn empty(&self, expected: HeldState) -> Result<()> {
-        let state = self.personalization().await?;
-        check_state(&state, expected)?;
-        if ["paragraph", "version", "useBy"]
-            .iter()
-            .all(|key| state.get(key) == Some(&Value::Null))
-        {
-            Ok(())
-        } else {
-            Err(Finding::NonNullAnswer.into())
-        }
+        check_empty(&self.personalization().await?, expected)
     }
 
     fn read_state(&self, path: &Path) -> Result<Option<Vec<u8>>> {
-        let contents = match fs::read(path) {
-            Ok(contents) => contents,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error.into()),
+        let contents = if self.recovery.is_some() {
+            let Some(contents) = recovery::regular_file(path, "the state file")? else {
+                return Ok(None);
+            };
+            contents
+        } else {
+            match fs::read(path) {
+                Ok(contents) => contents,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                Err(error) => return Err(error.into()),
+            }
         };
         if !self.binary_state && path == self.file && std::str::from_utf8(&contents).is_err() {
             return Err(Finding::InvalidStateEncoding.into());
@@ -294,6 +359,8 @@ impl Company {
         Ok(())
     }
 }
+
+pub use recovery::{ANSWERS, RecoveryFiles};
 
 fn contains_text(contents: &[u8], text: &str) -> bool {
     text.is_empty()
@@ -359,6 +426,18 @@ fn check_state(state: &Value, expected: HeldState) -> Result<()> {
     Ok(())
 }
 
+pub fn check_empty(state: &Value, expected: HeldState) -> Result<()> {
+    check_state(state, expected)?;
+    if ["paragraph", "version", "useBy"]
+        .iter()
+        .all(|key| state.get(key) == Some(&Value::Null))
+    {
+        Ok(())
+    } else {
+        Err(Finding::NonNullAnswer.into())
+    }
+}
+
 pub fn check_sync(state: &Value, expected: Outcome) -> Result<()> {
     let actual = member(state, "outcome")?;
     if actual != expected {
@@ -368,11 +447,18 @@ pub fn check_sync(state: &Value, expected: Outcome) -> Result<()> {
 }
 
 async fn company_json(response: Response) -> Result<Value> {
+    parse_company_json(&company_body(response).await?)
+}
+
+async fn company_body(response: Response) -> Result<Bytes> {
     if response.status() != 200 {
         return Err(Finding::HttpStatus(response.status().as_u16()).into());
     }
-    let body = response.bytes().await.map_err(company_call)?;
-    let value: Value = serde_json::from_slice(&body).map_err(|_| Finding::InvalidResponse)?;
+    Ok(response.bytes().await.map_err(company_call)?)
+}
+
+fn parse_company_json(body: &[u8]) -> Result<Value> {
+    let value: Value = serde_json::from_slice(body).map_err(|_| Finding::InvalidResponse)?;
     if !value.is_object() {
         return Err(Finding::InvalidResponse.into());
     }

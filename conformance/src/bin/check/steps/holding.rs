@@ -51,7 +51,7 @@ pub async fn restart_cleared(mut f: Real) -> Result<()> {
     f.company.text_removed(&[FIRST])
 }
 
-async fn first(f: &mut Real) -> Result<DateTime<Utc>> {
+pub async fn first(f: &mut Real) -> Result<DateTime<Utc>> {
     f.share().await?;
     keep_current_deadline(f, V1).await
 }
@@ -70,7 +70,7 @@ async fn clear(f: &Real) -> Result<()> {
     f.company.empty(HeldState::Cleared).await
 }
 
-async fn keep_current_deadline(f: &Real, answer: AnswerCopy<'_>) -> Result<DateTime<Utc>> {
+pub async fn keep_current_deadline(f: &Real, answer: AnswerCopy<'_>) -> Result<DateTime<Utc>> {
     let observed = f.company.active(answer).await?;
     let reads = f.reads().await?;
     let event = reads.last().ok_or(Finding::ReadProof)?;
@@ -164,7 +164,7 @@ pub async fn restart_expired(mut f: Real) -> Result<()> {
     f.company.empty(HeldState::Expired).await
 }
 
-async fn share_once_first(f: &mut Real) -> Result<DateTime<Utc>> {
+pub async fn share_once_first(f: &mut Real) -> Result<DateTime<Utc>> {
     f.share().await?;
     let ask_by = f.ask_by()?;
     let first_read: DateTime<Utc> =
@@ -254,7 +254,7 @@ async fn prepare_received(f: &mut Real) -> Result<()> {
     later_read(f, Outcome::Cleared, 2).await
 }
 
-async fn later_read(f: &Real, outcome: Outcome, received: u64) -> Result<()> {
+pub async fn later_read(f: &Real, outcome: Outcome, received: u64) -> Result<()> {
     let before = f.relay.log.mark();
     f.company.sync(outcome).await?;
     f.relay
@@ -298,7 +298,7 @@ async fn before_deadline(company: &Company, deadline: DateTime<Utc>) -> Result<(
     .await
 }
 
-async fn observe_before<T>(
+pub async fn observe_before<T>(
     label: &str,
     deadline: DateTime<Utc>,
     operation: impl Future<Output = Result<T>>,
