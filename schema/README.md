@@ -18,9 +18,9 @@ The schemas use JSON Schema draft 2020-12. Their `$id` values are plain file nam
 
 Run `make check-schemas` to check the seven required schema files, the recorded exchanges and the script's synthetic exchanges. [`scripts/check-schemas.py`](../scripts/check-schemas.py) checks each schema file for draft 2020-12 validity and its informative notice. It requires at least one recording in [`examples/lunch-paragraph/wire/`](../examples/lunch-paragraph/README.md).
 
-The checker matches the request method and path, then accepts the success status for that route or a 4xx or 5xx. Any other method, path or status fails, including redirects. Every body covered by the table goes through its schema validator and must be an object. On a token 5xx the response body can be any JSON object or absent. The checker applies no response schema in that case because the specification is silent.
+The checker matches the request method and path, then accepts the success status for that route or a 4xx or 5xx, subject to two status rules. A permission read whose query carries neither `request` nor `received` must get 404, 401 or a 5xx. An `invalid_client` response to a token request that carries an `Authorization: Basic ...` header must get 401. Any other method, path or status fails, including redirects. Every body covered by the table goes through its schema validator and must be an object. For a token 5xx allowed by these rules, the response body can be any JSON object or absent. The checker applies no response schema in that case because the specification is silent.
 
-A successful token request must carry a form string. A token request that receives a 4xx or 5xx may carry a form string, including an empty one, or omit its body. A permission request that receives a 4xx or 5xx may carry any JSON value or omit its body. The checker accepts these request shapes without checking whether a particular request caused the refusal. A permission read request always carries no body, recorded as null or an omitted member.
+A successful token request must carry a form string. A token request that receives a 4xx or 5xx may carry a form string, including an empty one, or omit its body. A permission request that receives a 4xx or 5xx may carry any JSON value or omit its body. The two status rules use the read's query keys or the token request's Basic header and response error. Other refusal checks cover the message shapes. A permission read request always carries no body, recorded as null or an omitted member.
 
 | Schema | Recorded exchanges |
 | --- | --- |
@@ -39,7 +39,7 @@ The same exchange checker runs against the recordings and synthetic cases that s
 - That `useBy` is not later than `askBy`. The script checks this one.
 - That `account` names the account signed in at the company, that `question` and `purpose` match what was asked, and every rule of sections 4 and 5 about what an agent does.
 - That a company in a deployment asks for no period under one hour (section 6). The schema accepts 1 second, because section 3 does.
-- That a problem detail carries the status of the response, or that `invalid_client` goes with 401.
+- That a problem detail carries the status of the response. The checker also leaves the status of `invalid_client` responses without a Basic header to the route's general status rules.
 
 ## Regular expressions
 

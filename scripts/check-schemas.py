@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import re
 import sys
+from urllib.parse import parse_qsl
 
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
@@ -161,13 +162,25 @@ def json_path(error):
 
 def exchange_problems(request, response, validators):
     """Yield problems for the two messages in one recorded or synthetic exchange."""
-    path = request["path"].split("?", 1)[0]
+    path, _, query = request["path"].partition("?")
     route = PERMISSION if PERMISSION_PATH.fullmatch(path) else path
     method, status = request["method"], response.get("status")
     rule = BODY_RULES.get((method, route))
     if rule is None or type(status) is not int or not (status == rule[1] or 400 <= status < 600):
         yield f"no matching exchange: {method} {request['path']} {status}"
         return
+    if route == PERMISSION and status < 500 and status not in (401, 404):
+        keys = {key for key, _ in parse_qsl(query, keep_blank_values=True)}
+        if not keys.intersection(("request", "received")):
+            yield f"response.status: {status} on a read without request or received (section 3)"
+    elif route == TOKEN and status != 401:
+        body = response.get("body")
+        if isinstance(body, dict) and body.get("error") == "invalid_client" and any(
+            name.lower() == "authorization" and isinstance(value, str) and re.match(r"Basic +\S", value, re.I)
+            for name, value in request.get("headers", {}).items()
+        ):
+            yield f"response.status: {status} for invalid_client with Basic authentication, expected 401 (section 2)"
+
     request_kind, success_status, response_kind = rule
     if status != success_status:
         if route == TOKEN:
@@ -352,6 +365,19 @@ def self_test_cases():
         yield f"read {status} with a problem detail", True, READ_REQUEST, problem
         for label, body in (("string", "oops"), ("missing", MISSING)):
             yield f"read {status} with a {label} body", False, READ_REQUEST, with_body(problem, body)
+
+    # The request from bento-no-query.json, replayed with different responses.
+    no_query = {
+        **READ_REQUEST, "path": "/openangel/permissions/p_AAAAAAAAAAk",
+        "headers": {"authorization": "Bearer oa_at_AAAAAAAAAAQ"},
+    }
+    for status, accepted in ((418, False), (404, True), (401, True), (503, True)):
+        yield f"bento-no-query with {status}", accepted, no_query, {"status": status, "body": {"status": status}}
+    yield "bento-no-query with 200", False, no_query, READ_OK
+    for query, accepted in (("other=1", False), ("request=", True), ("received=", True)):
+        request = {**no_query, "path": f"{no_query['path']}?{query}"}
+        yield f"read with ?{query} and 418", accepted, request, {"status": 418, "body": {"status": 418}}
+
     for status in (418, 429, 599):
         problem = {"status": status, "body": {"status": status}}
         yield f"create {status} with a problem detail", True, ASK_REQUEST, problem
@@ -360,6 +386,13 @@ def self_test_cases():
     token_error = {"status": 429, "body": {"error": "invalid_request"}}
     yield "token 429 with an OAuth error", True, TOKEN_REQUEST, token_error
     yield "token 429 without an OAuth error", False, TOKEN_REQUEST, with_body(token_error, {})
+    invalid_client = {"status": 400, "body": {"error": "invalid_client"}}
+    basic_request = {**TOKEN_REQUEST, "headers": {"Authorization": "Basic YmVudG86d3Jvbmc="}}
+    yield "token 429 with Basic and invalid_client", False, basic_request, {**invalid_client, "status": 429}
+    yield "token 401 with Basic and invalid_client", True, basic_request, {**invalid_client, "status": 401}
+    yield "token 400 with invalid_client and no Authorization", True, TOKEN_REQUEST, invalid_client
+    lowercase_basic = {**basic_request, "headers": {"authorization": "basic YmVudG86d3Jvbmc="}}
+    yield "token 503 with lowercase Basic and invalid_client", False, lowercase_basic, {**invalid_client, "status": 503}
     for label, body, accepted in (
         ("problem detail", {"status": 500, "title": "Internal Server Error"}, True),
         ("unchecked object", {"status": "not a number"}, True),
