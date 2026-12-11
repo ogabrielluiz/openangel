@@ -54,11 +54,13 @@ In words, with the lunch example:
 
 Two fields matter on every read. `useBy` is the time until which Bento may use the text. Every read that returns an answer sets a new one: the moment the personal agent answers that read, plus `stopWithinSeconds`, never later than `askBy` when `askBy` is a time. `received` tells the personal agent which version arrived. A version takes effect at the moment reads start returning it. Under keep current, a version the personal agent writes takes effect only after Bento has said the current one arrived. A text Ana approves herself takes effect at once. Both fields are explained in [section 3 of the specification](../spec/openangel.md), and when a new version takes effect in section 5.
 
-## What the company gets, and what it never learns
+## What Bento can learn
 
-The company learns three things: whether the person said yes, whether they share once or keep the answer current, and the text, with its versions. After a no, it knows only that the person said no.
+When Ana decides, the browser tells Bento whether she agreed. If she did, Bento can read the sharing mode, the permission's status and the current answer, if any. Each answer has a version and a deadline for using it.
 
-It never gets the person's notes or conversations. It never learns that a sentence was removed or edited, or that anything was left out. The text has no excerpt of the notes and nothing that lets the company look them up.
+Suppose Bento first reads "I like Thai curries and noodle soups for lunch." and later reads "I like noodle soups for lunch." OpenAngel sends no notice that Ana edited the answer. Bento can still see that the mention of curry disappeared. Removing it does not undo the first disclosure.
+
+Bento gets no excerpts from Ana's notes or conversations and no way to look them up through OpenAngel. If Ana leaves a detail out before sharing, her agent sends neither the detail nor a notice that she left something out.
 
 ## Share once or keep current
 
