@@ -8,6 +8,11 @@ use super::{
 
 pub(crate) const SESSION_LIFETIME: TimeDelta = TimeDelta::hours(12);
 
+pub(crate) fn clear_sessions(connection: &Connection) -> rusqlite::Result<()> {
+    connection.execute("DELETE FROM sessions", [])?;
+    Ok(())
+}
+
 pub(crate) struct Session {
     id: String,
     csrf: String,

@@ -17,6 +17,8 @@ The [Chrome check](conformance/CHROME.md) passed in Chrome 158.0.8127.108. Bento
 
 Draft 4 adds one rule a company agent meets: a request whose `question`, `purpose` or `account` holds a character Unicode marks Default_Ignorable_Code_Point gets 400. It also says how a personal agent uses `Sec-Fetch-Site` to tell the screen's own posts from another site's. In the Rust personal agent, the owner API's JSON decision route now works only when the agent starts with `OPENANGEL_TEST_ACTIONS=1`, because the screen is the person's only way to a permission (section 5, rule 1). The recipient check starts it that way.
 
+The Rust personal agent uses database schema version 20 in draft 4 and requires a new data directory when moving from draft 3.
+
 ## `v0.2.0-draft.3`
 
 ### Browser results

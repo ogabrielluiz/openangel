@@ -94,14 +94,7 @@ fn code(server: &Server) -> String {
         .to_owned()
 }
 
-fn mark_as_pre_upgrade(path: &std::path::Path) {
-    rusqlite::Connection::open(path.join("openangel.sqlite"))
-        .unwrap()
-        .pragma_update(None, "application_id", 0)
-        .unwrap();
-}
-
-async fn signed_in_cookie(http: &Http, code: &str) -> String {
+pub(super) async fn signed_in_cookie(http: &Http, code: &str) -> String {
     let response = sign_in_http(http, code, "/").await;
     assert_eq!(response.status(), 303);
     response.headers()[header::SET_COOKIE]

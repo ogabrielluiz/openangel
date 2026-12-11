@@ -1,9 +1,8 @@
-# Schema version 19. Changes to existing record formats need a new schema version.
+# Schema version 20. Changes to existing record formats need a new schema version.
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":null,"request":"r_sample","kind":"requested","question":"Any lunch preferences?","purpose":"Recommend lunch","account":"ana@mail.example","lastsSeconds":60,"stopWithinSeconds":10,"decideBy":"2026-12-01T12:15:00Z"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"shared","mode":"shareOnce"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":null,"request":"r_sample","kind":"notShared"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":null,"request":"r_sample","kind":"requestExpired"}
-{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":null,"request":"r_sample","kind":"requestRetired","author":"personalAgent"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"read","version":1,"received":1,"highestReceived":1}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"version","version":1,"text":"I like soup.","author":"person"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"setAside"}

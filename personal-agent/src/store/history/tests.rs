@@ -150,11 +150,5 @@ fn sample(kind: &EventKind, at: Timestamp) -> (bool, Event) {
         EventKind::UnreadRemoved => (true, Event::UnreadRemoved),
         EventKind::NotShared => (false, Event::NotShared),
         EventKind::RequestExpired => (false, Event::RequestExpired),
-        EventKind::RequestRetired => (
-            false,
-            Event::RequestRetired {
-                author: Author::PersonalAgent,
-            },
-        ),
     }
 }

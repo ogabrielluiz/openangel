@@ -215,9 +215,6 @@ enum EventView<'a> {
     },
     NotShared,
     RequestExpired,
-    RequestRetired {
-        author: &'static str,
-    },
     Read {
         version: Option<VersionNumber>,
         received: Option<VersionNumber>,
@@ -283,9 +280,6 @@ impl<'a> From<&'a Event> for EventView<'a> {
             },
             Event::NotShared => Self::NotShared,
             Event::RequestExpired => Self::RequestExpired,
-            Event::RequestRetired { author } => Self::RequestRetired {
-                author: author.as_str(),
-            },
             Event::Read {
                 version,
                 received,

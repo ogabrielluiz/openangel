@@ -205,12 +205,71 @@ async fn the_directory_lock_takes_precedence_over_a_corrupt_database() {
     drop(lock);
 }
 
+async fn write_draft_three_directory(directory: &Path) {
+    let agent = launch_logged(directory, &[]).await;
+    let token = BENTO.token(&agent.http).await;
+    let permission = BENTO
+        .connect(
+            &agent.http,
+            &token,
+            Terms::new(120, 120),
+            Sharing::KeepCurrent,
+        )
+        .await;
+    let pending = request(&agent.http, &token).await;
+    assert!(
+        agent
+            .http
+            .history()
+            .await
+            .iter()
+            .any(|entry| { entry["permission"] == permission.id && entry["kind"] == "shared" })
+    );
+    let code_file = directory.join("sign-in-code");
+    let code = fs::read_to_string(&code_file).unwrap();
+    super::browser::signed_in_cookie(&agent.http, code.trim()).await;
+    drop(agent);
+    fs::remove_file(code_file).unwrap();
+
+    // Draft 3 wrote the same session rows after sign-in with the owner token.
+    let db = rusqlite::Connection::open(directory.join("openangel.sqlite")).unwrap();
+    db.pragma_update(None, "user_version", 19).unwrap();
+    let account = "ana\u{200b}@mail.example";
+    assert_eq!(
+        db.execute(
+            "UPDATE requests SET account = ?1 WHERE id = ?2",
+            [account, &pending],
+        )
+        .unwrap(),
+        1
+    );
+    assert_eq!(
+        db.execute(
+            "UPDATE history SET event = json_set(event, '$.account', ?1)
+             WHERE json_extract(event, '$.request') = ?2 AND json_extract(event, '$.kind') = 'requested'",
+            [account, &pending],
+        )
+        .unwrap(),
+        1
+    );
+}
+
 #[tokio::test]
 async fn an_incompatible_database_leaves_the_directory_untouched() {
-    for version in [None, Some(0), Some(3), Some(5), Some(6), Some(999)] {
+    for version in [
+        None,
+        Some(0),
+        Some(3),
+        Some(5),
+        Some(6),
+        Some(19),
+        Some(999),
+    ] {
         let directory = scratch();
         let path = directory.path().join("openangel.sqlite");
-        if let Some(version) = version {
+        if version == Some(19) {
+            write_draft_three_directory(directory.path()).await;
+        } else if let Some(version) = version {
             let db = rusqlite::Connection::open(&path).unwrap();
             db.pragma_update(None, "user_version", version).unwrap();
             db.execute_batch(

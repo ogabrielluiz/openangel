@@ -39,9 +39,6 @@ events! {
     },
     NotShared => "notShared",
     RequestExpired => "requestExpired",
-    RequestRetired => "requestRetired" {
-        author: Author,
-    },
     Read => "read" {
         version: Option<VersionNumber>,
         received: Option<VersionNumber>,

@@ -10,9 +10,7 @@ mod refresh;
 mod requests;
 mod rows;
 mod session;
-mod upgrade;
-pub(crate) use session::{Change, SESSION_LIFETIME, Session};
-pub(crate) use upgrade::upgrade_stored_data;
+pub(crate) use session::{Change, SESSION_LIFETIME, Session, clear_sessions};
 
 pub(crate) use company::{CompanyStore, TokenFailure, TokenStore};
 pub(crate) use held::{HeldDecision, HeldText};
@@ -78,7 +76,7 @@ impl Store {
     }
 }
 
-const SCHEMA_VERSION: i64 = 19;
+const SCHEMA_VERSION: i64 = 20;
 
 const UNSUPPORTED_DATABASE: &str =
     "Unsupported OpenAngel database format. Use a new data directory and approve new permissions.";

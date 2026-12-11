@@ -10,12 +10,12 @@ make serve DATA_DIR=data
 
 The default listener is `127.0.0.1:8787`. The binary accepts `serve --listen <address> --data-dir <path>`. Use a loopback address and port `0` to let the OS pick a free port. The server prints the bound address and owner token file path. For deployment, put the loopback listener behind an HTTPS reverse proxy.
 
-The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and SQLite. The agent opens a new database or one with the current schema version. To use this release with an older database, keep the old directory and start with a new data directory. If the database was written by a newer version, open it with that version.
+The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and SQLite. The agent opens a new database or one with the current schema version. Draft 4 uses schema version 20, so a draft 3 database requires a new data directory. To use this release with an older database, keep the old directory and start with a new data directory. If the database was written by a newer version, open it with that version.
 
 
 ## Browser pages
 
-Sign in with the code in the data directory's `sign-in-code` file. Open `/openangel/connect/{request}` to review a company's question, choose which sentences to share, and choose whether to share once or keep the answer current. The screen shows the periods the company asked for. The home page lists permissions and links to their details and stop controls.
+Sign in with the code in the data directory's `sign-in-code` file. Deleting that file and restarting the agent issues a new code and signs every browser out. Open `/openangel/connect/{request}` to review a company's question, choose which sentences to share, and choose whether to share once or keep the answer current. The screen shows the periods the company asked for. The home page lists permissions and links to their details and stop controls.
 
 Use **Tell your agent** and **Keep this note** on the home page to add a private note. The agent trims the surrounding whitespace and requires one nonempty line of at most 500 Unicode code points. The notes appear newest first. For an answer you keep current, a new note can contribute to a later version under the usual sharing rules. `POST /owner/notes` does not apply the one-line, 500-code-point rule. It takes any text that is not blank, within its 64 KiB body limit, so a note added there can be longer than the page allows.
 
@@ -241,7 +241,7 @@ The 201 response gives `clientId` and `clientSecret`. Give the company those cre
 
 ### Review and decide a request
 
-`GET /owner/requests/{request}` returns the company's `client` name and ID, the `question`, `purpose`, `account`, `lastsSeconds`, `stopWithinSeconds`, and `decideBy`. A request is available for 15 minutes and can be decided once. Unknown, decided, and expired requests return the same 404. The 404 also applies to pending requests the agent retires at upgrade for a default-ignorable character in `question`, `purpose`, or `account`, the same rule that returns 400 on a new request.
+`GET /owner/requests/{request}` returns the company's `client` name and ID, the `question`, `purpose`, `account`, `lastsSeconds`, `stopWithinSeconds`, and `decideBy`. A request is available for 15 minutes and can be decided once. Unknown, decided, and expired requests return the same 404.
 
 Use the browser to decide. For scripts in tests, start the agent with `OPENANGEL_TEST_ACTIONS=1` in its process environment. The agent requires a loopback origin and displays a warning at startup and on its home page. With test actions enabled, send `POST /owner/requests/{request}` with one of these decisions. Otherwise the route returns 404 after owner authentication.
 
