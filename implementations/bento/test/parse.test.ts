@@ -166,6 +166,7 @@ test('the environment gives a typed configuration', () => {
 			listenName: '127.0.0.1',
 			listenPort: 4310,
 			statePath: '/tmp/oa-state.json',
+			factsPath: '/tmp/oa-state.json.facts',
 			scheduler: false,
 			pauseSeconds: 60,
 			clockOffsetFile: undefined,

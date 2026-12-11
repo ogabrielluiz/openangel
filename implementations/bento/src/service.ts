@@ -11,7 +11,7 @@ import type { Site } from './pages.ts';
 import { startScheduler } from './scheduler.ts';
 import { createHttpServer, listen } from './server.ts';
 import { newSession } from './session.ts';
-import { createStore } from './store.ts';
+import { createRecoveryStore } from './recovery-store.ts';
 import { testInterface } from './test-interface.ts';
 
 const REQUEST_TIMEOUT_MS = 3000;
@@ -40,7 +40,7 @@ export type ServiceOptions = {
 export async function startService(options: ServiceOptions): Promise<Service> {
 	const { config, clock, log } = options;
 	const shutdown = new AbortController();
-	const store = createStore(config.statePath, log);
+	const store = await createRecoveryStore(config, clock);
 	const agent = createAgent({
 		initial: await store.load(),
 		client: createClient({ ...config, timeoutMs: REQUEST_TIMEOUT_MS, clock, shutdown: shutdown.signal }),

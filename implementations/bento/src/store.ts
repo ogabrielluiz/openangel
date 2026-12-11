@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, readdir, readFile, rename, unlink } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, mkdir, open, readdir, readFile, rename, unlink } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import type { Permission } from './model.ts';
 import { parseStateFile, serializePermission } from './state-file.ts';
@@ -11,17 +12,22 @@ export type Store = {
 };
 
 /** What a failed save leaves behind: the facts that must survive, and no text. */
-function withoutText(permission: Permission): Permission {
+export function withoutText(permission: Permission): Permission {
 	return permission.held.kind === 'active' ? { ...permission, held: { kind: 'expired', over: false } } : permission;
 }
 
-function missing(error: unknown): boolean {
+export function missing(error: unknown): boolean {
 	return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
-export function createStore(path: string, warn: (message: string) => void): Store {
+export function diskFile(path: string) {
 	const directory = dirname(path);
 	const temporaryPrefix = `${basename(path)}.`;
+	const temporaryTail = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp$/;
+	const ownsTemporary = (candidate: string) => {
+		const name = basename(candidate);
+		return dirname(candidate) === directory && name.startsWith(temporaryPrefix) && temporaryTail.test(name.slice(temporaryPrefix.length));
+	};
 
 	async function syncDirectory(): Promise<void> {
 		const handle = await open(directory, 'r');
@@ -37,40 +43,36 @@ export function createStore(path: string, warn: (message: string) => void): Stor
 			await unlink(path);
 		} catch (error) {
 			if (missing(error)) return;
-			const file = await open(path, 'r+');
-			try {
-				await file.truncate(0);
-				await file.sync();
-			} finally {
-				await file.close();
-			}
-			return;
+			return overwrite('');
 		}
 		await syncDirectory();
 	}
 
 	async function removeStaleTemporaries(): Promise<void> {
-		let names: string[];
+		let entries;
 		try {
-			names = await readdir(directory);
+			entries = await readdir(directory, { withFileTypes: true });
 		} catch (error) {
 			if (missing(error)) return;
 			throw error;
 		}
-		for (const name of names) {
-			if (name.startsWith(temporaryPrefix) && name.endsWith('.tmp')) {
-				await unlink(join(directory, name)).catch(() => undefined);
-			}
+		let removed = false;
+		for (const entry of entries) {
+			const candidate = join(directory, entry.name);
+			if (!entry.isFile() || !ownsTemporary(candidate)) continue;
+			await unlink(candidate);
+			removed = true;
 		}
+		if (removed) await syncDirectory();
 	}
 
-	async function replace(permission: Permission): Promise<void> {
+	async function replace(content: string): Promise<void> {
 		const temporary = `${path}.${randomUUID()}.tmp`;
+		await mkdir(directory, { recursive: true });
+		const file = await open(temporary, 'wx', 0o600);
 		try {
-			await mkdir(directory, { recursive: true });
-			const file = await open(temporary, 'wx', 0o600);
 			try {
-				await file.writeFile(serializePermission(permission), 'utf8');
+				await file.writeFile(content, 'utf8');
 				await file.sync();
 			} finally {
 				await file.close();
@@ -82,26 +84,27 @@ export function createStore(path: string, warn: (message: string) => void): Stor
 		}
 	}
 
-	/**
-	 * The last step when no new file can be made: the old file is emptied and the facts are written into it, in place.
-	 * That is not atomic, and it is what is left when the process dies in the middle of it: the file is empty, or holds
-	 * the front of one line of facts, and never any text (the text is gone at the first step, and the facts have none).
-	 * The next start finds a file that is not a state file, discards it, and starts with no permission. Only the facts
-	 * are lost then, which is also what `discard` leaves.
-	 */
-	async function overwrite(permission: Permission): Promise<void> {
-		const file = await open(path, 'r+');
+	// A directory that refuses renames may still allow its file to be emptied in place.
+	async function overwrite(content: string): Promise<void> {
+		const entry = await lstat(path);
+		if (!entry.isFile() || entry.nlink !== 1) throw new Error('cannot overwrite an unowned state file');
+		const file = await open(path, constants.O_RDWR | constants.O_NOFOLLOW);
 		try {
 			await file.truncate(0);
-			await file.writeFile(serializePermission(permission), 'utf8');
+			await file.writeFile(content, 'utf8');
 			await file.sync();
 		} finally {
 			await file.close();
 		}
 	}
+	return { discard, overwrite, ownsTemporary, removeStaleTemporaries, replace, syncDirectory };
+}
+
+export function createStore(path: string, warn: (message: string) => void): Store {
+	const { discard, overwrite, removeStaleTemporaries, replace, syncDirectory } = diskFile(path);
 
 	async function keepFactsOnly(permission: Permission): Promise<void> {
-		const facts = withoutText(permission);
+		const facts = serializePermission(withoutText(permission));
 		try {
 			await replace(facts);
 			return;
@@ -118,7 +121,7 @@ export function createStore(path: string, warn: (message: string) => void): Stor
 	async function save(permission: Permission | null): Promise<void> {
 		if (permission === null) return discard();
 		try {
-			await replace(permission);
+			await replace(serializePermission(permission));
 		} catch (error) {
 			await keepFactsOnly(permission).catch(() => undefined);
 			throw error;

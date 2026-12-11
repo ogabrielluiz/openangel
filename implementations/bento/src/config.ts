@@ -5,7 +5,7 @@ import type { Parsed } from './parse.ts';
 
 export type Origin =
 	| { readonly kind: 'allowed'; readonly url: string; readonly given: string }
-	| { readonly kind: 'refused'; readonly reason: string };
+	| { readonly kind: 'refused'; readonly reason: string; readonly given: string };
 
 export type Config = {
 	readonly origin: Origin;
@@ -20,6 +20,7 @@ export type Config = {
 	readonly listenName: string;
 	readonly listenPort: number;
 	readonly statePath: string;
+	readonly factsPath: string;
 	/** `BENTO_SCHEDULER=on`: the agent reads again on its own. */
 	readonly scheduler: boolean;
 	/** `BENTO_PAUSE_SECONDS`: how long the scheduler waits before it reads again when there is no answer to hold. */
@@ -66,15 +67,15 @@ function isLoopback(hostname: string): boolean {
 const AS_TYPED = /^[a-z][a-z0-9+.-]*:\/\/[^/\\?#@]+$/i;
 
 export function parseOrigin(text: string): Origin {
-	if (/[^\x21-\x7E]/.test(text) || !AS_TYPED.test(text)) return { kind: 'refused', reason: 'not a bare origin' };
+	if (/[^\x21-\x7E]/.test(text) || !AS_TYPED.test(text)) return { kind: 'refused', reason: 'not a bare origin', given: text };
 	let url: URL;
 	try {
 		url = new URL(text);
 	} catch {
-		return { kind: 'refused', reason: 'not a URL' };
+		return { kind: 'refused', reason: 'not a URL', given: text };
 	}
 	const secure = url.protocol === 'https:' || (url.protocol === 'http:' && isLoopback(url.hostname));
-	if (!secure) return { kind: 'refused', reason: 'not HTTPS and not a loopback address' };
+	if (!secure) return { kind: 'refused', reason: 'not HTTPS and not a loopback address', given: text };
 	return { kind: 'allowed', url: url.origin, given: text };
 }
 
@@ -148,6 +149,7 @@ export function parseConfig(raw: unknown): Parsed<Config> {
 		listenName: address.value.name,
 		listenPort: address.value.port,
 		statePath: statePath.value,
+		factsPath: optional(raw, 'OA_FACTS_PATH') ?? `${statePath.value}.facts`,
 		scheduler: raw['BENTO_SCHEDULER'] === 'on',
 		pauseSeconds: pauseSeconds.value,
 		clockOffsetFile: optional(raw, 'BENTO_CLOCK_OFFSET_FILE'),

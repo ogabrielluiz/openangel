@@ -78,6 +78,7 @@ export function createAgent(options: AgentOptions): Agent {
 	let attempt: Attempt = NO_ATTEMPT;
 	let reads: ReadLog = NO_READS;
 	let writes: Promise<void> = Promise.resolve();
+	let writeFailure: { readonly error: unknown } | undefined;
 	let queue: Promise<unknown> = Promise.resolve();
 	let timers: Timer[] = [];
 	let closed = false;
@@ -97,17 +98,11 @@ export function createAgent(options: AgentOptions): Agent {
 		return run;
 	}
 
-	function persist(): Promise<void> {
-		const run = writes.then(() => save(permission));
-		writes = run.catch(() => undefined);
-		return run;
-	}
-
 	/** The clock decides when a text is deleted and when an attempt ends. Nothing waits for a call. */
 	function arm(): void {
 		for (const timer of timers) timer.cancel();
 		timers = [];
-		if (closed) return;
+		if (closed || writeFailure !== undefined) return;
 		const wake = (): void => void refresh().catch(reportError);
 		if (permission?.held.kind === 'active') timers.push(clock.at(permission.held.useBy, wake));
 		if (attempt.kind !== 'none') timers.push(clock.at(attempt.decideBy, wake));
@@ -119,12 +114,26 @@ export function createAgent(options: AgentOptions): Agent {
 		changed();
 	}
 
+	function requireStore(): void {
+		if (writeFailure !== undefined) throw writeFailure.error;
+	}
+
 	/** Keeps `next` as the permission, in memory, for the timers and the listeners, and in the file. `null` is nothing held. */
 	async function commit(next: Permission | null): Promise<void> {
+		requireStore();
 		permission = next;
+		const run = writes.then(async () => {
+			requireStore();
+			await save(next);
+		});
+		writes = run.catch((error: unknown) => {
+			writeFailure = { error };
+			permission = null;
+			arm();
+		});
 		arm();
 		changed();
-		await persist();
+		await run;
 	}
 
 	/**
@@ -141,13 +150,19 @@ export function createAgent(options: AgentOptions): Agent {
 		};
 	}
 
-	async function refresh(): Promise<void> {
-		const now = clock.now();
-		const live = liveAttempt(attempt, now);
-		if (live !== attempt) setAttempt(live);
-		const settled = permission === null ? null : settle(permission, now);
-		if (settled !== null && settled !== permission) return commit(settled);
-		await writes;
+	async function refresh(): Promise<Permission | null> {
+		for (;;) {
+			requireStore();
+			const now = clock.now();
+			const live = liveAttempt(attempt, now);
+			if (live !== attempt) setAttempt(live);
+			const settled = permission === null ? null : settle(permission, now);
+			if (settled !== null && settled !== permission) await commit(settled);
+			const pending = writes;
+			await pending;
+			requireStore();
+			if (pending === writes) return permission;
+		}
 	}
 
 	async function waitUntil(target: Instant): Promise<void> {
@@ -213,6 +228,7 @@ export function createAgent(options: AgentOptions): Agent {
 	}
 
 	async function handleReturn(sessions: readonly string[], query: string): Promise<ReturnOutcome> {
+		requireStore();
 		const parsed = parseReturnQuery(query);
 		const current = liveAttempt(attempt, clock.now());
 		if (
@@ -284,14 +300,14 @@ export function createAgent(options: AgentOptions): Agent {
 	}
 
 	async function personalization(): Promise<Personalization> {
-		await refresh();
-		return report(permission, attempt, clock.now());
+		const held = await refresh();
+		return report(held, attempt, clock.now());
 	}
 
 	async function view(): Promise<View> {
-		await refresh();
+		const held = await refresh();
 		const now = clock.now();
-		return { now, attempt: liveAttempt(attempt, now), permission: permission === null ? null : settle(permission, now), reads };
+		return { now, attempt: liveAttempt(attempt, now), permission: held === null ? null : settle(held, now), reads };
 	}
 
 	async function close(): Promise<void> {
@@ -301,7 +317,7 @@ export function createAgent(options: AgentOptions): Agent {
 	}
 
 	arm();
-	const starting = refresh();
+	const starting = refresh().then(() => undefined);
 	starting.catch(reportError);
 	return {
 		ready: () => starting,

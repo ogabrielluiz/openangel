@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
@@ -35,6 +36,20 @@ async function start(patch: Record<string, string> = {}, origin = stub.origin): 
 	const service = await startService(env, dir);
 	running.push(service);
 	return service;
+}
+
+async function stopLatest(): Promise<void> {
+	const service = running.pop();
+	assert.ok(service);
+	await service.stop();
+}
+
+async function expectRecoveryRefusal(patch: Record<string, string> = {}): Promise<void> {
+	const env = await serviceEnv(stub.origin, statePath(), { OA_CLIENT_SECRET: credentials.secret, ...patch });
+	const result = spawnSync('node', [MAIN], { cwd: dir, env: { PATH: process.env['PATH'] ?? '', ...env }, encoding: 'utf8', timeout: 5000 });
+	assert.equal(result.status, 1);
+	assert.match(result.stderr, /cannot recover recipient state; check OA_STATE_PATH and OA_FACTS_PATH/);
+	assert.equal(result.stderr.includes(FIRST_TEXT), false);
 }
 
 async function connect(service: Running): Promise<{ permission: string; handle: string }> {
@@ -114,6 +129,123 @@ test('a restart with the same state file reports the same state, and an open att
 	const again = await start();
 	assert.deepEqual((await again.call('GET', '/personalization')).body, before);
 	assert.deepEqual((await again.call('POST', '/sync')).body, { outcome: 'unchanged' });
+});
+
+test('restoring the active state file after revocation leaves no answer or permission read', async () => {
+	const service = await start();
+	const { permission } = await connect(service);
+	const stale = fileText();
+	assert.ok(stale.includes(FIRST_TEXT));
+	stub.revoke(permission);
+	assert.deepEqual((await service.call('POST', '/sync')).body, { outcome: 'revoked' });
+	const facts = readFileSync(`${statePath()}.facts`, 'utf8');
+	assert.equal(facts.includes(FIRST_TEXT), false);
+	assert.equal(facts.includes(createHash('sha256').update(stale).digest('hex')), false);
+	await stopLatest();
+	writeFileSync(statePath(), stale);
+	const abandoned = `${statePath()}.12345678-1234-1234-1234-123456789abc.tmp`;
+	const other = `${statePath()}.notes.tmp`;
+	writeFileSync(abandoned, stale);
+	writeFileSync(other, 'keep');
+
+	const reads = stub.seen.length;
+	const again = await start();
+	const view = (await again.call('GET', '/personalization')).body;
+	assert.equal(view['state'], 'revoked');
+	assert.equal(view['paragraph'], null);
+	assert.equal(fileText().includes(FIRST_TEXT), false);
+	assert.equal(existsSync(abandoned), false);
+	assert.equal(readFileSync(other, 'utf8'), 'keep');
+	assert.equal((await (await fetch(`${again.base}/settings`)).text()).includes(FIRST_TEXT), false);
+	assert.deepEqual((await again.call('POST', '/sync')).body, { outcome: 'revoked' });
+	assert.equal(stub.seen.length, reads);
+});
+
+test('a superseded active file loses its text and keeps the last receipt across two restarts', async () => {
+	const patch = { OA_FACTS_PATH: join(dir, 'recovery', 'current') };
+	const service = await start(patch);
+	const { permission } = await connect(service);
+	const stale = fileText();
+	const revised = 'A newer answer for lunch.';
+	stub.revise(permission, revised);
+	assert.deepEqual((await service.call('POST', '/sync')).body, { outcome: 'updated' });
+	const current = fileText();
+	assert.ok(current.includes(revised));
+	assert.equal(existsSync(`${statePath()}.facts`), false);
+	await stopLatest();
+	const readCount = stub.seen.length;
+	for (const restored of [stale, current]) {
+		writeFileSync(statePath(), restored);
+		const again = await start(patch);
+		const view = (await again.call('GET', '/personalization')).body;
+		assert.equal(view['state'], 'expired');
+		assert.equal(view['paragraph'], null);
+		assert.equal(stub.seen.length, readCount);
+		assert.equal(fileText().includes(FIRST_TEXT) || fileText().includes(revised), false);
+		await stopLatest();
+	}
+	const again = await start(patch);
+	assert.deepEqual((await again.call('POST', '/sync')).body, { outcome: 'updated' });
+	assert.equal(stub.seen.at(-1)?.path, `/openangel/permissions/${permission}?received=2`);
+	assert.equal((await again.call('GET', '/personalization')).body['paragraph'], revised);
+});
+
+test('a dropped permission stays gone after a stale file is restored', async () => {
+	const service = await start();
+	const { permission } = await connect(service);
+	const stale = fileText();
+	stub.setAside(permission);
+	assert.deepEqual((await service.call('POST', '/sync')).body, { outcome: 'cleared' });
+	stub.fault('read', { kind: 'status', status: 404 });
+	stub.fault('read', { kind: 'status', status: 404 });
+	await service.call('POST', '/sync');
+	assert.equal((await fetch(`${service.base}/settings/connect`, { method: 'POST', redirect: 'manual' })).status, 303);
+	assert.equal(existsSync(statePath()), false);
+	await stopLatest();
+	writeFileSync(statePath(), stale);
+	const again = await start();
+	assert.equal((await again.call('GET', '/personalization')).body['state'], 'none');
+	assert.deepEqual((await again.call('POST', '/sync')).body, { outcome: 'not-connected' });
+	assert.equal(existsSync(statePath()), false);
+});
+
+test('missing, corrupt, mismatched and aliased facts refuse to start', async () => {
+	const service = await start();
+	await connect(service);
+	const state = fileText();
+	const factsPath = `${statePath()}.facts`;
+	const facts = readFileSync(factsPath);
+	const readCount = stub.seen.length;
+	await stopLatest();
+	rmSync(factsPath);
+	await expectRecoveryRefusal();
+	writeFileSync(factsPath, '{');
+	await expectRecoveryRefusal();
+	writeFileSync(factsPath, facts);
+	await expectRecoveryRefusal({ OA_ACCOUNT: 'other@mail.example' });
+	await expectRecoveryRefusal({ OA_FACTS_PATH: `${dir}/./state.json` });
+	assert.equal(fileText(), state);
+	assert.equal(stub.seen.length, readCount);
+});
+
+test('a failed facts save drops the answer and refuses to serve it after a restore', async () => {
+	const root = join(dir, 'recovery');
+	const patch = { OA_FACTS_PATH: join(root, 'current') };
+	const service = await start(patch);
+	const { permission } = await connect(service);
+	const stale = fileText();
+	stub.revoke(permission);
+	chmodSync(root, 0o500);
+	try {
+		assert.equal((await service.call('POST', '/sync')).status, 500);
+		assert.equal((await service.call('GET', '/personalization')).status, 500);
+		assert.equal(fileText().includes(FIRST_TEXT), false);
+	} finally {
+		chmodSync(root, 0o700);
+	}
+	await stopLatest();
+	writeFileSync(statePath(), stale);
+	await expectRecoveryRefusal(patch);
 });
 
 test('an origin that is neither HTTPS nor loopback leaves the agent ready, and nothing is sent', async () => {

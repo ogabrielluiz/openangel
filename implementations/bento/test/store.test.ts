@@ -54,7 +54,7 @@ test('a revoked permission, its version, and over survive a load', async () => {
 });
 
 test('temporary files left by a crash are removed, with any text in them', async () => {
-	const stale = join(dir, 'state.json.crashed.tmp');
+	const stale = join(dir, 'state.json.12345678-1234-1234-1234-123456789abc.tmp');
 	writeFileSync(stale, serializePermission(held));
 	const unrelated = join(dir, 'other.tmp');
 	writeFileSync(unrelated, 'keep');

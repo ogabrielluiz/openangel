@@ -243,7 +243,7 @@ test('a connection that fails is no usable response, for a request and for a rea
 });
 
 test('an origin the agent refused is never contacted', async () => {
-	const subject = client({ origin: { kind: 'refused', reason: 'not HTTPS' } });
+	const subject = client({ origin: { kind: 'refused', reason: 'not HTTPS', given: 'http://refused.example' } });
 	assert.equal((await subject.createRequest()).kind, 'unusable');
 	assert.equal((await subject.readPermission('p_1', { kind: 'received', version: 0 })).kind, 'unusable');
 	assert.deepEqual(stub.seen, []);
