@@ -18,7 +18,7 @@ This is the checklist to prepare a draft `v0.2.0-draft.N`. Publishing is the edi
    ```
 
    The value matches the last tag's value (`git rev-parse v0.2.0-draft.<N-1>:examples`), unless the draft changes a message on purpose. If it does, run `make examples`, review the diff, and say so in the changelog.
-3. In [CHANGELOG.md](../CHANGELOG.md), move the "Unreleased" entries under a heading for the new tag, with the commit and the date. Start a new empty "Unreleased" section.
+3. In [CHANGELOG.md](../CHANGELOG.md), move the "Unreleased" entries under a heading for the new tag, with the date. The tag names the commit. Start a new empty "Unreleased" section.
 4. Add an entry to [INTEROPERABILITY.md](../INTEROPERABILITY.md), newest first, with the results from step 1: how many steps each recipient check run passed, the Chrome version, and which personal agents were run.
 5. In [README.md](../README.md), update the status line that names the latest tagged draft, and the `git switch --detach` line in the clone steps.
 6. Commit those changes. Create an annotated tag on that commit:

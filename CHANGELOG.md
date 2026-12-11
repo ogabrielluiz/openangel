@@ -10,7 +10,13 @@ Each entry says who has to act on it:
 
 [GOVERNANCE.md](GOVERNANCE.md) says what a draft means. Nothing here promises that a later draft keeps an earlier rule.
 
-## Unreleased (v0.2.0-draft.5)
+## Unreleased
+
+Nothing yet.
+
+## v0.2.0-draft.5 (2026-12-11)
+
+Tagged locally. Not yet published.
 
 ### Repository
 
@@ -26,6 +32,11 @@ Each entry says who has to act on it:
 ### Specification
 
 - The specification's rules use the BCP 14 keywords in capitals, each with the party it binds as its subject. [docs/spec-style.md](docs/spec-style.md) says how. **Company agent, personal agent:** the rules are worded afresh, so read the specification again. The conversion is meant to keep each rule's meaning. A change of meaning needs a proposal first.
+- Where the old wording left room for more than one reading, the editor chose one when adding the keyword. Each party should check these:
+  - **Company agent.** It MUST read a 200 body as JSON, whatever media type the response names (section 3). Of a reply's text it MUST check that it is a line of at most 1000 code points, and it MUST NOT refuse a reply for any other property of the text (section 4).
+  - **Company.** If the person shares once, the company MAY use the text for `lastsSeconds` and MUST NOT use it for longer (section 3).
+  - **Personal agent.** When something has changed, it MAY write a new text, and need not (section 5, rules 11 and 14). If the person keeps the answer current, it MUST NOT replace a text on its own sooner than `lastsSeconds` after the text took effect (section 3). From `decideBy` on, it MUST NOT act on a yes (section 3). It MUST let a signed-in person submit the decision in a browser (section 3). It MUST let the person read the history and the text of every version (section 5, rule 8). It MUST answer with the status code whose meaning holds (section 3).
+  - **Any party.** A response from an OpenAngel path MUST NOT be stored in an HTTP cache. This sentence names no party (section 6).
 - New sections in [the specification](spec/openangel.md): an abstract, [status](spec/openangel.md#status-of-this-document), [conventions](spec/openangel.md#conventions), [conformance](spec/openangel.md#conformance), [security considerations](spec/openangel.md#8-security-considerations), [privacy considerations](spec/openangel.md#9-privacy-considerations), [IANA considerations](spec/openangel.md#10-iana-considerations) and [references](spec/openangel.md#11-references). The conformance section names the two conformance targets, the personal agent and the company agent. It is informative and adds no requirement. No action.
 
 ## v0.2.0-draft.4 (6e0a49f, 2026-12-10)
