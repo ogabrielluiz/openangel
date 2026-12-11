@@ -34,7 +34,7 @@ run() {
 
 frame_url() { # page, width, height
   local src
-  src=$(python3 -I -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "file://$here/$1")
+  src=$(python3 -I -B -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "file://$here/$1")
   echo "file://$work/frame.html?w=$2&h=$3&src=$src"
 }
 

@@ -45,13 +45,13 @@ serve:
 
 baseline:
 	"$(CARGO)" build --release --bin openangel-agent
-	python3 implementations/personal-agent/scripts/baseline.py
+	python3 -I -B implementations/personal-agent/scripts/baseline.py
 
 .PHONY: screens
 
 screens:
 	"$(CARGO)" build --bin openangel-agent
-	python3 demo/screens.py
+	python3 -I -B demo/screens.py
 
 .PHONY: draft-live
 
@@ -98,7 +98,7 @@ demo:
 .PHONY: browser-check
 browser-check:
 	"$(CARGO)" build --bin openangel-agent
-	uv run --no-project --script demo/browser_check.py $(BROWSER_ARGS)
+	PYTHONDONTWRITEBYTECODE=1 uv run --no-project --script demo/browser_check.py $(BROWSER_ARGS)
 
 .PHONY: bento-check check-docs check-schemas check
 

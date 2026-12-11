@@ -11,7 +11,7 @@ The default run starts the Rust personal agent with a scripted loopback model an
 To exercise the independently authored Go personal agent, supply its executable. The Go agent is not in this repository. The executable must accept the same `serve --listen <address> --data-dir <path>` flags as `openangel-agent`. Its author chose manual drafting, so for this run the owner types the first answer and uses the owner's replacement form for the update.
 
 ```sh
-uv run --no-project --script demo/browser_check.py --go-agent /path/to/personal-agent
+PYTHONDONTWRITEBYTECODE=1 uv run --no-project --script demo/browser_check.py --go-agent /path/to/personal-agent
 ```
 
 Use `--chrome /path/to/chrome` to select a specific Chrome executable. Each run uses synthetic text, new loopback ports, temporary data, and a clean browser profile. With an installed browser and dependencies the exchange runs locally. The JSON output records the browser version, personal-agent binary digest, and observed outcomes. A failed action ends the check with a nonzero exit status.

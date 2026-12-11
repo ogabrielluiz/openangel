@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ASKING } from '../src/asking.ts';
@@ -9,9 +8,7 @@ import { escapeHtml, html, join as joined } from '../src/html.ts';
 import { formatLocal, lunchPage, noticeFor, NOTICES, settingsPage } from '../src/pages.ts';
 import type { LunchPage, Notice, SettingsPage, Site } from '../src/pages.ts';
 import { pickDish } from '../src/pick.ts';
-
-const REFERENCE = join(import.meta.dirname, '..', 'app-reference');
-const reference = (name: string): string => readFileSync(join(REFERENCE, `${name}.html`), 'utf8');
+import { reference } from '../support/reference.ts';
 
 const AGENT = 'http://127.0.0.1:8787';
 const SITE: Site = { account: 'ana@mail.example', ...ASKING, agentUrl: AGENT };
