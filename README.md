@@ -14,6 +14,7 @@ Read [how it works](docs/overview.md), with the flow and the lunch example, then
 | --- | --- | --- |
 | [spec/openangel.md](spec/openangel.md) | The protocol specification. | Normative |
 | [docs/overview.md](docs/overview.md) | How OpenAngel works, in plain words. | Informative |
+| [docs/deletion.md](docs/deletion.md) | How to test deletion in a company’s stores and during recovery. | Informative |
 | [schema/](schema/) | JSON Schemas for each JSON message body. | Informative |
 | [examples/](examples/README.md) | Recorded exchanges between the two agents, with [the lunch example](examples/lunch-paragraph/README.md), which follows the flow in the overview. | Informative |
 | [conformance/](conformance/README.md) | Checks for company and personal agents. | Informative |
@@ -37,6 +38,7 @@ make demo-check
 The walkthrough starts the Rust personal agent and Bento on loopback with a scripted drafting model. The **drafting model** is the model a personal agent can use to write the text of an answer from the notes it holds. Scripting it means the walkthrough needs no model account. It exercises approval, a later update and revocation.
 
 - Run `make recipient-check-reference` or `make recipient-check-bento` to check what a company agent sends, keeps and deletes. [Recipient check instructions](conformance/README.md#recipient-check).
+- Run `make deletion-check` to restore a stale file after each deletion in both example company agents. [How to check other copies and backups](docs/deletion.md).
 - In the development checkout, run `make personal-check` to check the personal agent's wire replies through expiry, answer removal, replacement and revocation using local owner test controls. [Personal check instructions and scope](conformance/README.md#personal-agent-check).
 - Run `make browser-check` to exercise the person's actual buttons in Chrome and inspect what Bento holds after each step. [Browser check prerequisites and instructions](conformance/CHROME.md).
 

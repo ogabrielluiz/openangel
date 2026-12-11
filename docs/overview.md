@@ -91,7 +91,17 @@ The personal agent keeps to these limits (section 5, rules 10 to 14, of the spec
 
 From the moment the person stops sharing, every read returns `revoked` with no answer. Nothing is pushed to the company. It learns at its next read, and then it deletes the text at once and never reads that permission again.
 
-A text sent just before the stop may still be in use. The company may use it until its `useBy`, which is at most `stopWithinSeconds` after the read that returned it. A company that stops reading stops using the text within `stopWithinSeconds` of its last read.
+A text sent just before the stop can still be in use. Use ends at the first read that reports the stop or at the answer’s `useBy`, whichever comes first. That deadline is at most `stopWithinSeconds` after the read that returned the answer. A company that stops reading stops using the text within `stopWithinSeconds` of its last read.
+
+## What gets deleted
+
+Suppose Ana replaces "I like curry and soup" with "I like soup." As soon as Bento accepts the replacement, the old answer goes. Bento can still use "soup" under the new version. It cannot keep a curry preference in a search index or use a queued job to put it back. Another app with its own permission keeps its own answer.
+
+Bento also deletes the text when a read reports no answer, revocation or permission expiry, or when its clock reaches `useBy`. Live copies include journals, logs, caches, replicas and copies a provider holds for Bento. A replica that missed the deletion stays out of use for that data until it catches up. Even a retired replica has a time limit for removal.
+
+An isolated backup can keep the old text for a documented, finite period. Copying the backup does not restart that period. A restore needs current records before it can serve anyone. If Bento knows the permission ended, it never asks for that answer again. If it cannot establish the current facts after a restore or an interrupted read, it abandons the old connection. Ana can connect again. Her own agent still keeps her history.
+
+See [deletion and recovery in section 4](../spec/openangel.md#deleting-an-answer) and [how to check a company’s stores](deletion.md).
 
 ## What can be checked, and what is trusted
 

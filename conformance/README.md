@@ -71,6 +71,27 @@ current step names, cases and expectations in run order.
 
 Some steps check rules of the [test interface](TEST-INTERFACE.md), not of the protocol: one open attempt across browsers (the case `second-browser-replaces-attempt` and the step `reconnect`), an open attempt dropped on restart (`restart-attempt`), and the three-second limit on each request (`slow-reply`, `slow-token`). The specification does not require them of a company agent in production.
 
+## Deletion and recovery check
+
+Run both sample company agents or select a single implementation.
+
+```sh
+make deletion-check
+make recipient-check-bento CHECK_ARGS=--check-restores
+make recipient-check-reference CHECK_ARGS='--check-restores --agent /path/to/personal-agent'
+make recipient-check CHECK_ARGS=--check-restores CMD='./path/to/company-agent'
+```
+
+This run is separate from the 71 steps. It requires the [additional file in the test interface](TEST-INTERFACE.md#restoring-an-older-state-file). It checks replacement, clearing, revocation, permission expiry and local `useBy` expiry. In each case the checker saves an older active file, observes the deletion, stops the recipient and restores just that file. It checks the first response, restarts again and asks for a sync. The highest version kept survives even when the text does not. An ended permission cannot be read again.
+
+Each case starts a personal agent and connects through the local owner test controls. The `--agent` option selects that executable. Run this profile separately from `--steps`, `--cases` and `--list-steps`. Add `--binary-state` if the main file is binary.
+
+The checker searches both directory trees and captured output for the exact bytes of the fictional answers. It inspects the restored files when the recipient starts listening, then checks the first HTTP response. In the permission expiry case, the local use time runs out before the permission ends. The checker waits for the terminal read and verifies that the recipient stops reading. A copy outside the inspected paths or in a different representation can escape detection. The checker skips symbolic links while walking these directories. It leaves files outside the test directories alone.
+
+The two directories on a test machine do not establish that a current record survives a real restore. If both files roll back, the samples can accept the old pair. Test the deployment separately with [the operator procedure](../docs/deletion.md).
+
+`make check` includes `make deletion-check`. The longer `make recipient-check-selftest` also exercises the checker with missing records, retained text and a recipient that reinstates an old pair. These cases are separate from the 194 fault assignments below.
+
 ## Real personal agent
 
 The fixture registers the company's return URL with the chosen personal agent and
@@ -270,9 +291,7 @@ that stores each answer as one contiguous sequence of UTF-8 bytes. This
 option allows other bytes around the text. Both modes require the exact text
 in the main file while held and check for its removal from that file and all
 regular sibling files, including journals, after each observed deletion. The
-clock tests inspect files before asking for the resulting state. After a
-restart, the first successful readiness response is the earliest observable
-point. A transient write between file observations can escape the check.
+clock tests inspect files before asking for the resulting state. In the ordinary check, the first successful readiness response is the earliest observable point after a restart. A transient write between file observations can escape the check.
 
 The checker reports missing text if it cannot find the full byte sequence.
 For example, SQLite can split a long answer across database pages. In that

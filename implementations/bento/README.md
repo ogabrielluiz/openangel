@@ -4,13 +4,25 @@ OpenAngel 0.2 company agent. Node 25 runs the `.ts` files directly. There are no
 
 **The address.** A person opens `http://` followed by the value of `OA_LISTEN_ADDR` exactly as given, for example `http://127.0.0.1:4310`, and no other name for it: `http://localhost:4310`, another port, or a name that someone has pointed at the same machine is answered 421 with `error-wrong-address`, on every route. A browser leaves out the port 80 of a URL, so with an `OA_LISTEN_ADDR` ending in `:80` the `Host` (and the `Origin` of a post) may name the address without the port, and is Bento's own too. The check sends the address as given, with `:80`, and that is Bento's own as well.
 
-Check it with `pnpm exec tsc --noEmit` and `node --test`. The tests move a test clock and wait with `idle()` for what that started (`idle()` is for the tests only, and nothing in the service calls it), so they do not sleep. About 34 of the 282 still wait on real time, and each is about a real thing: the real clock and its offset file (6), the service as a process with its own timers (19), and the 3-second limit of a request and the real moment a shutdown aborts one (9).
+Check it with `pnpm exec tsc --noEmit` and `node --test`. The unit tests can advance a test clock. Process tests also exercise real timers and shutdown.
+
+## Storage and recovery
+
+Use two private file paths for a single running Bento instance. `OA_STATE_PATH` holds the current permission and any active answer. `OA_FACTS_PATH` holds the permission id, the highest version kept and the state to recover if the text is lost. Only a current answer has a SHA-256 digest in this record. Both files contain sensitive metadata. Keep them out of routine backups and protect the current record from changes.
+
+By default Bento appends `.facts` to the state path. This catches a restore of just the state file. For a volume restore, set `OA_FACTS_PATH` to a location outside the volume that can roll back. If both files roll back together, a matching pair can look current. Follow the [recovery procedure](../../docs/deletion.md#restore-a-backup-from-before-deletion) before starting Bento.
+
+Bento checks the pair before opening its listener or starting scheduled reads. If the state file is missing, stale or damaged, the current record decides what survives. A lost active answer becomes `expired` and a new read can supply text. An ended permission stays over. A record tied to a different account, personal agent, client, question or purpose cannot authorize a restart.
+
+Before a later read, Bento records that the outcome is unknown. A crash before it saves the result can cost the connection, even if the request never reached the personal agent. On restart, Bento removes the text and waits for the person to connect again. If a request fails and Bento finishes processing the failure, a still usable answer keeps its original deadline.
+
+**Upgrading from a single file.** Bento refuses a state file with a missing or unreadable current record. Take the old files out of service. When a trusted current record is unavailable, discard the old data under the deletion rule. Start with two unused paths and connect again. Never create a current record from the old snapshot.
 
 ## The app
 
 The same listener serves the small app a customer would see. The demo has one customer, the account in `OA_ACCOUNT`, and no sign-in.
 
-Set `OA_QUESTION` and `OA_PURPOSE` together to override Bento’s default request. Each value must be a nonblank single line of at most 500 Unicode code points. Use a fresh state path and request a new approval when changing these values. Existing permissions still cover the question and purpose that the owner approved.
+Set `OA_QUESTION` and `OA_PURPOSE` together to override Bento’s default request. Each value must be a nonblank single line of at most 500 Unicode code points. Use fresh state and current record paths and request a new approval when changing these values. Existing permissions still cover the question and purpose that the owner approved.
 
 | Route | What it does |
 | --- | --- |
@@ -69,7 +81,7 @@ Made up: Bento, its menu (eight dishes in `menu.ts`, with the words each is matc
 - `parse.ts`, `config.ts`, and `state-file.ts` each turn `unknown` into a typed value or an error: the permission response, the 201 of a request, the token response, the query of a return, the environment, and the state file.
 - `client.ts` gets and caches the token, answers a 401 with one new token and one more try, refuses to follow redirects, and limits every request to 3 seconds. A refused origin gets a client that is never in contact. A first read sends nothing from `decideBy`, not even a new token.
 - `agent.ts` serializes reads, takes the pause of one second between first reads, and drops a reply that arrives after `decideBy`. Its two timers, for a text's `useBy` and an attempt's `decideBy`, run on the clock, so a moved clock fires them. `connect`, `handleReturn`, and `sync` are the three acts, and each is one function; `connectAnew` is `connect` for the app's button, after `dropGone`, which reads a permission that seems gone once more and drops it only on a second 404. Its reads log says, besides the times, whether the last read of the held permission was answered 404 (`notFound`). `noteRead` writes the log for every read, and `dropGone` clears the flag with the permission. In the agent, "no first read waiting" (`no-first-read`) and "the personal agent does not know the permission" (`isGone`) are different words.
-- `store.ts` writes the state with a temporary file and a rename, syncs the file and its directory, and removes leftover temporary files at start. `load` only reads: the agent settles what it loaded. When a save fails, the store leaves the id, whether the permission is over, and the highest version, without any text, and rethrows. If even a new file cannot be made, it empties the old file and writes the facts into it in place, which is not atomic. A crash in the middle of that step leaves an empty file or the front of one line of facts, never any text. The next start discards such a file with a warning and starts with no permission, so only the facts are lost.
+- `recovery-store.ts` writes the current record first, then the state file. It verifies the saved bytes before reusing active text. `store.ts` handles temporary files, renames and syncing files and directories. Storage errors stop the agent from serving the previous answer.
 - `server.ts` is a list of surfaces, each a table of method, path, and handler with the errors it answers in (`Errors`: 404, 405, 500, and the two refusals), one of them marked as the surface that answers a path nobody owns, and `refusalOf`, the one rule for where a request may come from. `test-interface.ts` holds the surface of the test interface (JSON errors), `app.ts` the surface of the app (page errors), `cookies.ts` the reading and writing of a cookie, and `service.ts` puts the agent, the surfaces, and the scheduler together. `main.ts` reads the environment, serves them, and exits on SIGTERM, aborting any request under way.
 - `menu.ts`, `pick.ts`, `pages.ts`, and `scheduler.ts` are the app: the data, the pick, the pages, and the plan of the next read.
 

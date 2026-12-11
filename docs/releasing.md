@@ -5,7 +5,7 @@ This is the checklist to prepare a draft `v0.2.0-draft.N`. Publishing is the edi
 ## Before tagging
 
 1. Run the full bar from the repository root. Bento needs `pnpm install --frozen-lockfile` in `implementations/bento` first.
-   - `make check`
+   - `make check` (includes `make deletion-check` for both recipients)
    - `make personal-check`
    - `make recipient-check-reference`
    - `make recipient-check-bento`
@@ -20,7 +20,7 @@ This is the checklist to prepare a draft `v0.2.0-draft.N`. Publishing is the edi
 
    The value matches the last tag's value (`git rev-parse v0.2.0-draft.<N-1>:examples`), unless the draft changes a message on purpose. If it does, run `make examples`, review the diff, and say so in the changelog.
 3. In [CHANGELOG.md](../CHANGELOG.md), move the "Unreleased" entries under a heading for the new tag, with the date. The tag names the commit. Start a new empty "Unreleased" section.
-4. Add an entry to [INTEROPERABILITY.md](../INTEROPERABILITY.md), newest first, with the results from step 1: how many steps each recipient check run passed, the Chrome version, and which personal agents were run.
+4. Add an entry to [INTEROPERABILITY.md](../INTEROPERABILITY.md), newest first, with the results from step 1: the steps passed for each recipient, the five recovery results separately, the Chrome version and the personal agents that ran. Give storage and backup observations their own scope. See [the operator checks](deletion.md).
 5. Update the status line in [README.md](../README.md) to name the new tag. Check that the walkthrough runs from that checkout.
 6. Commit those changes. Run `make check` again on that commit, so the release documents are checked too. Then create an annotated tag on it:
 

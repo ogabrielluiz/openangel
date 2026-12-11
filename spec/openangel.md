@@ -22,9 +22,9 @@ The recorded exchanges in [`examples/lunch-paragraph/`](../examples/lunch-paragr
 
 This document has two conformance targets: a personal agent and a company agent. [Names](#names) defines both. This document also binds two other parties: a company, which runs a company agent, and a deployment, the two agents as they run for real use rather than in a test on one machine. They are not conformance targets.
 
-The requirements of section 4 apply to the company agent, except the three rules that section 4 introduces with "Three more rules bind the company". So do the sentences of sections 1, 2, 3, 5 and 6 whose subject is the company agent.
+The requirements of section 4 apply to the company agent except where they bind the company. So do the sentences of sections 1, 2, 3, 5 and 6 whose subject is the company agent.
 
-Those three rules of section 4 apply to the company as an organization. So does any other sentence whose subject is the company: in section 3, the sentences on how long a company can use a text; in section 5, rule 6, the permission to use an answer sent just before a removal until its `useBy`; and in section 6, the one-hour floor on the periods a company asks for.
+A requirement whose subject is the company binds the organization. Section 4 binds the company on use, disclosure, safety, deletion, backups and recovery. Sections 3 and 5 limit how long the company can use an answer. Section 6 sets a floor on the periods it asks for.
 
 The requirements of section 5 apply to the personal agent. So do the sentences of sections 1, 2, 3 and 6 whose subject is the personal agent.
 
@@ -116,7 +116,7 @@ Content-Type: application/json
 | `question` | What the company asks. One line of at most 500 Unicode code points. |
 | `purpose` | What the company will use the answer for, in its own words. One line of at most 500 code points. |
 | `account` | How the person knows their account at the company, such as the address they sign in with. The company agent MUST name the account that is signed in at the company in the browser where the person chose to connect. That account receives the answer. One line of at most 200 code points. |
-| `lastsSeconds` | How long one text stands, in whole seconds, from 1 to 2592000, which is 30 days. If the person shares once, the company MAY use the text for this long. The company MUST NOT use it for longer. If the person keeps the answer current, the personal agent MUST NOT replace a text on its own sooner than this long after it took effect. |
+| `lastsSeconds` | How long one text stands, in whole seconds, from 1 to 2592000, which is 30 days. If the person shares once, the company MAY use the text for up to this long, subject to section 4. The company MUST NOT use it for longer. If the person keeps the answer current, the personal agent MUST NOT replace a text on its own sooner than this long after it took effect. |
 | `stopWithinSeconds` | How long the company MAY go on using a text after the person stops sharing, in whole seconds, from 1 to 2592000. |
 
 `question`, `purpose` and `account` hold no character Unicode marks Default_Ignorable_Code_Point. A screen can leave such a character out when it shows the text, as with an answer (section 5, rule 4). The personal agent MUST answer a request that breaks this with 400.
@@ -204,7 +204,7 @@ An answer has three members.
 | --- | --- |
 | `text` | The answer. One line of plain text of at most 1000 Unicode code points. |
 | `version` | It MUST start at 1. It MUST rise each time a new text takes effect, and MUST NOT go down. A new text MUST take the next number even after a time with no answer. It can rise by more than 1 between two reads. Under keep current, a higher number does not show that the person saw the text. |
-| `useBy` | The company MAY use this text until this time. The company agent MUST compare it with its own clock. |
+| `useBy` | The company MAY use this text until this time unless section 4 requires earlier deletion. The company agent MUST compare it with its own clock. |
 
 `answer` is `null` in three cases.
 
@@ -255,13 +255,13 @@ A company agent is always in one of five states for a permission.
 | --- | --- |
 | `none` | It has never received an answer. |
 | `active` | It holds an answer and MAY use it. |
-| `expired` | It holds no answer, because the one it held reached its `useBy` or because the permission expired. |
+| `expired` | It holds no answer because the text ran out, the permission expired or recovery lost the active answer. |
 | `cleared` | The latest read said the person has nothing to share. |
 | `revoked` | A read said the permission is revoked. |
 
-Only a read or the clock changes the state.
+A read, the clock or recovery as described below can change the state.
 
-A company agent MUST remember two more facts, across restarts and after it deletes a text. One is whether the permission is over. It is over once a read returns `revoked` or `expired`. A company agent MUST NOT read a permission that is over. The state `expired` alone does not say so, because an answer can also run out while the permission stands. The other is the highest version it has kept, or 0. The company agent MUST carry it as `received` in every read after the attempt to connect has succeeded.
+For each connection it keeps, a company agent MUST remember two more facts across restarts and after it deletes a text. One is whether the permission is over. It is over once a read returns `revoked` or `expired`. A company agent MUST NOT read a permission that is over. The state `expired` alone does not say so, because an answer can also run out while the permission stands. The other is the highest version it has kept, or 0. The company agent MUST carry it as `received` in every read after the attempt to connect has succeeded.
 
 | What happens | State after | What the company agent MUST do |
 | --- | --- | --- |
@@ -287,19 +287,60 @@ A company agent MUST look at `status` first. When it is `revoked` or `expired`, 
 
 Of a text, a company agent MUST check that it is a line of at most 1000 code points, and MUST NOT refuse a reply for any other property of the text. Rule 4 of section 5 is the personal agent's to keep. So is the match of `question` and `purpose` with what the company asked. A difference there MUST NOT make a company agent refuse a reply.
 
-Once a company agent has deleted an answer, it holds no version, and any version can come next.
+Once a company agent has deleted an answer, it holds no version to compare with the next answer. Any version can come next. The highest version it has kept still determines `received`.
 
 `revoked` is final. A company agent MUST NOT let anything it receives later change it.
 
 A company agent MUST send only one read at a time for a permission. A reply that arrives after a later read was answered could otherwise undo it.
 
-Three more rules bind the company.
+A company agent MUST ignore any member of a response that this contract does not name.
+
+### Deleting an answer
+
+The deletion time for a held answer is the first of these events.
+
+- The company agent accepts a different version in its place.
+- The company agent accepts `active` with no answer.
+- A read settles the permission as `revoked` or `expired`.
+- The company agent's clock reaches the held answer's `useBy`.
+
+A usable read of the same answer replaces its `useBy`. An unsuccessful read leaves that time unchanged. After deletion, a new usable read of a permission that still stands can supply the same version again.
+
+A copy is the answer or any part the company keeps from it, including a preference it extracts or a representation it can decode. Each copy belongs to the permission and version that supplied it. Even if the same words arrive again, the earlier copy is still due for deletion.
+
+A copy held for the company by a service provider counts as the company's copy. The company MUST use only providers that let it meet the rules on deletion, backups and recovery.
+
+Every copy outside the isolated backups described below is an operational copy. This includes copies in databases, journals, temporary files, logs, queues, caches, indexes and replicas. A copy remains until neither the company nor its providers can recover its content from that copy using the records and keys they retain. Hiding a row while its text remains readable in a journal leaves a copy.
+
+At deletion time the company agent MUST stop using the answer. At the same time the company MUST stop all other use of the answer, including work already under way. The company MUST prevent a queued or repeated operation from putting the old answer back into use.
+
+At deletion time the company agent MUST delete its operational copies. The company MUST delete all other operational copies at the same time. The only exception to this timing is for a store that is unavailable or a replica that has fallen behind.
+
+In that case the company MUST block access to the affected copies from deletion time except to remove them. The company MUST remove the copies as soon as the store allows it, before any return to service.
+
+Before using a store, the company MUST document a finite limit on that delay, measured from deletion time. The company MUST meet that limit even if the store never returns to service.
+
+### Backups and recovery
+
+The company MAY retain a copy made before deletion in an isolated backup solely for disaster recovery. The company MUST restrict access to people and processes authorized to restore the data or test recovery, and only for those tasks. A standby that can serve requests or run ordinary jobs is operational storage.
+
+Before backing up an answer, the company MUST record a finite maximum retention period in its backup policy. The period starts when the copy first enters backup storage. By the end of that period the company MUST delete that copy and every copy made from it, including test restores. The company MUST NOT restart the period by copying, updating or restoring a backup.
+
+The company MUST NOT use a restore to renew a permission or extend an answer's `useBy`. Before returning a restored store to service, the company MUST check its contents against current records that did not roll back with it. The company MUST apply intervening deletions, elapsed `useBy` times and the original backup retention limits before any request or background job can use the data.
+
+To resume a connection after a restart or restore, the company agent MUST establish the permission id, whether the permission ended, the highest version it kept and which answer, if any, it can still use. The company agent MUST preserve that highest version and whether the permission ended. The company agent MUST NOT read an ended permission, even to check whether it ended.
+
+If the current records show a held answer but its text is missing or cannot be verified against those records, the company agent MUST treat the loss as a local `useBy` expiry. The company agent MUST delete any unverified text. Only a new usable read can supply text.
+
+If the current permission facts cannot be established, the company agent MUST abandon the connection. This can happen if a crash leaves the outcome of a read unknown. The company agent MUST NOT read the old permission or resume a saved attempt. The company MUST apply the deletion rules above to all affected copies, including restored data and preferences extracted from them, as soon as recovery finds the loss. The person can choose to connect again. Abandoning a connection sends no message and does not mean the person revoked permission.
+
+### Other limits on use
+
+These rules bind the company.
 
 - It MUST use an answer only for the purpose the person approved.
 - It MUST NOT hand an answer to another company. The person said yes to this company and to no other. A service the company pays to run its own agent, such as a hosted model, is part of that agent. A service that uses the answer for its own ends is another company.
 - An answer is a preference. The company MUST NOT treat it as a statement about safety, such as an allergy.
-
-A company agent MUST ignore any member of a response that this contract does not name.
 
 ## 5. What the personal agent does
 
@@ -312,7 +353,7 @@ A company agent cannot check these rules from the outside. The person relies on 
 3. **The first text is one the person saw.** Version 1 MUST be exactly the text the person approved, edits included. Until the company agent has said that a text the person approved arrived, the personal agent MUST NOT let a text take effect unless the person approves it. If that never happens, for example because version 1 was set aside before it arrived, the personal agent MUST ask the person to approve a new text.
 4. **Nothing else leaves.** An answer MUST NOT carry any excerpt of the notes or conversations it was written from, or anything that would let the company look them up. What the person chose to leave out MUST NOT be sent, and the fact that something was left out MUST NOT be sent either. An answer MUST NOT hold any character that a screen can leave out when it shows the text, such as U+200B or U+E0041. The person could not be sure of having seen it. These are the characters Unicode marks Default_Ignorable_Code_Point.
 5. **One company, one question, one purpose.** Anything else MUST be a new request and a new yes. A change to either period MUST also be a new request and a new yes.
-6. **A removed sentence stays removed.** When the person removes a sentence, what it says MUST be left out from that moment. A sentence removed before sharing MUST NOT be in version 1. When the person removes a sentence from a text already shared, the text without it MUST take effect at once, as a text the person approved. If the personal agent cannot make that text, it MUST set the answer aside. A later version MUST NOT say what was removed, however it is worded and whatever it later comes from. The personal agent MUST check each new text against what was removed before the text takes effect. The company agent gets the changed text, or `answer` set to `null`, at its next read answered with 200. The personal agent MUST NOT tell it that a sentence was removed. An answer sent just before can still be on its way, and the company MAY use it until its `useBy`. So a removal reaches the company within `stopWithinSeconds`, as a stop does.
+6. **A removed sentence stays removed.** When the person removes a sentence, what it says MUST be left out from that moment. A sentence removed before sharing MUST NOT be in version 1. When the person removes a sentence from a text already shared, the text without it MUST take effect at once, as a text the person approved. If the personal agent cannot make that text, it MUST set the answer aside. A later version MUST NOT say what was removed, however it is worded and whatever it later comes from. The personal agent MUST check each new text against what was removed before the text takes effect. The company agent gets the changed text, or `answer` set to `null`, at its next read answered with 200. The personal agent MUST NOT tell it that a sentence was removed. An answer sent just before can still be on its way, and the company MAY use it until its `useBy` unless section 4 requires earlier deletion. So a removal reaches the company within `stopWithinSeconds`, as a stop does.
 7. **Stopping is immediate.** From the moment the person revokes a permission, every read of that permission that the personal agent answers with 200 MUST return `revoked` with no answer. An answer sent just before that moment can still be on its way. Its `useBy` was set before the person stopped.
 8. **A history for the person.** The personal agent MUST record each request and what the person decided, which company read, when, which version it was sent, and which version it said had arrived. It MUST record each new version and when it took effect, each text it held back, and each revocation. The personal agent MUST let the person read it, and read the text of every version.
 9. **Tokens last as promised.** The personal agent MUST accept a token until its `expires_in` seconds have passed.
@@ -383,6 +424,7 @@ This section is informative. It adds no requirement.
 - After a stop, every read the personal agent answers with 200 returns `revoked`, and such a read tells the company. A read that fails tells it nothing, and a company that never reads again is never told why its text ran out (section 4; section 5, rule 7; section 7). Its use of the text has a limit of its own. Every `useBy` the personal agent sent before the stop is at most `stopWithinSeconds` after the stop, and an answer sent just before can still be on its way. So the company stops using the text at the read that returns `revoked` or within `stopWithinSeconds` of the stop, whichever comes first, give or take the clock difference that section 6 allows (section 3, the use time; section 5, rules 6 and 7).
 - If the person shares once, the company can use the text for `lastsSeconds` and no longer (section 3). Under keep current, the company can read each new version from the moment it takes effect, and the person might not have seen it first (section 5, rule 10; section 7).
 - The company is bound to use an answer only for the purpose the person approved, not to hand it to another company, and not to treat it as a statement about safety (section 4). Nothing in the protocol lets the personal agent check this.
+- A company deletes operational copies when it replaces or loses the right to use an answer. An isolated backup can retain the text for a finite period. A restore cannot renew permission. The protocol provides no proof of deletion or physical erasure. The value of `received` reports the highest version kept (sections 3 and 4).
 - The person has a history of each request, decision, read, version and revocation, and can read the text of every version (section 5, rule 8).
 - A note on scope: this document limits what a personal agent builds a text from, when it calls its drafting model, and what a text can say (section 5, rules 10 and 11). It does not say which model writes the text or where that model runs. If the model is hosted, what the personal agent sends to it is outside this document.
 

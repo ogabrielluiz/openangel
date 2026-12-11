@@ -13,7 +13,7 @@
 
 ## Checks run
 
-- [ ] `make check`
+- [ ] `make check` (includes `make deletion-check`)
 - [ ] `make personal-check` (if `implementations/`, `conformance/` or `demo/` changed)
 - [ ] `make recipient-check-reference`, `make recipient-check-bento`, `make recipient-check-selftest` (same)
 - [ ] `make demo-check` (same)

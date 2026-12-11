@@ -4,6 +4,7 @@ This file lists what each draft of OpenAngel 0.2 changed, newest first. Drafts a
 
 Each entry says who has to act on it:
 
+- **Company:** a rule for the organization operating the company agent changed.
 - **Company agent:** a rule or a check a company agent meets changed.
 - **Personal agent:** a rule or a check a personal agent meets changed.
 - **No action:** documents, tools or checks only. No duty of any party changed.
@@ -12,6 +13,9 @@ Each entry says who has to act on it:
 
 ## Unreleased
 
+- **Company and company agent.** [Proposal 0010](proposals/0010-copies-of-a-deleted-answer.md) defines which copies to delete on replacement, clearing, revocation and expiry. Section 4 covers operational storage, isolated backups with a finite lifetime and recovery without reviving old answers. No message changes. The personal agent’s history stays with the person.
+- **Company agent.** The sample recipients now use a separate current record. An older state file alone cannot be used to upgrade. Use [fresh storage and new consent](docs/deletion.md#run-the-local-checks) if a trusted current record is unavailable.
+- **No action.** `make check` now runs [five deletion and recovery cases](conformance/README.md#deletion-and-recovery-check) against each sample recipient. Use `make deletion-check` to run them separately.
 - **No action.** The [recipient check](conformance/README.md#what-the-check-can-see) can inspect a binary state file with `--binary-state`. Both modes look for the exact UTF-8 bytes of the held answer and check for leftover copies in sibling files. The default still requires a UTF-8 state file.
 - **Personal agent.** When a permission is `expired`, the personal agent MUST send `"answer": null` (section 3, [proposal 0009](proposals/0009-expired-answer.md)). The schema now rejects an answer with that status. The recorded exchange already follows this rule. The company agent still acts on `expired` even if a faulty sender includes text.
 - **No action.** Sections 5 and 9 now distinguish what the protocol sends from what a company can infer. A company can compare versions even though it gets no edit or removal notice.

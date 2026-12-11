@@ -2,7 +2,7 @@
 
 ## Status
 
-open
+in the specification
 
 ## Summary
 
@@ -10,7 +10,7 @@ When a company agent deletes an answer, which copies must go with it? The choice
 
 ## Problem
 
-For a read that returns `revoked`, [section 4](../spec/openangel.md#holding-an-answer) tells the company agent to “Delete the answer it holds right away. Never read this permission again.” It also requires deletion when a read returns `expired` or an active permission has no answer, and when the held answer reaches `useBy`. A replacement takes the place of the previous answer.
+For a read that returns `revoked`, section 4 of draft 5 tells the company agent to “Delete the answer it holds right away. Never read this permission again.” It also requires deletion when a read returns `expired` or an active permission has no answer, and when the held answer reaches `useBy`. A replacement takes the place of the previous answer.
 
 In the [draft 5 follow-up](../INTEROPERABILITY.md#draft-5-follow-up-2026-12-11), the screen and the current database row showed no answer after revocation. The old text was still readable in the database's rollback journal. Closing the app before checking its files could hide the problem.
 
@@ -18,7 +18,7 @@ The [test interface](../conformance/TEST-INTERFACE.md#what-the-company-agent-rem
 
 ## What changes for a company agent
 
-Depending on the option, a company agent might have to change what it writes, how it commits a deletion or what it restores after a crash. It still needs to remember whether the permission is over and the highest version it kept. Neither fact requires storing the text.
+A company agent deletes the old answer from the stores it controls, including its journals. It checks current permission facts before it resumes after a restore. It still needs to remember whether the permission is over and the highest version it kept. Neither fact requires storing the text.
 
 ## What changes for a personal agent
 
@@ -36,7 +36,7 @@ Old and new agents can exchange the same messages. An existing company agent cou
 
 All three leave the personal agent's duties unchanged.
 
-## Open questions
+## Questions considered
 
 - How soon must a company bring an offline replica up to date, and what can the replica serve before then?
 - How can a restore preserve a later revocation without reading a permission that is already over?
@@ -44,3 +44,15 @@ All three leave the personal agent's duties unchanged.
 - When a version changes but some sentences stay, what should the test look for?
 
 ## Decision
+
+The editor combined options 2 and 3.
+
+> Delete live copies, including journals and replicas. Isolate backups, limit retention, and prevent recovery from reviving answers.
+
+[Section 4](../spec/openangel.md#deleting-an-answer) sets the rule. The company documents and enforces finite limits for outage recovery and backup retention. The specification sets no universal number of days.
+
+A readable journal defeated the first option in the draft 5 study. Immediate destruction of every backup would rule out snapshots that cannot be edited in place. The chosen rule requires isolation and a finite lifetime for those copies.
+
+A replica that misses a deletion cannot serve the affected data until it applies the deletion. Taking a replica offline cannot turn it into a backup. Recovery needs current facts independent of the snapshot. If those facts are lost, the old connection is abandoned. A new permission requires a new decision.
+
+Each version and permission has its own authority. Test with a distinct phrase in the old version and a second phrase that stays. Check the source of the words still in use. A search for matching bytes alone cannot settle this. See the [storage checks](../docs/deletion.md).

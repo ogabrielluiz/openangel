@@ -19,7 +19,7 @@ The check starts the company agent with these environment variables.
 | `OA_LISTEN_ADDR` | The loopback address the company agent listens on, for example `127.0.0.1:4310`. |
 | `OA_STATE_PATH` | A file path where the company agent keeps its state. The file may not exist yet. |
 
-The question and the purpose it asks with are its own.
+The optional [recovery check](#restoring-an-older-state-file) adds `OA_FACTS_PATH`. The question and the purpose the company agent asks with are its own.
 
 The check runs on one machine. This interface sets aside the one-hour minimum of section 6 of the contract: the company agent sends both periods exactly as the variables give them, from 1 to 2592000.
 
@@ -141,14 +141,26 @@ A sync that arrives while a read is under way waits for it, and then sends its o
 
 `received` is the highest version the company agent has kept for the permission it holds, or 0. A new permission starts at 0.
 
-The company agent keeps its state in the file at `OA_STATE_PATH`. It writes the file before it answers any call that changed what it holds. So after a restart with the same file, `GET /personalization` reports the same `state` as before, unless `useBy` has passed in the meantime. It also still knows the permission's id, whether the permission is over, and the highest version it has kept.
+The company agent keeps its state in the file at `OA_STATE_PATH`. It writes the file before it answers any call that changed what it holds. After a completed change and a restart with the same current files, `GET /personalization` reports the same `state` as before, unless `useBy` has passed in the meantime. It also still knows the permission's id, whether the permission is over, and the highest version it has kept.
 
 An attempt to connect that was open when the company agent stopped is over when it starts again.
+
+If a later read was interrupted and the company agent cannot establish the current facts, it abandons the connection under [section 4](../spec/openangel.md#backups-and-recovery). In this interface the state becomes `none` and a sync reports `not-connected`. A failed read whose outcome was recorded before shutdown still follows the ordinary read rules.
 
 By default the state file is text in UTF-8. The checker's optional `--binary-state` flag allows other bytes in this file. In either mode, the main file must contain the answer's exact UTF-8 bytes in one piece while the company agent holds it. The check's texts hold no quote and no backslash, so a file written as JSON passes if it writes every other character as it is.
 
 When the contract says to delete the text, it is gone from the file, and from every other file beside it, before the response to the call that caused it, and within one second of a `useBy` that passes with no call. A company agent that is not running deletes it before it is ready again.
 
+## Restoring an older state file
+
+Only `--check-restores` supplies `OA_FACTS_PATH`. It names a separate file in a second temporary directory. This is one way to test [section 4](../spec/openangel.md#backups-and-recovery). OpenAngel does not prescribe a file layout.
+
+The company agent records the current permission and its state there without the answer text. The file format belongs to the implementation. The record must let the company agent recognize which answer, if any, belongs to that state. Both the current record and the state file survive an ordinary restart.
+
+The checker stops the process, puts an earlier active file back at `OA_STATE_PATH` and leaves the current record alone. Before the first successful response the company agent must remove stale text. It keeps the current permission id and highest version kept. It reports the current state with `paragraph`, `version` and `useBy` all null. Where the current answer is missing it reports `expired` and the permission stays open. A permission that ended stays over.
+
+The next ordinary restart has the same result. On `POST /sync` a live permission uses the current `received`. An ended one sends nothing. Startup itself sends nothing in either case.
+
 ## What the check does not see
 
-The check sees the responses of this interface, the requests the personal agent received, and the state file. It does not see how a company uses an answer, whether it hands one on, or whether it treats a preference as a statement about safety.
+The check sees the responses of this interface, the requests the personal agent received, and the state file. The recovery check also inspects the current record, both temporary directory trees and the company process’s standard output and error. It does not see how a company uses an answer, whether it hands one on, or whether it treats a preference as a statement about safety.
