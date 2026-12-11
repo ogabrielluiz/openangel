@@ -173,7 +173,7 @@ def main():
                 agent.owner = (data / "owner-token").read_text(encoding="utf-8").strip()
                 agent.code = (data / "sign-in-code").read_text(encoding="utf-8").strip()
                 link = show_screens(agent, folder, bento.server_address[1])
-                subprocess.run(["bash", ROOT / "scripts/render-screens.sh", folder], check=True)
+                subprocess.run(["bash", ROOT / "demo/render-screens.sh", folder], check=True)
                 print(f"Saved pages: {folder}", flush=True)
                 print(f"Open request: {link}", flush=True)
                 print(f"Sign-in code: {agent.code}", flush=True)

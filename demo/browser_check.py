@@ -109,7 +109,7 @@ def start_services(folder, stack, go_binary):
                OA_ACCOUNT=ACCOUNT, OA_LASTS_SECONDS=str(LASTS), OA_STOP_WITHIN_SECONDS=str(STOP_WITHIN),
                OA_LISTEN_ADDR=bento_listen, OA_STATE_PATH=str(state_file), BENTO_SCHEDULER="on",
                BENTO_PAUSE_SECONDS="1")
-    company = start(stack, ["node", ROOT / "delivery-agent/src/main.ts"], env)
+    company = start(stack, ["node", ROOT / "implementations/bento/src/main.ts"], env)
     ready(company, bento + "/settings")
 
     return agent, bento, owner_token, code, state_file

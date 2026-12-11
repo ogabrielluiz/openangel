@@ -10,7 +10,7 @@ import { formatLocal, lunchPage, noticeFor, NOTICES, settingsPage } from '../src
 import type { LunchPage, Notice, SettingsPage, Site } from '../src/pages.ts';
 import { pickDish } from '../src/pick.ts';
 
-const REFERENCE = join(import.meta.dirname, '..', '..', 'app-reference');
+const REFERENCE = join(import.meta.dirname, '..', 'app-reference');
 const reference = (name: string): string => readFileSync(join(REFERENCE, `${name}.html`), 'utf8');
 
 const AGENT = 'http://127.0.0.1:8787';

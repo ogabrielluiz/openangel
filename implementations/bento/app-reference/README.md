@@ -1,8 +1,8 @@
-Every page and state of Bento's small app, as static HTML with no script. Bento is the made-up delivery company of the demo. The pages `delivery-agent/` serves are these, byte for byte, and its tests hold them to it.
+Every page and state of Bento's small app, as static HTML with no script. Bento is the made-up delivery company of the demo. The pages `implementations/bento/` serves are these, byte for byte, and its tests hold them to it.
 
 The look is plain on purpose, and unlike the personal agent's pages (white and green with round corners, against paper, ink and orange with square ones), so a person can tell at a glance whose page they are on.
 
-- `build.py` writes the pages and holds the menu. Every value that is data is escaped. Run it with `python3 -B build.py`.
+- `build.py` writes the pages and holds the menu. Every value that is data is escaped. Run it with `python3 -I build.py`.
 - `bento.css` is the one stylesheet.
 
 Pages:

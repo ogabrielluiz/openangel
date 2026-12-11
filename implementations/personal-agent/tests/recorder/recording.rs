@@ -29,7 +29,7 @@ impl Recording {
     }
 
     pub fn verify(self) {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/lunch-paragraph");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/lunch-paragraph");
         self.verify_steps(&root.join("wire"));
         let readme = self.walkthrough();
         if std::env::var("UPDATE_EXAMPLES").as_deref() == Ok("1") {

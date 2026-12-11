@@ -106,8 +106,8 @@ The person cannot see from the protocol whether the company deletes the text or 
 
 - The [protocol specification](spec/openangel.md) is the authority. This page simplifies it.
 - [Recorded exchanges](examples/README.md) show synthetic requests and replies between the two agents, including approval, updates, expiry and revocation. The person's browser steps are described in prose. The [lunch example](examples/lunch-paragraph/README.md) follows the flow above.
-- The [personal agent](personal-agent/README.md) is the Rust reference implementation.
-- [Bento](delivery-agent/NOTES.md) is a TypeScript example of a company agent: a small lunch app that acts as the company.
+- The [personal agent](implementations/personal-agent/README.md) is the Rust reference implementation.
+- [Bento](implementations/bento/README.md) is a TypeScript example of a company agent: a small lunch app that acts as the company.
 - The **recipient check** is a test program for company agents, which other files call recipients. It runs a real personal agent, makes the person's decisions through a test control, records what a company agent sends, and checks what it keeps and deletes. It includes a second company agent in Rust. See [conformance/README.md](conformance/README.md).
 - The **Chrome check** drives the person's actual buttons in Chrome against Bento. See [conformance/CHROME.md](conformance/CHROME.md).
 

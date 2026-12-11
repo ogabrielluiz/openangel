@@ -62,7 +62,7 @@ mod tests {
     use super::*;
 
     // One file moves both clocks, so both sides' tests read the same cases.
-    const CASES: &str = include_str!("../../../scripts/clock-file-cases.json");
+    const CASES: &str = include_str!("../../../clock-file-cases.json");
 
     #[test]
     fn the_offset_is_a_bounded_whole_number_of_seconds() {

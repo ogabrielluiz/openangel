@@ -18,12 +18,12 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 const near = (value: number, expected: number, within = 400): boolean => Math.abs(value - expected) <= within;
 
 /** The cases of the clock file, shared with the personal agent's tests: the text of a file, and the seconds it adds. */
-const CASES_FILE = join(import.meta.dirname, '..', '..', 'scripts', 'clock-file-cases.json');
+const CASES_FILE = join(import.meta.dirname, '..', '..', 'clock-file-cases.json');
 
 function clockFileCases(): { text: string; seconds: number }[] {
 	const parsed: unknown = JSON.parse(readFileSync(CASES_FILE, 'utf8'));
 	const cases = isRecord(parsed) ? parsed['cases'] : undefined;
-	if (!Array.isArray(cases) || cases.length === 0) throw new Error('scripts/clock-file-cases.json has no cases');
+	if (!Array.isArray(cases) || cases.length === 0) throw new Error('implementations/clock-file-cases.json has no cases');
 	return cases.map((entry: unknown) => {
 		if (!isRecord(entry) || typeof entry['text'] !== 'string' || typeof entry['seconds'] !== 'number') {
 			throw new Error(`a case of the clock file is not { text, seconds }: ${JSON.stringify(entry)}`);
@@ -32,7 +32,7 @@ function clockFileCases(): { text: string; seconds: number }[] {
 	});
 }
 
-test('the offset is what scripts/clock-file-cases.json says it is, for every case', () => {
+test('the offset is what implementations/clock-file-cases.json says it is, for every case', () => {
 	const cases = clockFileCases();
 	for (const { text, seconds } of cases) assert.equal(offsetMillis(text), seconds * 1000, JSON.stringify(text));
 });

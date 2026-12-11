@@ -19,7 +19,7 @@ import sys
 import tempfile
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 TARGET = ROOT / "target"
 COUNT = 300
 CLIENT = "baseline-recipient"

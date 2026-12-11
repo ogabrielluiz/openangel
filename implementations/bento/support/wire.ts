@@ -17,7 +17,7 @@ export type Exchange = {
 	};
 };
 
-export const WIRE_DIR = join(import.meta.dirname, '..', '..', 'examples', 'lunch-paragraph', 'wire');
+export const WIRE_DIR = join(import.meta.dirname, '..', '..', '..', 'examples', 'lunch-paragraph', 'wire');
 
 function isStringRecord(value: unknown): value is Record<string, string> {
 	return isRecord(value) && Object.values(value).every((entry) => typeof entry === 'string');

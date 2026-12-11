@@ -1,6 +1,6 @@
 # OpenAngel personal agent
 
-The personal agent serves [OpenAngel 0.2](../spec/openangel.md). A company obtains a bearer token, sends a request, and reads the resulting permission after the person agrees. The [recorded exchanges](../examples/lunch-paragraph/README.md) show the company messages and the address the browser returns to. The person reviews the request and decides what to share in their agent's browser pages.
+The personal agent serves [OpenAngel 0.2](../../spec/openangel.md). A company obtains a bearer token, sends a request, and reads the resulting permission after the person agrees. The [recorded exchanges](../../examples/lunch-paragraph/README.md) show the company messages and the address the browser returns to. The person reviews the request and decides what to share in their agent's browser pages.
 
 ## Run locally
 
@@ -26,7 +26,7 @@ To leave out one preference when a sentence combines several, open **Leave out a
 The browser pages use the listen address as their origin. Set `--origin` to the agent's own HTTPS origin when it sits behind a proxy. The origin must have no credentials, path, query, or fragment.
 The pages use the machine's time zone by default. Set `--time-zone UTC` or supply a fixed offset such as `--time-zone=-03:00`.
 
-Run `make screens` from the repository root to see the pages. It starts the personal agent and a stand-in for Bento's return page (not the app in `delivery-agent/`). It saves six pages and four renders of each under `target/`, prints the address of a second request that is still open and the sign-in code, and serves both sides until interrupted. Rendering needs Google Chrome in `/Applications` and the macOS `sips` tool, so it runs on macOS only.
+Run `make screens` from the repository root to see the pages. It starts the personal agent and a stand-in for Bento's return page (not the app in `implementations/bento/`). It saves six pages and four renders of each under `target/`, prints the address of a second request that is still open and the sign-in code, and serves both sides until interrupted. Rendering needs Google Chrome in `/Applications` and the macOS `sips` tool, so it runs on macOS only.
 
 ## Keep an answer current
 

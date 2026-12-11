@@ -25,7 +25,7 @@ recipient-check:
 recipient-check-reference:
 	$(MAKE) recipient-check CMD=./target/debug/openangel-reference-recipient
 
-DELIVERY_AGENT ?= delivery-agent
+DELIVERY_AGENT ?= implementations/bento
 
 recipient-check-bento:
 	$(MAKE) recipient-check CMD='node "$(DELIVERY_AGENT)/src/main.ts"'
@@ -45,13 +45,13 @@ serve:
 
 baseline:
 	"$(CARGO)" build --release --bin openangel-agent
-	python3 scripts/baseline.py
+	python3 implementations/personal-agent/scripts/baseline.py
 
 .PHONY: screens
 
 screens:
 	"$(CARGO)" build --bin openangel-agent
-	python3 scripts/screens.py
+	python3 demo/screens.py
 
 .PHONY: draft-live
 
@@ -61,37 +61,37 @@ DRAFT_KEY_FILE ?= $(HOME)/.local/share/t3-pi/inkling-api-key
 
 draft-live:
 	"$(CARGO)" build --bin openangel-agent
-	python3 -B scripts/draft_live.py "$(DRAFT_ENDPOINT)" "$(DRAFT_MODEL)" "$(DRAFT_KEY_FILE)"
+	python3 -B demo/draft_live.py "$(DRAFT_ENDPOINT)" "$(DRAFT_MODEL)" "$(DRAFT_KEY_FILE)"
 
 .PHONY: claude-server test-claude-server
 
 CLAUDE_KEY_FILE ?= $(HOME)/.local/share/openangel/claude-adapter.key
 
 claude-server:
-	python3 -B scripts/claude_server.py --key-file "$(CLAUDE_KEY_FILE)"
+	python3 -B demo/claude_server.py --key-file "$(CLAUDE_KEY_FILE)"
 
 test-claude-server:
-	python3 -B -m unittest discover -s scripts -p test_claude_server.py -v
+	python3 -B -m unittest discover -s demo -p test_claude_server.py -v
 
 .PHONY: demo-check
 
 demo-check:
 	"$(CARGO)" build --bin openangel-agent
-	python3 -B scripts/demo.py check
+	python3 -B demo/demo.py check
 
 .PHONY: demo-live
 
 demo-live:
 	"$(CARGO)" build --bin openangel-agent
-	python3 -B scripts/demo.py live "$(DRAFT_ENDPOINT)" "$(DRAFT_MODEL)" "$(DRAFT_KEY_FILE)"
+	python3 -B demo/demo.py live "$(DRAFT_ENDPOINT)" "$(DRAFT_MODEL)" "$(DRAFT_KEY_FILE)"
 
 .PHONY: demo
 
 demo:
 	"$(CARGO)" build --bin openangel-agent
-	python3 -B scripts/demo.py interactive "$(DRAFT_ENDPOINT)" "$(DRAFT_MODEL)" "$(DRAFT_KEY_FILE)"
+	python3 -B demo/demo.py interactive "$(DRAFT_ENDPOINT)" "$(DRAFT_MODEL)" "$(DRAFT_KEY_FILE)"
 
 .PHONY: browser-check
 browser-check:
 	"$(CARGO)" build --bin openangel-agent
-	uv run --no-project --script scripts/browser_check.py $(BROWSER_ARGS)
+	uv run --no-project --script demo/browser_check.py $(BROWSER_ARGS)

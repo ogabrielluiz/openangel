@@ -6,10 +6,10 @@ Run from the repository root.
 make recipient-check-reference
 make recipient-check-selftest
 make recipient-check CMD='./path/to/company-agent'
-make recipient-check-bento DELIVERY_AGENT=/path/to/delivery-agent
+make recipient-check-bento DELIVERY_AGENT=/path/to/bento
 ```
 
-The Bento target runs `node delivery-agent/src/main.ts` by default. Set
+The Bento target runs `node implementations/bento/src/main.ts` by default. Set
 `DELIVERY_AGENT` to point it at a different checkout.
 
 The company process receives the environment and serves the four routes in the

@@ -381,7 +381,7 @@ impl Http {
 }
 
 pub fn scratch() -> TempDir {
-    tempfile::tempdir_in(concat!(env!("CARGO_MANIFEST_DIR"), "/../target")).unwrap()
+    tempfile::tempdir_in(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target")).unwrap()
 }
 
 fn headers(map: &reqwest::header::HeaderMap, exclude: &[&str]) -> BTreeMap<String, String> {

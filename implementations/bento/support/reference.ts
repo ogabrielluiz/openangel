@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { App, AppOptions } from './app.ts';
 
-const REFERENCE = join(import.meta.dirname, '..', '..', 'app-reference');
+const REFERENCE = join(import.meta.dirname, '..', 'app-reference');
 
 export const reference = (name: string, extension = 'html'): string => readFileSync(join(REFERENCE, `${name}.${extension}`), 'utf8');
 

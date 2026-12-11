@@ -27,7 +27,7 @@ MODEL_WAIT = CALL_LIMIT + 10
 MAX_OFFSET = 10_000_000_000
 # A word that starts with one of these is about spice. "wheat" is not.
 SPICE = re.compile(r"\b(spic|chili|chilli|heat)\w*", re.IGNORECASE)
-# The agent tries a failed call again after ten minutes: personal-agent/src/current.rs, retry_at.
+# The agent tries a failed call again after ten minutes: implementations/personal-agent/src/current.rs, retry_at.
 RETRY_SECONDS = 600
 NOTES = (
     "I love Thai curries, green most of all.",
@@ -185,7 +185,7 @@ class Demo:
         bento_args = ["node"]
         if bento_import is not None:
             bento_args.extend(["--import", bento_import])
-        bento_args.append(ROOT / "delivery-agent/src/main.ts")
+        bento_args.append(ROOT / "implementations/bento/src/main.ts")
         self.start(stack, "Bento", bento_args, self.bento_log, env=env)
 
         def bento_ready():
