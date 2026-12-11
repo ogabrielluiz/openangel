@@ -4,10 +4,13 @@ The [personal check](README.md#personal-agent-check) starts the executable as
 `serve --listen 127.0.0.1:<port> --data-dir <temporary-state>` with
 `OPENANGEL_TEST_ACTIONS=1` and the caller's `PATH`. The real-agent fixture in
 the recipient check uses the same launch arguments and owner controls. The
-direct check waits for an unauthenticated `GET /openangel/permissions/probe`
-to return 401, then reads the bearer token from `owner-token` in the state
-directory. It stops the process and removes the directory at exit. A launcher
-script should use `exec` to start the agent.
+direct check allows five seconds for startup. The recipient check allows
+two. By then an unauthenticated `GET /openangel/permissions/probe` should
+return 401 and the state directory should contain a file called `owner-token`
+with the owner bearer token on one line. Keep all state in that directory.
+Both checks stop the process and remove the directory at exit. A launcher
+script should use `exec` to start the agent. Handle SIGTERM within one second
+for the recipient check.
 
 Send JSON for the owner posts below and authenticate each owner call with
 the bearer token.
@@ -20,12 +23,33 @@ the bearer token.
 | `POST /owner/answers/{permission}` | `text` | 200 with a JSON object when a replacement is approved |
 | `DELETE /owner/permissions/{permission}` | Empty | 204 when the permission is revoked |
 
-The check uses the returned client secret for the standard OAuth grant. It
+The direct check uses the returned client secret for the standard OAuth grant. It
 takes the permission ID from `returnTo` without navigating there and uses
 `request` on the first wire read and `received` on later reads. The test asks
-for six seconds of sharing and a two-second use period so both deadlines can
-be observed on one machine. It compares timestamps with the local request
-intervals at the precision of the wire times.
+for six seconds of sharing and a two-second use period. For a second request
+it asks for one second of sharing and waits until that second has passed
+before the first read. Pick a `decideBy` that leaves time for this read.
+The agent and checker run on the same machine. The checker rounds the
+start and end of the observed interval down to the precision of the wire
+timestamp before comparing deadlines. It reports an unsupported owner
+control or a missed timing window as a fixture error.
+
+### Additional controls for the recipient check
+
+| Owner request | Body | Expected reply |
+| --- | --- | --- |
+| `GET /owner/requests/{request}` | Empty | 200 with the original `account`, `lastsSeconds` and `stopWithinSeconds` |
+| `POST /owner/requests/{request}` | `decision: "doNotShare"` | 200 with `returnTo` containing the request handle alone |
+| `GET /owner/history` | Empty | 200 with `entries` in chronological order and `after: null` |
+
+Return 404 for an unknown or closed request. The recipient check reads
+history immediately after the reply. Include the permission ID in
+`permission` and the timestamp used to calculate the deadline in `at`.
+Use `kind: "version"` when a version takes effect and `kind: "read"` for
+each 200 read. For a read, include the returned `version`, or `null` when
+there was no answer.
+
+### Scope
 
 The launch arguments and owner controls are conventions for these local
 fixtures and are outside the protocol. Enable scripted decisions only on

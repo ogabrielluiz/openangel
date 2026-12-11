@@ -6,6 +6,7 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -56,12 +57,12 @@ def wire_time(value, field):
 def check_limit(value, field, interval, seconds, ceiling=float("inf")):
     actual = wire_time(value, field)
     fractional_digits = value.partition(".")[2].rstrip("Z")
-    precision = 10 ** -len(fractional_digits)
+    ticks = 10 ** len(fractional_digits)
     start, end = interval
     earliest = min(start + seconds, ceiling)
     latest = min(end + seconds, ceiling)
     require(
-        earliest - precision <= actual <= latest + precision and actual <= ceiling,
+        math.floor(earliest * ticks) <= round(actual * ticks) <= math.floor(latest * ticks),
         f"{field} does not match the requested limit",
     )
     return actual
@@ -132,6 +133,10 @@ class Agent:
                 cache = response.getheader("Cache-Control", "")
                 require("no-store" in {part.strip().lower() for part in cache.split(",")},
                         f"{operation} omitted Cache-Control: no-store")
+                if status in (200, 201):
+                    media_type = response.getheader("Content-Type", "").partition(";")[0]
+                    require(media_type.strip().lower() == "application/json",
+                            f"{operation} expected application/json")
             if status in (204, 401):
                 return None
             body = response.read(65537)
@@ -143,38 +148,65 @@ class Agent:
             require(isinstance(reply, dict), f"{operation} did not return a JSON object")
             return reply
 
+    def control(self, method, path, operation, **options):
+        try:
+            return self.request(method, "/owner/" + path, operation, auth=self.owner, **options)
+        except InvalidReply as error:
+            raise FixtureError(str(error)) from None
+
     def register(self):
-        result = self.request(
-            "POST", "/owner/clients", "register client", auth=self.owner, status=201,
+        result = self.control(
+            "POST", "clients", "register client", status=201,
             data={"clientId": CLIENT_ID, "name": "Personal check", "returnAddress": self.return_address},
         )
         secret = result.get("clientSecret")
-        require(isinstance(secret, str) and secret, "registration omitted clientSecret")
+        if not isinstance(secret, str) or not secret:
+            raise FixtureError("registration omitted clientSecret")
         credentials = f"{quote_plus(CLIENT_ID)}:{quote_plus(secret)}".encode()
+        self.basic = "Basic " + base64.b64encode(credentials).decode()
+        self.get_token()
+
+    def get_token(self):
+        start = time.monotonic()
         token = self.request(
-            "POST", "/openangel/token", "get token",
-            auth="Basic " + base64.b64encode(credentials).decode(),
+            "POST", "/openangel/token", "get token", auth=self.basic,
             data=b"grant_type=client_credentials",
         )
         access = token.get("access_token")
         require(isinstance(access, str) and access, "token response omitted access_token")
-        self.bearer = "Bearer " + access
+        kind = token.get("token_type")
+        require(isinstance(kind, str) and kind.lower() == "bearer", "expected Bearer token_type")
+        lifetime = token.get("expires_in")
+        whole_seconds = type(lifetime) is int or (isinstance(lifetime, float) and lifetime.is_integer())
+        require(whole_seconds and lifetime >= 0, "expected a nonnegative integer in expires_in")
+        if lifetime == 0:
+            raise FixtureError("zero-lifetime token cannot be used for the test")
+        self.token = "Bearer " + access
+        self.token_start = start
+        self.token_lifetime = lifetime
 
-    def approve(self, mode):
+    def bearer(self):
+        if time.monotonic() - self.token_start >= self.token_lifetime:
+            self.get_token()
+        return self.token
+
+    def approve(self, mode, lifetime=TERMS["lastsSeconds"]):
         created = self.request(
-            "POST", PERMISSIONS, "ask permission", auth=self.bearer, data=TERMS, status=201,
+            "POST", PERMISSIONS, "ask permission", auth=self.bearer(),
+            data={**TERMS, "lastsSeconds": lifetime}, status=201,
         )
         handle = identifier(created.get("request"), "request")
         decide_by = wire_time(created.get("decideBy"), "decideBy")
         with before(decide_by, "approval"):
             started = time.time()
-            decision = self.request(
-                "POST", "/owner/requests/" + handle, "approve permission", auth=self.owner,
+            decision = self.control(
+                "POST", "requests/" + handle, "approve permission",
                 data={"decision": "share", "mode": mode, "text": APPROVED},
             )
             approved = started, time.time()
         target = decision.get("returnTo")
-        require(isinstance(target, str), "approval omitted returnTo")
+        if not isinstance(target, str):
+            raise FixtureError("approval omitted returnTo")
         try:
             url = urlsplit(target)
         except ValueError:
@@ -190,9 +222,10 @@ class Agent:
         return permission, handle, decide_by, approved
 
     def read(self, permission, **query):
+        bearer = self.bearer()
         started = time.time()
         reply = self.request(
-            "GET", f"{PERMISSIONS}/{permission}?{urlencode(query)}", "read permission", auth=self.bearer,
+            "GET", f"{PERMISSIONS}/{permission}?{urlencode(query)}", "read permission", auth=bearer,
         )
         return reply, (started, time.time())
 
@@ -227,6 +260,17 @@ def check_share_once(agent):
     print("PASS share once expires with explicit null answer and the original askBy")
 
 
+def check_expired_first_read(agent):
+    lifetime = 1
+    permission, handle, decide_by, approved = agent.approve("shareOnce", lifetime)
+    wait_past(approved[1] + lifetime)
+    with before(decide_by, "first read after askBy"):
+        expired, _ = agent.read(permission, request=handle)
+    ask_by = check_limit(expired.get("askBy"), "askBy", approved, lifetime)
+    check_permission(expired, "expired", ask_by)
+    print("PASS first read after askBy and before decideBy returns expired with a null answer")
+
+
 def check_keep_current(agent):
     permission, handle, decide_by, _ = agent.approve("keepCurrent")
     stop_period = TERMS["stopWithinSeconds"]
@@ -235,18 +279,18 @@ def check_keep_current(agent):
     use_by = check_permission(first, "active", None, (APPROVED, 1))
     check_limit(use_by, "useBy", interval, stop_period)
 
-    answer_path = "/owner/answers/" + permission
-    agent.request("DELETE", answer_path, "set answer aside", auth=agent.owner, status=204)
+    answer_path = "answers/" + permission
+    agent.control("DELETE", answer_path, "set answer aside", status=204)
     cleared, _ = agent.read(permission, received=1)
     check_permission(cleared, "active", None)
 
-    agent.request("POST", answer_path, "approve replacement", auth=agent.owner, data={"text": REVISED})
+    agent.control("POST", answer_path, "approve replacement", data={"text": REVISED})
     resumed, interval = agent.read(permission, received=1)
     use_by = check_permission(resumed, "active", None, (REVISED, 2))
     check_limit(use_by, "useBy", interval, stop_period)
     print("PASS keep current stays active without an answer and resumes at version 2")
 
-    agent.request("DELETE", "/owner/permissions/" + permission, "revoke permission", auth=agent.owner, status=204)
+    agent.control("DELETE", "permissions/" + permission, "revoke permission", status=204)
     revoked, _ = agent.read(permission, received=2)
     check_permission(revoked, "revoked", None)
     print("PASS revoked permission has explicit null answer")
@@ -284,10 +328,15 @@ def run(binary, directory):
         agent.owner = "Bearer " + owner_token
         agent.register()
         check_share_once(agent)
+        check_expired_first_read(agent)
         check_keep_current(agent)
     finally:
-        process.kill()
-        process.wait(timeout=2)
+        process.terminate()
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=2)
 
 
 def main():

@@ -19,11 +19,12 @@ A change to a rule also changes the overview, the schemas (if a message changes)
 
 ## What a pull request must pass
 
-Run `make check`. It runs the format and lint checks, the Rust tests, Bento's type check and tests, the Claude adapter's tests, the docs check and the schema check. The docs and schema checks need `uv`. Bento's tests need `pnpm install --frozen-lockfile` in `implementations/bento` first.
+Run `make check`. It runs the format and lint checks, the Rust tests, Bento's type check and tests, the unit tests for the personal agent checker and Claude adapter, the docs check and the schema check. The docs and schema checks need `uv`. Bento's tests need `pnpm install --frozen-lockfile` in `implementations/bento` first.
 
 If the pull request touches `implementations/`, `conformance/` or `demo/`, also run:
 
 ```sh
+make personal-check
 make recipient-check-reference
 make recipient-check-bento
 make recipient-check-selftest

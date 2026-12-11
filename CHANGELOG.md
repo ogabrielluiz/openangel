@@ -15,7 +15,7 @@ Each entry says who has to act on it:
 - **Personal agent.** When a permission is `expired`, the personal agent MUST send `"answer": null` (section 3, [proposal 0009](proposals/0009-expired-answer.md)). The schema now rejects an answer with that status. The recorded exchange already follows this rule. The company agent still acts on `expired` even if a faulty sender includes text.
 - **No action.** Sections 5 and 9 now distinguish what the protocol sends from what a company can infer. A company can compare versions even though it gets no edit or removal notice.
 - **No action.** The first-read table in section 4 now spells out the existing status-first rule. A 200 with `revoked` or `expired` ends the permission even if the other members are missing. The browser return alone does not confirm the connection.
-- **No action.** `make personal-check` checks direct permission replies from a local personal agent through expiry, answer removal, replacement and revocation. It uses owner test controls and covers those replies only. [Personal check instructions](conformance/README.md#personal-agent-check).
+- **No action.** `make personal-check` checks a local personal agent's token and permission replies through expiry, answer removal, replacement and revocation. It covers expiry both before and after the first read. It uses local owner test controls. [Personal check instructions](conformance/README.md#personal-agent-check).
 
 ## v0.2.0-draft.5 (2026-12-11)
 

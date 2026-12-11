@@ -14,7 +14,8 @@
 ## Checks run
 
 - [ ] `make check`
-- [ ] `make recipient-check-reference`, `make recipient-check-bento`, `make recipient-check-selftest` (if `implementations/`, `conformance/` or `demo/` changed)
+- [ ] `make personal-check` (if `implementations/`, `conformance/` or `demo/` changed)
+- [ ] `make recipient-check-reference`, `make recipient-check-bento`, `make recipient-check-selftest` (same)
 - [ ] `make demo-check` (same)
 - [ ] `make browser-check` (if screens or browser steps changed)
 

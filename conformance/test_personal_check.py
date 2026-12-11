@@ -1,8 +1,9 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from personal_check import (
-    APPROVED, TERMS, FixtureError, InvalidReply, before, check_limit, check_permission, wire_time,
+    APPROVED, PERMISSIONS, TERMS, Agent, FixtureError, InvalidReply, before, check_limit,
+    check_expired_first_read, check_permission, wire_time,
 )
 
 
@@ -39,6 +40,27 @@ class PermissionReplyTest(unittest.TestCase):
         with self.assertRaisesRegex(InvalidReply, "wrong askBy"):
             check_permission(self.reply, "expired", self.ask_by)
 
+    @patch("builtins.print")
+    def test_expired_first_read_uses_request_without_any_prior_read(self, output):
+        agent = Mock()
+        approval = (self.ask_by - 1, self.ask_by - 1)
+        agent.approve.return_value = "p", "r", self.ask_by + 2, approval
+        agent.read.return_value = self.reply, (self.ask_by, self.ask_by)
+        with patch("personal_check.wait_past") as wait, patch("personal_check.time.time", return_value=self.ask_by):
+            check_expired_first_read(agent)
+        wait.assert_called_once_with(self.ask_by)
+        agent.read.assert_called_once_with("p", request="r")
+        output.assert_called_once()
+
+    def test_no_delayed_first_read_after_decision_window_closes(self):
+        agent = Mock()
+        approval = (self.ask_by - 1, self.ask_by - 1)
+        agent.approve.return_value = "p", "r", self.ask_by, approval
+        with patch("personal_check.wait_past"), patch("personal_check.time.time", return_value=self.ask_by):
+            with self.assertRaisesRegex(FixtureError, "first read after askBy"):
+                check_expired_first_read(agent)
+        agent.read.assert_not_called()
+
     def test_answer_after_ceiling_fails(self):
         with self.assertRaisesRegex(InvalidReply, "requested limit"):
             check_limit("2026-01-01T12:00:06.001Z", "useBy",
@@ -46,11 +68,78 @@ class PermissionReplyTest(unittest.TestCase):
 
 
 class TimingWindowTest(unittest.TestCase):
+    def test_deadline_cannot_run_one_tick_late_or_early(self):
+        start = wire_time("2026-01-01T12:00:00Z", "start")
+        for seconds in ("01", "03", "02.001", "01.999"):
+            for field in ("askBy", "useBy"):
+                with self.subTest(field=field, seconds=seconds):
+                    with self.assertRaisesRegex(InvalidReply, "requested limit"):
+                        check_limit(f"2026-01-01T12:00:{seconds}Z", field, (start, start), 2)
+
+    def test_coarse_clock_may_truncate_within_interval(self):
+        start = wire_time("2026-01-01T12:00:00.700Z", "start")
+        check_limit("2026-01-01T12:00:02Z", "useBy", (start, start + 0.1), 2)
+        with self.assertRaisesRegex(InvalidReply, "requested limit"):
+            check_limit("2026-01-01T12:00:03Z", "useBy", (start, start + 0.1), 2)
+
     def test_late_reply_reports_missed_window(self):
         with patch("personal_check.time.time", side_effect=[9, 11]):
             with self.assertRaisesRegex(FixtureError, "missed the timing window"):
                 with before(10, "read before expiry"):
                     raise InvalidReply("expected active permission")
+
+
+class TransportTest(unittest.TestCase):
+    def setUp(self):
+        self.agent = Agent(8000)
+        self.agent.owner = "Bearer owner"
+        client = patch("personal_check.http.client.HTTPConnection")
+        self.response = client.start().return_value.getresponse.return_value
+        self.addCleanup(client.stop)
+        self.response.status = 200
+        self.response.read.return_value = b"{}"
+        self.headers = {"Content-Type": "Application/JSON; charset=utf-8", "Cache-Control": "no-store"}
+        self.response.getheader.side_effect = self.headers.get
+
+    def test_permission_media_type(self):
+        for method, path, code in (("GET", PERMISSIONS + "/p", 200), ("POST", PERMISSIONS, 201)):
+            self.response.status = code
+            self.headers["Content-Type"] = "Application/JSON; charset=utf-8"
+            self.agent.request(method, path, "permission", status=code)
+            self.headers["Content-Type"] = "text/plain"
+            with self.assertRaisesRegex(InvalidReply, "application/json"):
+                self.agent.request(method, path, "permission", status=code)
+
+    def test_token_lifetime_and_type(self):
+        token = {"access_token": "sample", "token_type": "bearer"}
+        for extra in ({}, {"expires_in": True}, {"expires_in": -1}, {"expires_in": 2.5},
+                      {"expires_in": 3, "token_type": "other"}):
+            self.agent.request = Mock(side_effect=[{"clientSecret": "secret"}, {**token, **extra}])
+            with self.subTest(extra=extra), self.assertRaises(InvalidReply):
+                self.agent.register()
+        self.agent.request = Mock(side_effect=[{"clientSecret": "secret"}, {**token, "expires_in": 3.0}])
+        self.agent.register()
+
+    def test_unsupported_owner_control_is_a_fixture_error(self):
+        self.response.status = 404
+        with self.assertRaisesRegex(FixtureError, "register client"):
+            self.agent.register()
+
+    def test_first_read_after_expiry_cannot_return_404(self):
+        self.agent.approve = Mock(return_value=("p", "r", 20, (10, 10)))
+        self.agent.bearer = Mock(return_value="Bearer test")
+        self.response.status = 404
+        with patch("personal_check.wait_past"), patch("personal_check.time.time", return_value=12):
+            with self.assertRaisesRegex(InvalidReply, "read permission expected HTTP 200, got 404"):
+                check_expired_first_read(self.agent)
+
+    def test_renew_token_when_a_short_lifetime_ends(self):
+        token = {"access_token": "first", "token_type": "Bearer", "expires_in": 1}
+        self.agent.request = Mock(side_effect=[{"clientSecret": "secret"}, token, {**token, "access_token": "new"}])
+        with patch("personal_check.time.monotonic", side_effect=[9, 9.9, 10, 10]):
+            self.agent.register()
+            self.assertEqual(self.agent.bearer(), "Bearer first")
+            self.assertEqual(self.agent.bearer(), "Bearer new")
 
 
 if __name__ == "__main__":

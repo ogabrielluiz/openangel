@@ -34,9 +34,8 @@ recipient-check-selftest:
 	"$(CARGO)" build --workspace --bins
 	OA_TEST_AGENT="$(CURDIR)/target/debug/openangel-agent" "$(CARGO)" test -p openangel-conformance --test recipient -- --include-ignored --show-output --test-threads=8
 
-.PHONY: personal-check
+.PHONY: personal-check test-personal-check
 
-# Direct permission replies only. Set PERSONAL_AGENT to use another executable.
 personal-check: export PERSONAL_AGENT := $(value PERSONAL_AGENT)
 personal-check:
 ifeq ($(origin PERSONAL_AGENT),undefined)
@@ -45,6 +44,9 @@ ifeq ($(origin PERSONAL_AGENT),undefined)
 else
 	python3 -I -B conformance/personal_check.py --agent "$$PERSONAL_AGENT"
 endif
+
+test-personal-check:
+	python3 -B -m unittest discover -s conformance -p test_personal_check.py -v
 
 .PHONY: serve
 
@@ -124,12 +126,11 @@ check-docs:
 check-schemas:
 	PYTHONDONTWRITEBYTECODE=1 uv run --no-project --script scripts/check-schemas.py
 
-# Run recipient-check-reference, recipient-check-bento, recipient-check-selftest,
-# and demo-check separately.
 check:
 	$(MAKE) lint
 	$(MAKE) test
 	$(MAKE) bento-check
 	$(MAKE) test-claude-server
+	$(MAKE) test-personal-check
 	$(MAKE) check-docs
 	$(MAKE) check-schemas

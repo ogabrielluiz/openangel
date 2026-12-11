@@ -5,7 +5,7 @@
 ```sh
 make personal-check
 make personal-check PERSONAL_AGENT=/path/to/personal-agent
-python3 -B -m unittest discover -s conformance -p test_personal_check.py
+make test-personal-check
 ```
 
 Run from the repository root. The first command builds the Rust personal agent.
@@ -13,9 +13,12 @@ The override uses the given executable and skips the Rust build. The checker
 itself uses Python 3's standard library. It obtains a token, sends requests
 and reads permissions directly on loopback. It checks that share once stays
 active after the old `useBy`, then expires with an explicit null answer and
-the original `askBy`. It also checks active with no answer, the next approved
-version and revocation. It covers these wire replies only. Browser consent and
-company-side retention are covered separately.
+the original `askBy`. A second permission expires before the first read, while
+the request is still open. The last permission covers keep current with no
+answer, the next approved version and revocation. The check also inspects the
+token fields, media type and cache headers. Browser consent and company-side
+retention are covered separately. The last command runs only the checker's
+unit tests, which also run in `make check`.
 
 The checker reports `FAIL` for a failed reply check and `ERROR` for a fixture
 error, including a missed timing window. Run
@@ -30,6 +33,7 @@ Run from the repository root.
 
 ```sh
 make recipient-check-reference
+make recipient-check-reference CHECK_ARGS='--agent /path/to/personal-agent'
 make recipient-check-selftest
 make recipient-check CMD='./path/to/company-agent'
 make recipient-check-bento DELIVERY_AGENT=/path/to/bento
@@ -68,7 +72,7 @@ Some steps check rules of the [test interface](TEST-INTERFACE.md), not of the pr
 
 ## Real personal agent
 
-The fixture registers the company's return URL with `openangel-agent` and
+The fixture registers the company's return URL with the chosen personal agent and
 makes decisions through the owner API's test route, with the agent started under
 `OPENANGEL_TEST_ACTIONS=1`. It runs the browser side of the return
 with the appropriate cookie jar. A loopback relay records company requests.
@@ -265,6 +269,12 @@ state file and all regular sibling files after each observed deletion. The
 clock tests inspect files before asking for the resulting state. After a
 restart, the first successful readiness response is the earliest observable
 point. A transient write between file observations can escape the check.
+
+If a test adapter replaces a database with that file, the result covers only
+the file. Repeat replacement, clearing, expiry and revocation with the app's
+usual storage. Check the live view, the database and any journal files while
+the app is running. Check again after a restart. An empty screen alone does
+not show whether the old text is gone.
 
 The test interface provides one account, so the check verifies the account
 sent in the request and the browser that returns. It cannot test where a
