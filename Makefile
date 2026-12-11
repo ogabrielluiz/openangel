@@ -16,7 +16,7 @@ lint:
 examples:
 	UPDATE_EXAMPLES=1 "$(CARGO)" test --test recorder lunch_examples_match_real_exchanges
 
-.PHONY: recipient-check recipient-check-reference recipient-check-bento recipient-check-selftest
+.PHONY: recipient-check recipient-check-reference recipient-check-bento recipient-check-selftest deletion-check
 
 recipient-check:
 	"$(CARGO)" build --workspace --bins
@@ -29,6 +29,10 @@ DELIVERY_AGENT ?= implementations/bento
 
 recipient-check-bento:
 	$(MAKE) recipient-check CMD='node "$(DELIVERY_AGENT)/src/main.ts"'
+
+deletion-check:
+	$(MAKE) recipient-check-reference CHECK_ARGS=--check-restores
+	$(MAKE) recipient-check-bento CHECK_ARGS=--check-restores
 
 recipient-check-selftest:
 	"$(CARGO)" build --workspace --bins
@@ -130,6 +134,7 @@ check:
 	$(MAKE) lint
 	$(MAKE) test
 	$(MAKE) bento-check
+	$(MAKE) deletion-check
 	$(MAKE) test-claude-server
 	$(MAKE) test-personal-check
 	$(MAKE) check-docs
