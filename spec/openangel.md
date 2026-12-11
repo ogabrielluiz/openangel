@@ -89,7 +89,7 @@ Content-Type: application/json
 | `lastsSeconds` | How long one text stands, in whole seconds, from 1 to 2592000, which is 30 days. If the person shares once, the company may use the text for this long and no longer. If the person keeps the answer current, the personal agent replaces a text no sooner than this long after it took effect. |
 | `stopWithinSeconds` | How long the company may go on using a text after the person stops sharing, in whole seconds, from 1 to 2592000. |
 
-`question`, `purpose` and `account` hold no character Unicode marks Default_Ignorable_Code_Point, so they show on the person’s screen as they were sent. A request that breaks this gets 400.
+`question`, `purpose` and `account` hold no character Unicode marks Default_Ignorable_Code_Point. A screen may leave such a character out when it shows the text, as with an answer (section 5, rule 4). A request that breaks this gets 400.
 
 A line holds at least one character that is not white space, by the Unicode property White_Space. It holds no control character, which is U+0000 to U+001F and U+007F to U+009F, and neither of the separators U+2028 and U+2029. So it has no line break and no tab. It also holds none of the characters that only change the direction of text: U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069. With one of those, a text could show on the person's screen in another order than it was sent.
 
