@@ -40,6 +40,7 @@ The editor decides. See [GOVERNANCE.md](../GOVERNANCE.md).
 | [0006](0006-recorded-refusals.md) | Recorded refusals | open |
 | [0007](0007-json-details.md) | JSON details | open |
 | [0008](0008-references-for-named-mechanisms.md) | References for named mechanisms | open |
+| [0009](0009-expired-answer.md) | No answer on an expired permission | in the specification |
 
 ## Known gaps not yet written up
 

@@ -262,6 +262,7 @@ NEGATIVE = [
     (TOKEN_RESPONSE, "token_type with a trailing line feed", {"access_token": "t", "token_type": "Bearer\n", "expires_in": 1}),
     (TOKEN_RESPONSE, "expires_in a string", {"access_token": "t", "token_type": "Bearer", "expires_in": "3600"}),
     (PERMISSION_READ, "expired with askBy null", {"status": "expired", "question": "q", "purpose": "p", "askBy": None, "answer": None}),
+    (PERMISSION_READ, "expired with an answer", {"status": "expired", "question": "q", "purpose": "p", "askBy": "2026-12-01T12:15:00Z", "answer": {"text": "t", "version": 1, "useBy": "2026-12-01T12:15:00Z"}}),
     (TOKEN_RESPONSE, "negative expires_in", {"access_token": "t", "token_type": "Bearer", "expires_in": -1}),
     (TOKEN_ERROR, "error is empty", {"error": ""}),
     (TOKEN_ERROR, "error has a quote", {"error": 'invalid"request'}),
@@ -281,7 +282,7 @@ NEGATIVE = [
 # Bodies the schemas accept on purpose, where the specification does not forbid them.
 POSITIVE = [
     (PERMISSION_READ, "digits and capitals in a text", {"status": "active", "question": "q", "purpose": "p", "askBy": None, "answer": {"text": "I like Thai curries 2026", "version": 1, "useBy": "2026-12-01T12:15:00Z"}}),
-    (PERMISSION_READ, "expired with an answer", {"status": "expired", "question": "q", "purpose": "p", "askBy": "2026-12-01T12:15:00Z", "answer": {"text": "t", "version": 1, "useBy": "2026-12-01T12:15:00Z"}}),
+    (PERMISSION_READ, "expired with a null answer", {"status": "expired", "question": "q", "purpose": "p", "askBy": "2026-12-01T12:15:00Z", "answer": None}),
     (PERMISSION_READ, "revoked with askBy a time (specification silent)", {"status": "revoked", "question": "q", "purpose": "p", "askBy": "2026-12-01T12:15:00Z", "answer": None}),
     (TOKEN_RESPONSE, "expires_in can be zero", {"access_token": "t", "token_type": "Bearer", "expires_in": 0}),
     (TOKEN_ERROR, "RFC 6749 error detail", {"error": "invalid_request", "error_description": "Wrong grant", "error_uri": "https://example.com/bad-grant"}),

@@ -67,7 +67,9 @@ The person chooses, on the decision screen. The company does not propose it. In 
 - **Share once.** Only Ana changes the text. An edit she approves becomes the next version. If she sets the text aside, reads return `active` with no answer, and the permission stays. The personal agent never writes a new text on its own. The permission ends at `askBy`.
 - **Keep current.** Ana can change the text in the same ways, and the personal agent may also write later versions on its own, within the limits below.
 
-The company can tell which applies from `askBy`: a time under share once, `null` under keep current. From `askBy`, a share-once permission is `expired`, unless the person stopped sharing first. Each read returns the version current at that moment, so a version replaced before the company's next read never reaches it.
+The company sees an `askBy` time under share once and `null` under keep current. From `askBy` on, a share-once permission is `expired` unless the person stopped sharing first. The personal agent returns `"answer": null` with `expired`. The company agent deletes the text and stops reading even if a faulty sender includes an answer.
+
+The `useBy` deadline applies to one copy of the text. It can pass while the permission is still active. Each read returns the version current at that moment, so a version replaced before the company's next read never reaches it.
 
 ## Keep current: versions the person has not seen
 

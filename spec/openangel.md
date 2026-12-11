@@ -210,7 +210,7 @@ An answer has three members.
 
 - `status` is `active`, and the person has nothing to share now.
 - `status` is `revoked`. The person ended the permission.
-- `status` is `expired`. The permission was to share once, and its time is over.
+- `status` is `expired`. The permission was to share once, and its time is over. When it returns `expired`, the personal agent MUST set `answer` to `null`.
 
 **The use time.** Each read that returns an answer MUST return a new `useBy`: the time the personal agent answers plus `stopWithinSeconds`, or `askBy` if `askBy` is a time and is earlier. These rules hold whether the person shares once or keeps the answer current. A company agent that stops reading stops using the text within `stopWithinSeconds` of its last read.
 

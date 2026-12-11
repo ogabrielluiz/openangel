@@ -12,7 +12,7 @@ Each entry says who has to act on it:
 
 ## Unreleased
 
-Nothing yet.
+- **Personal agent.** When a permission is `expired`, the personal agent MUST send `"answer": null` (section 3, [proposal 0009](proposals/0009-expired-answer.md)). The schema now rejects an answer with that status. The recorded exchange already follows this rule. The company agent still acts on `expired` even if a faulty sender includes text.
 
 ## v0.2.0-draft.5 (2026-12-11)
 

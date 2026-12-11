@@ -47,7 +47,7 @@ Every pattern is written to read the same in Python's `re` and in ECMA-262 witho
 
 ## Where the specification is silent, and the schemas are open
 
-- An `expired` read must carry an `askBy` time for the share-once permission. Section 3 lists `answer` as null for `expired` without a keyword, so the schema allows either form of `answer`. A `revoked` read must have a null `answer` (section 5, rule 7). Active and revoked reads can carry either form of `askBy`.
+- The personal agent sends `"answer": null` for both `expired` (section 3) and `revoked` (section 5, rule 7). An `expired` read also carries an `askBy` time. Active and revoked reads can carry either form of `askBy`. Even if the body fails this check, a company agent acts on `expired` or `revoked` as soon as it sees that status (section 4).
 - The text of an answer: the Default_Ignorable rule is the personal agent's (section 5, rule 4). The schema checks it as a sender-side check. A company agent MUST NOT refuse a reply on that basis (section 4).
 - A number written with a fraction, such as `1.0`: JSON Schema `integer` accepts it. The specification says "whole" and does not say whether this form counts.
 - `token_type` accepts any case. Problem details allow every member to be omitted and a `status` from 100 to 599.

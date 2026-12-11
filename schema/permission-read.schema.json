@@ -3,7 +3,7 @@
 	"$id": "permission-read.schema.json",
 	"$comment": "Informative. Where this schema and spec/openangel.md differ, the specification wins.",
 	"title": "Permission read",
-	"description": "Body of the 200 answer to GET /openangel/permissions/{id} (section 3, 'Reading a permission'). It is application/json (section 6). Section 3: a 200 has one shape, and its body is a JSON object. A company agent ignores members it does not name (section 4), so the schema allows them. Section 4 says a company agent that sees status revoked or expired settles the read from status alone and lets nothing else in the body change that, so this schema describes what the personal agent sends and a company agent MUST NOT refuse a reply on a ground in it beyond those section 4 names. For answer: revoked requires null (section 5, rule 7: no answer). For expired the specification lists 'answer is null' as a case in section 3 but binds it with no keyword, so the schema leaves answer open for expired. An expired permission was to share once, so its askBy is a time. Active and revoked permissions can have either form of askBy. A version is a whole number; JSON Schema integer accepts 1.0, and the specification does not say whether that form counts. Comparing useBy with askBy, and a version with the version held before, is not expressible here.",
+	"description": "JSON body sent by the personal agent on a 200 response to GET /openangel/permissions/{id} (section 3). A revoked or expired permission has a null answer. An expired permission also has an askBy time. The schema allows extra members. A company agent follows section 4 even when a body fails this schema. In particular, revoked or expired settles the read regardless of the other members. JSON Schema accepts 1.0 as an integer. The specification does not say whether that counts as a whole number. The schema cannot compare useBy with askBy or a version with an earlier version.",
 	"type": "object",
 	"required": [
 		"status",
@@ -74,11 +74,14 @@
 			}
 		},
 		{
-			"$comment": "Section 5, rule 7: a read of a revoked permission returns revoked with no answer. For expired, section 3 lists answer as null but with no keyword; left open.",
+			"$comment": "Section 3 requires a null answer on expiry. Section 5, rule 7 requires the same on revocation.",
 			"if": {
 				"properties": {
 					"status": {
-						"const": "revoked"
+						"enum": [
+							"revoked",
+							"expired"
+						]
 					}
 				},
 				"required": [
