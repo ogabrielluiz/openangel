@@ -44,13 +44,13 @@ In words, with the lunch example:
 
 1. **Setup.** Before anything happens, Bento is given three things: the personal agent's origin, a client id and a client secret. The personal agent is given two: Bento's name and Bento's return address. Version 0.2 has no message for handing these over.
 2. **Token.** Ana chooses to connect her agent in Bento's app. Bento sends `POST /openangel/token` with its client id and secret, as OAuth client credentials. It gets a bearer token that works for Bento's requests and nothing else.
-3. **Request.** Bento sends `POST /openangel/permissions` with a `question`, a `purpose`, an `account` (the account Ana is signed in to at Bento, which receives the answer), `lastsSeconds` (under share once, how long Bento may use the text; under keep current, the least time before the personal agent replaces it) and `stopWithinSeconds` (how long Bento may keep using a text after Ana stops sharing). The reply is 201 with a `request` handle and `decideBy`, the deadline for the whole attempt: Ana must decide, and Bento's first read must be answered, before it. The request gives Bento nothing yet.
+3. **Request.** Bento sends `POST /openangel/permissions` with a `question`, a `purpose`, an `account` (the account Ana is signed in to at Bento, which receives the answer), `lastsSeconds` (under share once, how long Bento may use the text; under keep current, the least time before the personal agent replaces it) and `stopWithinSeconds` (how long, at most, Bento may keep using a text after Ana stops sharing). The reply is 201 with a `request` handle and `decideBy`, the deadline for the whole attempt: Ana must decide, and the personal agent must have answered Bento's first read, before it. The request gives Bento nothing yet.
 4. **Decision.** Bento sends Ana's browser to `/openangel/connect/{request}` on her personal agent. Ana reads the question, the purpose, the account and the exact text, chooses share once or keep current, and says yes or no. She decides on her own agent's screen, not Bento's.
 5. **Return.** Her personal agent sends the browser back to Bento's return address with `request`, and after a yes also `permission`, the id of the new permission. This is the only way Bento learns the id, so the id reaches only the browser where Ana decided, and the answer goes to the account signed in to Bento there. Bento acts on the return only in the browser session that holds that request, and only once. After a no, only `request` comes back.
 6. **First read.** Bento reads `GET /openangel/permissions/{id}?request=…`. A 200 carries `status`, `question`, `purpose`, `askBy` and `answer`. The answer has `text`, `version` and `useBy`.
 7. **Later reads.** Every read after that carries `received`, the highest version Bento has kept (0 if none), instead of `request`. Bento reads again whenever it chooses. To keep using the answer, it needs a read that returns it before each `useBy`.
 
-Two fields matter on every read. `useBy` is the time until which Bento may use the text. Every read that returns an answer sets a new one: the moment the personal agent answers that read, plus `stopWithinSeconds`, never later than `askBy`. `received` tells the personal agent which version arrived. Under keep current, a version the personal agent writes takes effect only after Bento has said the current one arrived. A text Ana approves herself takes effect at once. Both fields are explained in [section 3 of the specification](spec/openangel.md), and when a new version takes effect in section 5.
+Two fields matter on every read. `useBy` is the time until which Bento may use the text. Every read that returns an answer sets a new one: the moment the personal agent answers that read, plus `stopWithinSeconds`, never later than `askBy` when `askBy` is a time. `received` tells the personal agent which version arrived. A new version takes effect when it becomes the text a read returns. Under keep current, a version the personal agent writes takes effect only after Bento has said the current one arrived. A text Ana approves herself takes effect at once. Both fields are explained in [section 3 of the specification](spec/openangel.md), and when a new version takes effect in section 5.
 
 ## What the company gets, and what it never learns
 
@@ -62,7 +62,7 @@ It never gets the person's notes or conversations. It never learns that a senten
 
 The person chooses, on the decision screen. The company does not propose it.
 
-The company can tell from `askBy`. It is a time under **share once**: the person shares one text, the personal agent never replaces it on its own, and from `askBy` the permission is `expired`, unless the person stopped sharing first. It is `null` under **keep current**: the personal agent may write later versions, and the company sees each one at its next read.
+The company can tell from `askBy`. It is a time under **share once**: the person shares one text, the personal agent never replaces it on its own (Ana can still edit it or set it aside), and from `askBy` the permission is `expired`, unless the person stopped sharing first. It is `null` under **keep current**: the personal agent may write later versions. Each read returns the current version, so if two versions take effect between reads, the company sees only the later one.
 
 ## Keep current: versions the person has not seen
 
@@ -96,7 +96,7 @@ The person cannot see from the protocol whether the company deletes the text or 
 - More than one person per personal agent.
 - A hint that tells the company to read now. It learns of a stop or a new version at its next read.
 - A way for the person to see each later version under keep current before the company can read it.
-- An answer, or a company's question, purpose or account, that needs joiners or variation selectors, which covers some scripts and many emoji.
+- An answer, or a company's question, purpose or account, that needs joiners or variation selectors (invisible characters that join letters or emoji, or choose how a character is drawn), which covers some scripts and many emoji.
 - Other formats, such as ranking a company's menu items.
 
 ## Read or try the draft
@@ -125,7 +125,7 @@ To exercise the person's actual buttons in Chrome and inspect what Bento holds a
 
 ## Draft status
 
-The current public edition is tagged `v0.2.0-draft.4`. Version 0.1 expected the company to start with a permission id. Version 0.2 adds a request and a decision in the person's browser before the first read, so implementers of 0.1 need to update the connection flow. Draft 4 adds one rule a company agent meets: `question`, `purpose` and `account` hold no character that a screen may leave out, or the request gets 400. [Interoperability results](INTEROPERABILITY.md) cover the Rust personal agent and a Go personal agent that an independent AI implementer built from the specification, the recorded examples and a description of the test controls. The Go agent is not in this repository.
+The current public edition is tagged `v0.2.0-draft.4`. Version 0.1 expected the company to start with a permission id. Version 0.2 adds a request and a decision in the person's browser before the first read, so implementers of 0.1 need to update the connection flow. Draft 4 adds one rule a company agent meets: `question`, `purpose` and `account` hold no character that a screen may leave out, such as the zero-width space U+200B (the characters Unicode marks Default_Ignorable_Code_Point), or the request gets 400. [Interoperability results](INTEROPERABILITY.md) cover the Rust personal agent and a Go personal agent that an independent AI implementer built from the specification, the recorded examples and a description of the test controls. The Go agent is not in this repository.
 
 ## Hosted models
 
