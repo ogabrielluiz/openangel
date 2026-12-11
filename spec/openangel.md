@@ -236,9 +236,10 @@ A return with `permission` is not yet a yes. The company agent MUST read that pe
 
 | That read is answered with | What the company agent MUST do |
 | --- | --- |
-| a 200 that keeps this contract | Tie the permission to the account the request named. Treat the body as any other read. The attempt has succeeded. |
+| a 200 with `status` set to `revoked` or `expired`, regardless of the other members | Tie the permission to the account the request named. The attempt has succeeded, but the permission is already over. Apply the rules for that status under "Holding an answer". |
+| a 200 with `status` set to `active` that keeps this contract | Tie the permission to the account the request named. Treat the body as any other read. The attempt has succeeded. |
 | 404 | Drop the id. The attempt is over. |
-| anything else, or nothing | Send the same read again, after a pause of at least one second. A 401 is first answered as for any read, with a new token and one more try at once. A 200 that breaks this contract counts here. |
+| anything else, or nothing | Send the same read again, after a pause of at least one second. A 401 is first answered as for any read, with a new token and one more try at once. |
 
 Until the attempt has succeeded, this table alone says what the company agent does with a reply. The table under "Holding an answer" starts to apply only then.
 
@@ -331,7 +332,7 @@ Rules 10 to 14 apply only when the person chose to keep the answer current.
 13. **One new version at a time.** A new version MUST take effect in one step. That step MUST succeed only if, at that moment, the permission is still `active`, the version the text was written from is still the current one, and nothing was removed since. Two writers at the same moment MUST give at most one new version. If the person stops sharing while a text is being written, the step MUST fail, and the personal agent MUST NOT give that text to the company.
 14. **Nothing left is not trouble.** If the personal agent finds nothing left that the answer may say, it MUST set the answer aside, and reads MUST return `active` with `answer` set to `null`. The permission MUST stay. If something later appears that the answer may say, a new version MAY follow, as rule 11 says. When the person sets the answer aside themselves, a new version MUST have the person's own approval. The personal agent MUST NOT answer `active` with no answer because of its own trouble. If it cannot tell, it MUST fail the read with a 5xx. The company agent keeps its text until its `useBy`.
 
-The browser return tells the company whether the person agreed. A read shows the sharing mode, the status of the permission and any current answer with its version and deadlines (section 3). The protocol sends no notice that the person edited or removed a sentence. A company that has seen two versions can compare them and infer what changed.
+After a yes, the browser returns a permission id. The company agent confirms the connection with the first usable read (section 4). A read shows the sharing mode, the status of the permission and any current answer with its version and time limit (section 3). The protocol sends no notice that the person edited or removed a sentence. A company that has seen two versions can compare them and infer what changed.
 
 ## 6. Transport
 
