@@ -1,4 +1,4 @@
-# Schema version 20. Changes to existing record formats need a new schema version.
+# Schema version 20. Changing a record format or adding a record kind needs a new schema version, because an older binary cannot read either.
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":null,"request":"r_sample","kind":"requested","question":"Any lunch preferences?","purpose":"Recommend lunch","account":"ana@mail.example","lastsSeconds":60,"stopWithinSeconds":10,"decideBy":"2026-12-01T12:15:00Z"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"shared","mode":"shareOnce"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":null,"request":"r_sample","kind":"notShared"}

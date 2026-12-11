@@ -12,7 +12,7 @@ fn stored_events_match_the_schema_version_fixture() {
     assert_eq!(
         header,
         format!(
-            "# Schema version {version}. Changes to existing record formats need a new schema version."
+            "# Schema version {version}. Changing a record format or adding a record kind needs a new schema version, because an older binary cannot read either."
         )
     );
 
