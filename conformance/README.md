@@ -38,6 +38,8 @@ each selected case must belong to a selected step. The check currently has
 **71 steps and 194 case values**. `--list-steps` lists the
 current step names, cases and expectations in run order.
 
+Some steps check rules of the [test interface](TEST-INTERFACE.md), not of the protocol: one open attempt across browsers (the case `second-browser-replaces-attempt` and the step `reconnect`), an open attempt dropped on restart (`restart-attempt`), and the three-second limit on each request (`slow-reply`, `slow-token`). The specification does not require them of a company agent in production.
+
 ## Real personal agent
 
 The fixture registers the company's return URL with `openangel-agent` and

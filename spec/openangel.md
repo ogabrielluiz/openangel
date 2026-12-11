@@ -4,7 +4,7 @@ OpenAngel lets a company's agent ask a person's own agent a question the person 
 
 This document is the contract between the two agents. MUST and MUST NOT have the meanings RFC 2119 gives them.
 
-Recorded exchanges for every message between the two agents are in [`examples/lunch-paragraph/`](../examples/lunch-paragraph/README.md). The snippets in this document show shapes. The recorded exchanges are the tested truth.
+Recorded exchanges between the two agents, from the token to the last read, are in [`examples/lunch-paragraph/`](../examples/lunch-paragraph/README.md). They do not record every refusal this document describes. The snippets in this document show shapes. The recorded exchanges are the tested truth.
 
 ## Names
 
@@ -314,7 +314,7 @@ A company learns three things from all of this: whether the person said yes, whe
 
 - **Registering.** A company getting its client id and its secret over the wire, or a personal agent getting a company's name and return address that way.
 - **More than one person.** A personal agent serves one person. One that served several would have to tie each request to one of them.
-- **A hint to read now.** A company learns that the person stopped sharing, or that a new version exists, at its next read. It learns of a stop at the latest when `useBy` passes. Nothing is pushed to the company.
+- **A hint to read now.** A company learns that the person stopped sharing, or that a new version exists, at its next read. If it does not read, its `useBy` still passes, and it stops using the text without learning why. Nothing is pushed to the company.
 - **Seeing a version first.** Under keep current, the person may not have seen a version before the company can read it.
 - **Every script.** Some scripts and many emoji need joiners or variation selectors. Rule 4 of section 5 keeps those out of an answer, so a text that needs them cannot be shared yet. A company that needs joiners or variation selectors in `question`, `purpose` or `account` cannot ask yet.
 - **Other formats.** For example, ranking a company's menu items.
