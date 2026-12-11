@@ -9,7 +9,7 @@ These rules apply to [spec/openangel.md](../spec/openangel.md). A change to a ru
 - Write one requirement per sentence where possible.
 - Possibility is "can", not lowercase "may".
 - Lowercase "must", "should" and "may" are not used for requirements. `make check-docs` lists them.
-- `make check-docs` checks local destinations in inline and reference-style Markdown links and images, and in HTML `<a href>` and `<img src>` attributes in tracked Markdown files. It recognizes Markdown headings, HTML `id` attributes and `<a name>` as fragment targets. It skips fenced and inline code and HTML comments. HTML inside a Markdown link label is checked, and text in a Markdown destination or title is read as part of the link.
+- `make check-docs` uses `uv` to parse tracked files as CommonMark with tables and strikethrough. It checks local destinations in Markdown links, images and reference definitions, and in HTML `<a href>` and `<img src>` attributes. It recognizes Markdown headings, HTML `id` attributes and `<a name>` as fragment targets. An inline link reports the first line of its paragraph, heading or table row.
 
 ## Informative parts
 

@@ -1,11 +1,16 @@
-"""Check inline and reference-style Markdown links and images in tracked files.
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["markdown-it-py==4.3.0", "mdurl==0.1.2"]
+# ///
+"""Check local links, images and reference definitions in tracked Markdown files.
 
-Also check local destinations in raw HTML <a href> and <img src> attributes.
-Use Markdown headings, HTML IDs and named anchors as fragment targets.
-Skip fenced and inline code and HTML comments. List lowercase protocol keywords in the spec.
+Parse CommonMark with raw HTML, tables and strikethrough. Bare-URL autolinking
+is unnecessary because a bare URL is never a local path. Check HTML <a href>
+and <img src> and resolve fragments against headings, IDs and named anchors.
+A link in a long paragraph reports the paragraph's first line. HTML blocks
+report each tag's line. List lowercase protocol keywords in the spec.
 """
 
-import html
 from html.parser import HTMLParser
 import os
 from pathlib import Path, PurePosixPath
@@ -17,35 +22,13 @@ import sys
 import unicodedata
 from urllib.parse import unquote, urlsplit
 
+from markdown_it import MarkdownIt
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = "spec/openangel.md"
 KEYWORDS = re.compile(r"\b(?:must not|should not|must|should|shall|required|may)\b")
-
-FENCE_MARGIN = r"^(?: {0,3}>[ \t]?)* {0,3}"
-FENCE = rf"{FENCE_MARGIN}(?:(?P<backticks>`{{3,}})(?!`)[^`\n]*|(?P<tildes>~{{3,}})[^\n]*)$"
-ATX = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+|$)(.*)$")
-SETEXT = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
-ESCAPE = re.compile(r"\\([" + re.escape(string.punctuation) + r"])")
-
-LABEL_CHAR = r"\\[^\n]|[^\[\]\\\n]|\n(?![ \t]*\n)"
-LABEL = rf"(?:{LABEL_CHAR}|\[(?:{LABEL_CHAR})*\])*"
-DESTINATION = r"(?:<(?P<angle>[^<>\n]*)>|(?P<bare>(?:\\.|[^\s()<>\\]|\((?:\\.|[^()\s\\])*\))*))"
-LINK_SPACE = r"(?:[ \t]|\n(?![ \t]*\n))"
-TITLE = rf'''(?:{LINK_SPACE}+(?:"[^"]*"|'[^']*'|\([^()]*\)))?'''
-LINK = (
-    rf"(?:(?P<definition>^ {{0,3}})\[(?P<ref_label>{LABEL})\]:[ \t]*"
-    rf"|\[(?P<label>{LABEL})\]\({LINK_SPACE}*)"
-    rf"{DESTINATION}{TITLE}(?(definition)[ \t]*$|{LINK_SPACE}*\))"
-)
-REFERENCE = rf"\[(?P<ref_text>{LABEL})\](?:\[(?P<ref_id>{LABEL})\])?"
-INLINE_CODE = r"(?<!`)(?P<ticks>`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)(?P=ticks)(?!`)"
-COMMENT = r"(?P<comment><!--[\s\S]*?(?:-->|\Z))"
-INLINE_SKIP = re.compile(rf"{INLINE_CODE}|{ESCAPE.pattern}|{COMMENT}")
-DOCUMENT_TOKEN = re.compile(
-    rf"{FENCE}|{INLINE_SKIP.pattern}|{LINK}|{REFERENCE}",
-    re.MULTILINE,
-)
+MARKDOWN = MarkdownIt("commonmark").enable(["table", "strikethrough"])
 
 
 class DocumentHtml(HTMLParser):
@@ -65,112 +48,63 @@ class DocumentHtml(HTMLParser):
                 self.anchors.add(value)
 
 
-def destination(match):
-    return match["angle"] if match["angle"] is not None else match["bare"]
+def collect_html(token, line, links, anchors):
+    parser = DocumentHtml()
+    parser.feed(token.content)
+    parser.close()
+    for tag_line, target in parser.targets:
+        offset = tag_line - 1 if token.type == "html_block" else 0
+        links.append((line + offset, target))
+    anchors.update(parser.anchors)
 
 
-def reference_key(label):
-    return " ".join(label.split()).casefold()
-
-
-def mask_spans(text, spans):
-    """Remove spans while keeping the source line of every remaining character."""
+def heading_slug(inline, env, slugs):
     parts = []
-    pos = 0
-    for start, end in spans:
-        parts.extend((text[pos:start], "\n" * text.count("\n", start, end)))
-        pos = end
-    parts.append(text[pos:])
-    return "".join(parts)
+    for token in inline.children:
+        if token.type in ("text", "code_inline"):
+            parts.append(token.content)
+        elif token.type == "image":
+            alt = MARKDOWN.renderer.renderInlineAsText(token.children, MARKDOWN.options, env)
+            parts.append(alt.replace("\n", " "))
+        elif token.type == "softbreak":
+            parts.append(" ")
+
+    title = "".join(parts).strip().lower()
+    base = "".join(
+        "-" if char == " " else char
+        for char in title
+        if char in "-_ " or unicodedata.category(char)[0] in "LMN"
+    )
+    slug = base
+    suffix = 1
+    while slug in slugs:
+        slug = f"{base}-{suffix}"
+        suffix += 1
+    return slug
 
 
 def scan_document(text):
-    references = {}
-    markdown_targets = []
-    reference_uses = []
-    html_spans = []
-    heading_spans = []
-    pos = 0
-    line = 1
-    while match := DOCUMENT_TOKEN.search(text, pos):
-        start, end = match.span()
-        line += text.count("\n", pos, start)
-        fence = match["backticks"] or match["tildes"]
-        if fence:
-            closing = re.compile(rf"{FENCE_MARGIN}{fence}{fence[0]}*[ \t]*$", re.MULTILINE)
-            close = closing.search(text, end)
-            end = close.end() if close else len(text)
-            heading_spans.append((start, end))
-            html_spans.append((start, end))
-        elif match["comment"] is not None:
-            heading_spans.append((start, end))
-            html_spans.append((start, end))
-        elif match["ref_text"] is not None:
-            reference_uses.append((line, reference_key(match["ref_id"] or match["ref_text"])))
-            html_spans.extend(part.span() for part in INLINE_SKIP.finditer(text, start, end))
-        elif (target := destination(match)) is not None:
-            if match["ref_label"] is not None:
-                references.setdefault(reference_key(match["ref_label"]), target)
-                heading_spans.append((start, end))
-                label = "ref_label"
-            else:
-                markdown_targets.append((line, target))
-                label = "label"
-            # Keep HTML in the label and hide anything in the destination or title.
-            html_spans.extend(part.span() for part in INLINE_SKIP.finditer(text, *match.span(label)))
-            html_spans.append((match.end(label) + 1, end))
-        else:
-            html_spans.append((start, end))
-        pos = end
-        line += text.count("\n", start, end)
-
-    markdown_targets.extend((line, references[key]) for line, key in reference_uses if key in references)
-    links = [(line, html.unescape(ESCAPE.sub(r"\1", target))) for line, target in markdown_targets]
-    parser = DocumentHtml()
-    parser.feed(mask_spans(text, html_spans))
-    parser.close()
-    anchors = heading_slugs(mask_spans(text, heading_spans), references) | parser.anchors
-    return sorted(links + parser.targets), anchors
-
-
-def heading_slugs(text, references):
-    def visible_text(match):
-        if match["label"] is not None:
-            return match["label"]
-        if match["ref_text"] is not None:
-            key = reference_key(match["ref_id"] or match["ref_text"])
-            if key in references:
-                return match["ref_text"]
-        return match[0]
-
+    env = {}
+    tokens = MARKDOWN.parse(text, env)
+    definitions = [*env.get("references", {}).values(), *env.get("duplicate_refs", [])]
+    links = [(definition["map"][0] + 1, definition["href"]) for definition in definitions]
     slugs = set()
-    previous = ""
-    for line in text.splitlines():
-        heading = ATX.match(line)
-        if heading:
-            title = re.sub(r"(?:^|[ \t]+)#+[ \t]*$", "", heading[1])
-        elif previous.strip() and SETEXT.fullmatch(line):
-            title = previous
-        else:
-            previous = line
-            continue
-        previous = ""
-
-        title = DOCUMENT_TOKEN.sub(visible_text, title)
-        title = re.sub(r"<[^>]+>", "", title)
-        title = html.unescape(ESCAPE.sub(r"\1", title)).strip().lower()
-        base = "".join(
-            "-" if char in " \t" else char
-            for char in title
-            if char in "-_ \t" or unicodedata.category(char)[0] in "LMN"
-        )
-        slug = base
-        suffix = 1
-        while slug in slugs:
-            slug = f"{base}-{suffix}"
-            suffix += 1
-        slugs.add(slug)
-    return slugs
+    anchors = set()
+    for index, token in enumerate(tokens):
+        if token.type == "html_block":
+            collect_html(token, token.map[0] + 1, links, anchors)
+        elif token.type == "inline":
+            line = token.map[0] + 1
+            if tokens[index - 1].type == "heading_open":
+                slugs.add(heading_slug(token, env, slugs))
+            for child in token.children:
+                if child.type == "html_inline":
+                    collect_html(child, line, links, anchors)
+                elif child.type == "link_open":
+                    links.append((line, child.attrs["href"]))
+                elif child.type == "image":
+                    links.append((line, child.attrs["src"]))
+    return sorted(links), slugs | anchors
 
 
 def link_problem(source, target_url, tracked, directories, anchors):

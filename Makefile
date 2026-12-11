@@ -107,10 +107,10 @@ bento-check:
 	cd implementations/bento && pnpm exec tsc --noEmit && node --test
 
 check-docs:
-	python3 -I -B scripts/check-docs.py
+	PYTHONDONTWRITEBYTECODE=1 uv run --no-project --script scripts/check-docs.py
 
 check-schemas:
-	uv run --no-project --script scripts/check-schemas.py
+	PYTHONDONTWRITEBYTECODE=1 uv run --no-project --script scripts/check-schemas.py
 
 # Run recipient-check-reference, recipient-check-bento, recipient-check-selftest,
 # and demo-check separately.
