@@ -145,7 +145,9 @@ The company agent keeps its state in the file at `OA_STATE_PATH`. It writes the 
 
 An attempt to connect that was open when the company agent stopped is over when it starts again.
 
-The state file is text in UTF-8. While the company agent holds an answer, the answer's text is in the file as plain characters. The check looks for the text byte for byte. Its texts hold no quote and no backslash, so a file written as JSON passes, as long as it writes every other character as it is. When the contract says to delete the text, it is gone from the file, and from every other file beside it, before the response to the call that caused it, and within one second of a `useBy` that passes with no call. A company agent that is not running deletes it before it is ready again.
+By default the state file is text in UTF-8. The checker's optional `--binary-state` flag allows other bytes in this file. In either mode, the main file must contain the answer's exact UTF-8 bytes in one piece while the company agent holds it. The check's texts hold no quote and no backslash, so a file written as JSON passes if it writes every other character as it is.
+
+When the contract says to delete the text, it is gone from the file, and from every other file beside it, before the response to the call that caused it, and within one second of a `useBy` that passes with no call. A company agent that is not running deletes it before it is ready again.
 
 ## What the check does not see
 

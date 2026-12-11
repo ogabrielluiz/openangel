@@ -1,6 +1,12 @@
 mod browser;
 
-use std::{ffi::OsString, fs, path::PathBuf, process::Command, time::Duration};
+use std::{
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    time::Duration,
+};
 
 use crate::error::{FixtureError, Result};
 use chrono::{DateTime, Utc};
@@ -59,6 +65,7 @@ pub struct Company {
     secret: String,
     terms: Terms,
     file: PathBuf,
+    binary_state: bool,
     http: Client,
 }
 
@@ -86,6 +93,7 @@ impl Company {
             secret: secret.to_owned(),
             terms,
             file: state_dir.join("state"),
+            binary_state: args.binary_state,
             http,
         })
     }
@@ -241,17 +249,26 @@ impl Company {
         }
     }
 
+    fn read_state(&self, path: &Path) -> Result<Option<Vec<u8>>> {
+        let contents = match fs::read(path) {
+            Ok(contents) => contents,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        if !self.binary_state && path == self.file && std::str::from_utf8(&contents).is_err() {
+            return Err(Finding::InvalidStateEncoding.into());
+        }
+        Ok(Some(contents))
+    }
+
     pub fn text_present(&self, text: &str) -> Result<()> {
-        match fs::read_to_string(&self.file) {
-            Ok(contents) if contents.contains(text) => Ok(()),
-            Ok(_) => Err(Finding::FileMissingText.into()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                Err(Finding::FileMissingText.into())
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
-                Err(Finding::InvalidStateEncoding.into())
-            }
-            Err(error) => Err(error.into()),
+        if self
+            .read_state(&self.file)?
+            .is_some_and(|bytes| contains_text(&bytes, text))
+        {
+            Ok(())
+        } else {
+            Err(Finding::FileMissingText.into())
         }
     }
 
@@ -265,25 +282,24 @@ impl Company {
             if !entry.file_type()?.is_file() {
                 continue;
             }
-            let contents = match fs::read(entry.path()) {
-                Ok(contents) => contents,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(error.into()),
+            let Some(contents) = self.read_state(&entry.path())? else {
+                continue;
             };
-            if entry.path() == self.file && std::str::from_utf8(&contents).is_err() {
-                return Err(Finding::InvalidStateEncoding.into());
-            }
             for text in texts {
-                if contents
-                    .windows(text.len())
-                    .any(|chunk| chunk == text.as_bytes())
-                {
+                if contains_text(&contents, text) {
                     return Err(Finding::FileHolds((*text).into()).into());
                 }
             }
         }
         Ok(())
     }
+}
+
+fn contains_text(contents: &[u8], text: &str) -> bool {
+    text.is_empty()
+        || contents
+            .windows(text.len())
+            .any(|chunk| chunk == text.as_bytes())
 }
 
 #[derive(Clone, Copy)]
@@ -386,7 +402,84 @@ pub async fn expect_json(response: Response, expected: u16) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::StepError;
+    use clap::Parser;
     use serde_json::json;
+
+    fn fixture(flags: &[&str]) -> (TempDir, Company) {
+        let args = Args::try_parse_from(
+            ["check"]
+                .into_iter()
+                .chain(flags.iter().copied())
+                .chain(["--", "company"]),
+        )
+        .unwrap();
+        let directory = TempDir::new().unwrap();
+        let company = Company::new(
+            &args,
+            &directory,
+            "127.0.0.1:8000".parse().unwrap(),
+            "http://127.0.0.1:8001",
+            "company",
+            "secret",
+            Terms::default(),
+        )
+        .unwrap();
+        (directory, company)
+    }
+
+    #[tokio::test]
+    async fn the_default_state_file_must_still_be_utf8() {
+        let (_dir, company) = fixture(&[]);
+        fs::write(&company.file, b"\xffanswer").unwrap();
+        for result in [
+            company.text_present("answer"),
+            company.text_removed(&["old"]),
+        ] {
+            assert!(matches!(
+                result,
+                Err(StepError::Company(Finding::InvalidStateEncoding))
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn binary_state_requires_the_exact_answer_bytes_in_the_main_file() {
+        let (_dir, company) = fixture(&["--binary-state"]);
+        let answer = "café";
+        fs::write(&company.file, b"\xff\0caf\xc3\xa9\0\x80").unwrap();
+        company.text_present(answer).unwrap();
+        assert!(matches!(
+            company.text_removed(&[answer]),
+            Err(StepError::Company(Finding::FileHolds(_)))
+        ));
+        fs::write(&company.file, b"\xff\0caf\xe9").unwrap();
+        assert!(matches!(
+            company.text_present(answer),
+            Err(StepError::Company(Finding::FileMissingText))
+        ));
+        company.text_removed(&[answer]).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_journal_cannot_supply_a_missing_answer_or_keep_a_deleted_one() {
+        for flags in [&[][..], &["--binary-state"][..]] {
+            let (_dir, company) = fixture(flags);
+            fs::write(&company.file, "current").unwrap();
+            let journal = company.file.with_extension("journal");
+            fs::write(&journal, b"\0\xffprevious").unwrap();
+            assert!(matches!(
+                company.text_present("previous"),
+                Err(StepError::Company(Finding::FileMissingText))
+            ));
+            assert!(matches!(
+                company.text_removed(&["older", "previous"]),
+                Err(StepError::Company(Finding::FileHolds(_)))
+            ));
+            fs::write(journal, b"\xff").unwrap();
+            company.text_removed(&["previous"]).unwrap();
+        }
+    }
 
     #[test]
     fn a_sync_reply_may_hold_members_the_check_does_not_name() {

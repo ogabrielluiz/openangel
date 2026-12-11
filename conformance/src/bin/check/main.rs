@@ -24,6 +24,11 @@ struct Args {
     findings_json: bool,
     #[arg(long, default_value = ".", help = "Directory for temporary test data")]
     work_dir: PathBuf,
+    #[arg(
+        long,
+        help = "Allow a binary state file containing the exact UTF-8 answer bytes"
+    )]
+    binary_state: bool,
     #[arg(long, value_delimiter = ',', help = "Run selected steps")]
     steps: Vec<Step>,
     #[arg(long, value_delimiter = ',', value_parser = Case::parse, help = "Run selected cases")]

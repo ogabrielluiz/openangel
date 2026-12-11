@@ -36,6 +36,7 @@ make recipient-check-reference
 make recipient-check-reference CHECK_ARGS='--agent /path/to/personal-agent'
 make recipient-check-selftest
 make recipient-check CMD='./path/to/company-agent'
+make recipient-check CHECK_ARGS='--binary-state' CMD='./path/to/company-agent'
 make recipient-check-bento DELIVERY_AGENT=/path/to/bento
 ```
 
@@ -263,12 +264,19 @@ case for every fault, and a full pass from the reference with no fault set.
 ## What the check can see
 
 The check observes the four HTTP routes, company requests seen by the fixture,
-owner history, and files beside `OA_STATE_PATH`. It checks that the approved
-text appears in the UTF-8 state file while held. It checks removal from the
-state file and all regular sibling files after each observed deletion. The
+owner history, the state file at `OA_STATE_PATH` and its regular sibling files.
+The main file must be UTF-8 by default. Use `--binary-state` for a database
+that stores each answer as one contiguous sequence of UTF-8 bytes. This
+option allows other bytes around the text. Both modes require the exact text
+in the main file while held and check for its removal from that file and all
+regular sibling files, including journals, after each observed deletion. The
 clock tests inspect files before asking for the resulting state. After a
 restart, the first successful readiness response is the earliest observable
 point. A transient write between file observations can escape the check.
+
+The checker cannot inspect encrypted, compressed or split answers this way.
+It reports missing text if it cannot find the held answer. A pass says
+nothing about other copies that use a different representation.
 
 If a test adapter replaces a database with that file, the result covers only
 the file. Repeat replacement, clearing, expiry and revocation with the app's
