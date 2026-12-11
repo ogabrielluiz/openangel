@@ -330,6 +330,14 @@ pub(super) fn open_request(conn: &Connection, id: &RequestId) -> Result<Request>
         request_from_row,
     )
     .optional()?
+    .filter(|request| {
+        let details = &request.details;
+        valid_request_text(
+            details.question.as_str(),
+            details.purpose.as_str(),
+            details.account.as_str(),
+        )
+    })
     .ok_or(Failure::RequestUnavailable)
 }
 

@@ -54,6 +54,12 @@ pub(crate) struct RequestDetails {
     pub(crate) terms: Terms,
 }
 
+pub(crate) fn valid_request_text(question: &str, purpose: &str, account: &str) -> bool {
+    ![question, purpose, account]
+        .into_iter()
+        .any(holds_default_ignorable)
+}
+
 pub(crate) struct Request {
     pub(crate) id: RequestId,
     pub(crate) company: Company,

@@ -48,6 +48,87 @@ async fn only_open_sharing_pages_ask_for_a_draft_and_keep_the_first() {
 }
 
 #[tokio::test]
+async fn legacy_requests_with_invisible_text_cannot_be_shown_or_decided() {
+    for member in ["question", "purpose", "account"] {
+        let visit = Visit::sign_in(
+            Server::start_server(Script::new(&[FIRST]), Duration::from_secs(5)).await,
+        )
+        .await;
+        let http = visit.http();
+        let token = BENTO.token(http).await;
+        let browser_request = request(http, &token).await;
+        let scripted_request = request(http, &token).await;
+        let path = format!("{CONNECT}{browser_request}");
+        let shown = page(visit.get(&path).await, 200).await;
+        let historical = BENTO
+            .connect(http, &token, Terms::new(120, 120), Sharing::KeepCurrent)
+            .await;
+        let text = "Legacy\u{200b} text";
+        {
+            let database =
+                rusqlite::Connection::open(visit.server.data.path().join("openangel.sqlite"))
+                    .unwrap();
+            for id in [&browser_request, &scripted_request, &historical.request] {
+                assert_eq!(
+                    database
+                        .execute(
+                            &format!("UPDATE requests SET {member} = ?1 WHERE id = ?2"),
+                            [text, id],
+                        )
+                        .unwrap(),
+                    1
+                );
+            }
+            assert_eq!(database.execute(
+                "UPDATE history SET event = json_set(event, ?1, ?2)
+                 WHERE json_extract(event, '$.request') = ?3 AND json_extract(event, '$.kind') = 'requested'",
+                [&format!("$.{member}"), text, &historical.request],
+            ).unwrap(), 1);
+        }
+
+        let screen = visit.get(&path).await;
+        let screen_status = screen.status().as_u16();
+        let screen_text = screen.text().await.unwrap();
+        let form = format!(
+            "{}&decision=share&mode=once&keep=0",
+            checked_preview(&shown)
+        );
+        let browser = visit.post(&path, &form).await;
+        let scripted = http
+            .decide(&scripted_request, BENTO.share(Sharing::ShareOnce))
+            .await;
+        assert_eq!(
+            (screen_status, browser.status().as_u16(), scripted.status),
+            (404, 404, 404),
+            "{member}"
+        );
+        assert!(screen_text.contains("There is nothing to decide here."));
+        assert!(!screen_text.contains(text));
+        let permissions = http
+            .owner(Method::GET, "/owner/permissions", Value::Null)
+            .await
+            .expect(200);
+        let permissions = permissions.body["permissions"].as_array().unwrap();
+        assert_eq!(permissions.len(), 1);
+        assert_eq!(permissions[0]["id"], historical.id);
+        assert_eq!(permissions[0][member], text);
+        let history = http
+            .owner(Method::GET, "/owner/history", Value::Null)
+            .await
+            .expect(200);
+        assert!(
+            history.body["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|entry| entry["request"] == historical.request
+                    && entry["kind"] == "requested"
+                    && entry[member] == text)
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_failed_draft_is_never_saved_and_retries_only_by_post() {
     let too_long = "a".repeat(1001);
     for lines in [

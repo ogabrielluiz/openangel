@@ -38,10 +38,7 @@ struct RequestBody {
 
 impl RequestBody {
     fn validate(self) -> Option<RequestDetails> {
-        if [&self.question, &self.purpose, &self.account]
-            .iter()
-            .any(|member| holds_default_ignorable(member))
-        {
+        if !valid_request_text(&self.question, &self.purpose, &self.account) {
             return None;
         }
         Some(RequestDetails {
