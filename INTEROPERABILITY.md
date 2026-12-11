@@ -1,15 +1,43 @@
 # OpenAngel 0.2 interoperability results
 
-Two personal agents have been tested with both company agents in this repository:
+The repository contains a Rust personal agent and two company agents, Bento (TypeScript) and the reference recipient (Rust). The results below also cover three implementations built outside the repository.
 
-- **The Rust personal agent** in this repository.
-- **A Go personal agent** that an independent AI implementer built from the 0.2 specification, the recorded examples and a description of the test controls. The implementer had no access to the Rust personal agent or the recipient check's source. The Go agent used text entered by the person and had no drafting model. The Go agent is not in this repository. Its revisions are named below only so the results can be traced.
+- **Go personal agent.** An independent AI implementer used the 0.2 specification, the recorded examples and a description of the test controls. The implementer had no access to the Rust personal agent or the recipient check's source. The person entered the text directly.
+- **Python personal agent and Node.js lunch app.** The draft 5 follow-up paired these two new implementations with each other and with each earlier implementation of the opposite role.
 
-Results are listed newest first, by the draft tag they were run on.
+## Draft 5 follow-up (2026-12-11)
+
+Two AI implementers using the same model worked in separate projects. They were instructed to use only the specification and examples from `v0.2.0-draft.5` for protocol behavior. No operating system sandbox enforced that separation. Both submissions were frozen before the first pairing.
+
+This was an in-house test on loopback with fictional data. The SHA-256 digests of the original file manifests start with `b74ed85be800` for Python and `fb649008f6e2` for Node.js. They identify the submissions before test adapters or storage fixes.
+
+### What worked
+
+Each cell gives the final [recipient check](conformance/README.md#recipient-check) result. In each run, 32 steps used the real personal agent fixture and 39 used a scripted peer. Some steps test conventions of the test interface.
+
+| Personal agent | Reference recipient | Bento | Node.js lunch app with adapter |
+| --- | --- | --- | --- |
+| Rust, draft 5 | 71/71 | 71/71 | 71/71 |
+| Go, `c68a2e2` | 71/71 | 71/71 | 71/71 |
+| Python | 71/71 | 71/71 | 71/71 |
+
+In Chrome 159.0.8154.59 all nine pairs delivered the approved text at version 1 and the replacement at version 2. After the person stopped sharing, the first read returned no answer and the recipient reported an empty answer. All nine runs used the real owner screens. Bento and the Node.js app used their normal pages and schedulers. For the reference recipient, the driver started the connection and requested subsequent reads through the test API.
+
+In a separate run, the person shared a preference for pasta with both apps and a preference for coffee with the Node.js app alone. One edit at the Python personal agent changed pasta to soup for both apps. Coffee stayed out of Bento's answers. After the person stopped sharing with Bento, the other app received version 3. The Python agent used statements the person had selected for each app.
+
+The [personal agent check](conformance/README.md#personal-agent-check) was added after the tag. All three senders returned an explicit null answer on expiry, both on a later read and on a first read that came after `askBy` but before `decideBy`. A copy reaching `useBy` alone left the permission active.
+
+### What the first runs missed
+
+The first Node.js adapter passed 70 of 71 steps with each personal agent. It reported an already closed request as unreachable. The [test interface](conformance/TEST-INTERFACE.md) expects a valid 201 to start an attempt that closes immediately when `decideBy` has passed. Correcting the adapter resolved that step without changing the app's wire behavior.
+
+The Node.js adapter uses a UTF-8 state file and manual reads. It could not show whether the ordinary app deleted its SQLite copy. The original app cleared its screen on revocation, yet the old text remained in its open rollback journal. Five tests reproduced the problem on replacement, clearing, revocation, permission expiry and local expiry.
+
+The revised app truncated the journal on commit. All five tests passed. The Chrome runs with all three personal agents found no copy of either answer in the live database or its side files after revocation. These observations cover the files inspected at those times. They say nothing about backups or physical erasure.
 
 ## `v0.2.0-draft.5`
 
-Only the Rust personal agent was run. The Go agent was not run again.
+At tagging, only the Rust personal agent was run. The follow-up above includes the later Go and Python runs.
 
 The [recipient check](conformance/README.md) passed all 71 steps with the reference recipient and with Bento, including offline expiry. The recipient check's own test, `make recipient-check-selftest`, passed: the check caught all 194 deliberately broken cases.
 
