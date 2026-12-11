@@ -1,4 +1,30 @@
-# OpenAngel 0.2 recipient check
+# OpenAngel 0.2 checks
+
+## Personal agent check
+
+```sh
+make personal-check
+make personal-check PERSONAL_AGENT=/path/to/personal-agent
+python3 -B -m unittest discover -s conformance -p test_personal_check.py
+```
+
+Run from the repository root. The first command builds the Rust personal agent.
+The override uses the given executable and skips the Rust build. The checker
+itself uses Python 3's standard library. It obtains a token, sends requests
+and reads permissions directly on loopback. It checks that share once stays
+active after the old `useBy`, then expires with an explicit null answer and
+the original `askBy`. It also checks active with no answer, the next approved
+version and revocation. It covers these wire replies only. Browser consent and
+company-side retention are covered separately.
+
+The checker reports `FAIL` for a failed reply check and `ERROR` for a fixture
+error, including a missed timing window. Run
+`python3 -I -B conformance/personal_check.py --agent /path/to/personal-agent`
+directly for exit codes 0 (pass), 1 (failed check) and 2 (fixture error).
+See [personal agent test controls](PERSONAL-TEST-CONTROLS.md) for the launcher
+and owner API used by both checks.
+
+## Recipient check
 
 Run from the repository root.
 

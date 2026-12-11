@@ -34,6 +34,18 @@ recipient-check-selftest:
 	"$(CARGO)" build --workspace --bins
 	OA_TEST_AGENT="$(CURDIR)/target/debug/openangel-agent" "$(CARGO)" test -p openangel-conformance --test recipient -- --include-ignored --show-output --test-threads=8
 
+.PHONY: personal-check
+
+# Direct permission replies only. Set PERSONAL_AGENT to use another executable.
+personal-check: export PERSONAL_AGENT := $(value PERSONAL_AGENT)
+personal-check:
+ifeq ($(origin PERSONAL_AGENT),undefined)
+	"$(CARGO)" build --bin openangel-agent
+	python3 -I -B conformance/personal_check.py
+else
+	python3 -I -B conformance/personal_check.py --agent "$$PERSONAL_AGENT"
+endif
+
 .PHONY: serve
 
 DATA_DIR ?= data

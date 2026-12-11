@@ -16,7 +16,7 @@ Read [how it works](docs/overview.md), with the flow and the lunch example, then
 | [docs/overview.md](docs/overview.md) | How OpenAngel works, in plain words. | Informative |
 | [schema/](schema/) | JSON Schemas for each JSON message body. | Informative |
 | [examples/](examples/README.md) | Recorded exchanges between the two agents, with [the lunch example](examples/lunch-paragraph/README.md), which follows the flow in the overview. | Informative |
-| [conformance/](conformance/README.md) | The recipient check, which tests company agents. | Informative |
+| [conformance/](conformance/README.md) | Checks for company and personal agents. | Informative |
 | [implementations/](implementations/README.md) | The Rust personal agent and Bento, a TypeScript company agent. | Informative |
 | [demo/](demo/README.md) | Walkthrough scripts, screens, the Chrome check and drafting-model adapters. | Informative |
 | [proposals/](proposals/README.md) | Proposed changes to the specification. | Informative |
@@ -39,14 +39,9 @@ make demo-check
 
 The walkthrough starts the Rust personal agent and Bento on loopback with a scripted drafting model. The **drafting model** is the model a personal agent can use to write the text of an answer from the notes it holds. Scripting it means the walkthrough needs no model account. It exercises approval, a later update and revocation.
 
-To run the recipient check with the Rust reference company agent, use `make recipient-check-reference`. To run it with Bento, use `make recipient-check-bento`.
-
-To exercise the person's actual buttons in Chrome and inspect what Bento holds after each step, run `make browser-check`. [Browser check prerequisites and instructions](conformance/CHROME.md).
-
-The two checks in more detail:
-
-- The **recipient check** is a test program for company agents, which other files call recipients. It runs a real personal agent, makes the person's decisions through a test control, records what a company agent sends, and checks what it keeps and deletes. It includes a second company agent in Rust. See [conformance/README.md](conformance/README.md).
-- The **Chrome check** drives the person's actual buttons in Chrome against Bento. See [conformance/CHROME.md](conformance/CHROME.md).
+- Run `make recipient-check-reference` or `make recipient-check-bento` to check what a company agent sends, keeps and deletes. [Recipient check instructions](conformance/README.md#recipient-check).
+- In the development checkout, run `make personal-check` to check the personal agent's wire replies through expiry, answer removal, replacement and revocation using local owner test controls. [Personal check instructions and scope](conformance/README.md#personal-agent-check).
+- Run `make browser-check` to exercise the person's actual buttons in Chrome and inspect what Bento holds after each step. [Browser check prerequisites and instructions](conformance/CHROME.md).
 
 ## Contribute
 
