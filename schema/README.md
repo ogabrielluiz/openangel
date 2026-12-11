@@ -43,7 +43,7 @@ The same exchange checker runs against the recordings and synthetic cases that s
 
 ## Regular expressions
 
-Every pattern is written to read the same in Python's `re` and in ECMA-262 without the `u` flag. Each anchored pattern ends with `(?!\n)` after `$`, so a trailing line feed is refused in both. The Default_Ignorable pattern uses `\uXXXX` escapes for the Unicode 16 Basic Multilingual Plane set. The checker tests that pattern against the BMP set and checks U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A and U+E0000 to U+E0FFF in the applicable message text. The Unicode 16 list may lag a later version.
+Every pattern is written to read the same in Python's `re` and in ECMA-262 without the `u` flag. Each anchored pattern ends with `(?!\n)` after `$`, so a trailing line feed is refused in both. The `defaultIgnorableBmp` pattern uses `\uXXXX` escapes for the Unicode 16 Basic Multilingual Plane set. The checker tests it against the full BMP set and requires `visibleLine` to exclude it. The synthetic exchanges exercise representative BMP characters, the line separator U+2028 and supplementary characters through `question`, `purpose`, `account` and `answer.text` on successful exchanges. The Python sender check covers U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A and U+E0000 to U+E0FFF. The Unicode 16 list may lag a later version.
 
 ## Where the specification is silent, and the schemas are open
 

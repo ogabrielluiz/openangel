@@ -31,15 +31,19 @@
 				}
 			]
 		},
+		"defaultIgnorableBmp": {
+			"description": "Matches a string containing a Unicode 16 Default_Ignorable_Code_Point in the Basic Multilingual Plane. It uses only \\uXXXX escapes so Python re and ECMA-262 without the u flag read it the same way. The set may lag a later Unicode version.",
+			"pattern": "[\\u00AD\\u034F\\u061C\\u115F-\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0\\uFFF0-\\uFFF8]"
+		},
 		"visibleLine": {
-			"description": "A line (above) that also holds no character Unicode marks Default_Ignorable_Code_Point. Section 3 says this for question, purpose and account. Section 5, rule 4 says it for an answer text, and that rule belongs to the personal agent: a company agent MUST NOT refuse a reply because of it (section 4), so a company agent MUST NOT use this definition to refuse an answer text. The pattern uses \\uXXXX escapes for code points in the Basic Multilingual Plane only, which Python's re and ECMA-262 without the u flag read the same way. It lists the Unicode 16 set and may lag a later version. It leaves out the code points above U+FFFF: U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A and U+E0000 to U+E0FFF (the tag characters, including U+E0041). A validator cannot refuse those with this pattern. scripts/check-schemas.py checks the full set with Python.",
+			"description": "A line (above) that also holds no character Unicode marks Default_Ignorable_Code_Point. Section 3 says this for question, purpose and account. Section 5, rule 4 says it for an answer text, and that rule belongs to the personal agent: a company agent MUST NOT refuse a reply because of it (section 4), so a company agent MUST NOT use this definition to refuse an answer text. The schema excludes the BMP set through defaultIgnorableBmp. The schema leaves out U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A and U+E0000 to U+E0FFF (the tag characters, including U+E0041). scripts/check-schemas.py also checks these supplementary code points in the sender's text.",
 			"allOf": [
 				{
 					"$ref": "#/$defs/line"
 				},
 				{
 					"not": {
-						"pattern": "[\\u00AD\\u034F\\u061C\\u115F-\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0\\uFFF0-\\uFFF8]"
+						"$ref": "#/$defs/defaultIgnorableBmp"
 					}
 				}
 			]

@@ -123,23 +123,24 @@ def check_default_ignorable(schemas):
     """The BMP pattern must catch every BMP member of the set and nothing else.
     The astral members are left out of the pattern on purpose; the pattern must not catch them
     and the description of visibleLine must name them."""
-    visible = schemas[COMMON]["$defs"]["visibleLine"]
-    pattern = next(
-        (part["not"]["pattern"] for part in visible["allOf"] if "pattern" in part.get("not", {})),
-        None,
-    )
+    definitions = schemas[COMMON]["$defs"]
+    visible = definitions["visibleLine"]
+    bmp_ref = {"$ref": "#/$defs/defaultIgnorableBmp"}
+    if not any(part.get("not") == bmp_ref for part in visible.get("allOf", [])):
+        yield "visibleLine: missing exclusion of defaultIgnorableBmp"
+    pattern = definitions.get("defaultIgnorableBmp", {}).get("pattern")
     if pattern is None:
-        yield "visibleLine: missing Default_Ignorable_Code_Point pattern"
+        yield "defaultIgnorableBmp: missing pattern"
         return
     if re.search(r"\\U[0-9A-Fa-f]", pattern) or "\\u{" in pattern:
-        yield "visibleLine pattern: holds a \\U or \\u{} escape, which ECMA 262 without the u flag does not read"
+        yield "defaultIgnorableBmp: holds a \\U or \\u{} escape, which ECMA 262 without the u flag does not read"
     regex = re.compile(pattern)
     wanted = {cp for lo, hi in DI_BMP for cp in range(lo, hi + 1)}
     for cp in range(0x10000):
         if 0xD800 <= cp <= 0xDFFF:
             continue
         if bool(regex.search(chr(cp))) != (cp in wanted):
-            yield f"visibleLine pattern: U+{cp:04X} is {'caught' if cp not in wanted else 'missed'} against the Unicode 16 list"
+            yield f"defaultIgnorableBmp: U+{cp:04X} is {'caught' if cp not in wanted else 'missed'} against the Unicode 16 list"
             return
     text = visible["description"]
     for lo, hi in DI_ASTRAL:
@@ -148,7 +149,7 @@ def check_default_ignorable(schemas):
     for lo, hi in DI_ASTRAL:
         for cp in (lo, hi):
             if regex.search(chr(cp)):
-                yield f"visibleLine pattern: catches U+{cp:04X}, which the description says it leaves out"
+                yield f"defaultIgnorableBmp: catches U+{cp:04X}, which the description says it leaves out"
 
 
 def json_path(error):
@@ -388,6 +389,7 @@ def self_test_cases():
 
     boundaries = [cp for lo, hi in DI_ASTRAL for cp in (lo, hi)]
     for points, accepted in (
+        ([0x00AD, 0x200B, 0x2060, 0xFEFF, 0x2028], False),
         ([0xE0041, *boundaries], False),
         ([0x1BCA4, 0x1D172, 0x1D17B, 0xE1000], True),
     ):
