@@ -29,7 +29,7 @@ pub(crate) fn router(
     let owner = Owner::new(store.clone());
     oauth::router(store.tokens())
         .merge(permissions::router(store.company()))
-        .merge(owner::router(owner))
+        .merge(owner::router(owner, test_actions))
         .merge(browser::router(
             store.clone(),
             origin.url(),
@@ -42,7 +42,7 @@ pub(crate) fn router(
             ProblemError::generic(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed.")
         })
         .layer(middleware::from_fn_with_state(
-            (store.clone(), test_actions),
+            store.clone(),
             owner::authorize,
         ))
         .layer(middleware::from_fn(privacy_headers))

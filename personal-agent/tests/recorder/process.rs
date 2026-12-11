@@ -469,6 +469,39 @@ async fn scripted_decisions_require_startup_opt_in() {
 }
 
 #[tokio::test]
+async fn only_the_scripted_decision_post_changes_with_test_actions() {
+    for enabled in [true, false] {
+        let directory = scratch();
+        let agent = launch_with(directory.path(), &[], enabled).await;
+        let token = BENTO.token(&agent.http).await;
+        let request = request(&agent.http, &token).await;
+        let path = format!("/owner/requests/{request}");
+        let oversized = Value::String("x".repeat(64 * 1024 + 1));
+
+        agent
+            .http
+            .owner(Method::GET, &path, Value::Null)
+            .await
+            .expect(200);
+        agent
+            .http
+            .owner(Method::POST, &path, oversized.clone())
+            .await
+            .problem(if enabled { 413 } else { 404 });
+        agent
+            .http
+            .owner(Method::POST, &format!("{path}/extra"), oversized.clone())
+            .await
+            .problem(404);
+        agent
+            .http
+            .owner(Method::POST, "/owner/notes", oversized)
+            .await
+            .problem(413);
+    }
+}
+
+#[tokio::test]
 async fn scripted_decisions_require_a_loopback_origin() {
     let directory = scratch();
     let child = command(directory.path(), &["--origin", "https://agent.example"])

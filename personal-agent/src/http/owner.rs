@@ -5,7 +5,7 @@ use axum::{
         rejection::{PathRejection, QueryRejection},
     },
     http::StatusCode,
-    middleware::Next,
+    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
@@ -52,11 +52,20 @@ async fn list_permissions(
         .into_response())
 }
 
-pub(super) fn router(owner: Owner) -> Router {
+#[derive(Clone)]
+struct ScriptedDecision;
+
+pub(super) fn router(owner: Owner, test_actions: bool) -> Router {
+    let decision = if test_actions {
+        post(decide)
+            .layer(Extension(ScriptedDecision))
+            .layer(middleware::from_fn(limit_body))
+    } else {
+        post(|| async { ProblemError::generic(StatusCode::NOT_FOUND, "Endpoint not found.") })
+    };
     Router::new()
         .route("/owner/clients", post(register))
         .route("/owner/notes", get(notes).post(add_note))
-        .route("/owner/requests/{request}", get(show_request).post(decide))
         .route(
             "/owner/answers/{permission_id}",
             get(versions).post(revise).delete(withdraw),
@@ -64,13 +73,24 @@ pub(super) fn router(owner: Owner) -> Router {
         .route("/owner/permissions", get(list_permissions))
         .route("/owner/permissions/{id}", delete(revoke))
         .route("/owner/history", get(history))
+        .route_layer(middleware::from_fn(limit_body))
+        .route(
+            "/owner/requests/{request}",
+            get(show_request)
+                .layer(middleware::from_fn(limit_body))
+                .merge(decision),
+        )
         .with_state(owner)
 }
 
 const OWNER_BODY_LIMIT: usize = 64 * 1024;
 
+async fn limit_body(request: Request, next: Next) -> Result<Response, ProblemError> {
+    limit_request_body(request, next, OWNER_BODY_LIMIT).await
+}
+
 pub(super) async fn authorize(
-    State((store, test_actions)): State<(Store, bool)>,
+    State(store): State<Store>,
     mut request: Request,
     next: Next,
 ) -> Result<Response, ProblemError> {
@@ -81,17 +101,8 @@ pub(super) async fn authorize(
     let change = store
         .authorize_owner(token)
         .ok_or_else(ProblemError::invalid_token)?;
-    if !test_actions
-        && request.method() == axum::http::Method::POST
-        && request.uri().path().starts_with("/owner/requests/")
-    {
-        return Err(ProblemError::generic(
-            StatusCode::NOT_FOUND,
-            "Endpoint not found.",
-        ));
-    }
     request.extensions_mut().insert(change);
-    limit_request_body(request, next, OWNER_BODY_LIMIT).await
+    Ok(next.run(request).await)
 }
 
 #[derive(Deserialize)]
@@ -191,6 +202,7 @@ enum DecisionBody {
 async fn decide(
     State(owner): State<Owner>,
     Extension(change): Extension<Change>,
+    Extension(_scripted): Extension<ScriptedDecision>,
     path: Result<Path<String>, PathRejection>,
     input: Request,
 ) -> Result<Response, ProblemError> {
