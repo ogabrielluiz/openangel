@@ -7,18 +7,20 @@ The schemas use JSON Schema draft 2020-12. Their `$id` values are plain file nam
 | File | Message |
 | --- | --- |
 | [`token-response.schema.json`](token-response.schema.json) | `POST /openangel/token`, 200 |
-| [`token-error.schema.json`](token-error.schema.json) | `POST /openangel/token`, 400 or 401 |
-| [`permission-request.schema.json`](permission-request.schema.json) | `POST /openangel/permissions`, request body |
+| [`token-error.schema.json`](token-error.schema.json) | `POST /openangel/token`, any 4xx |
+| [`permission-request.schema.json`](permission-request.schema.json) | `POST /openangel/permissions` request body, when the response is 201 |
 | [`permission-created.schema.json`](permission-created.schema.json) | `POST /openangel/permissions`, 201 |
 | [`permission-read.schema.json`](permission-read.schema.json) | `GET /openangel/permissions/{id}`, 200 |
-| [`problem-details.schema.json`](problem-details.schema.json) | `POST /openangel/permissions`, 400, 401 or 429, and `GET /openangel/permissions/{id}`, 401 or 404 |
+| [`problem-details.schema.json`](problem-details.schema.json) | `POST /openangel/permissions` and `GET /openangel/permissions/{id}`, any 4xx or 5xx |
 | [`common.schema.json`](common.schema.json) | No message. Definitions the others use: handle, time, line, period. |
 
 ## What the schemas are checked against
 
 Run `make check-schemas` to check the seven required schema files, the recorded exchanges and the script's synthetic exchanges. [`scripts/check-schemas.py`](../scripts/check-schemas.py) checks each schema file for draft 2020-12 validity and its informative notice. It requires at least one recording in [`examples/lunch-paragraph/wire/`](../examples/lunch-paragraph/README.md).
 
-The checker uses the request method and path, the message direction and the response status to select the expected body. The table above includes every JSON-body position the check recognizes. A token request must carry a form string. A permission read request must carry no body, recorded as null or an omitted member. An unmatched method, path or status fails. Every expected JSON body goes through its validator, which refuses strings, null and omitted bodies.
+The checker matches the request method and path, then accepts the success status for that route or a 4xx or 5xx. Any other method, path or status fails, including redirects. Every body covered by the table goes through its schema validator and must be an object. On a token 5xx the response body can be any JSON object or absent. The checker applies no response schema in that case because the specification is silent.
+
+A successful token request must carry a form string. A token request that receives a 4xx or 5xx may carry a form string, including an empty one, or omit its body. A permission request that receives a 4xx or 5xx may carry any JSON value or omit its body. The checker accepts these request shapes without checking whether a particular request caused the refusal. A permission read request always carries no body, recorded as null or an omitted member.
 
 | Schema | Recorded exchanges |
 | --- | --- |
@@ -50,4 +52,4 @@ Every pattern is written to read the same in Python's `re` and in ECMA-262 witho
 - A number written with a fraction, such as `1.0`: JSON Schema `integer` accepts it. The specification says "whole" and does not say whether this form counts.
 - `token_type` accepts any case. Problem details allow every member to be omitted and a `status` from 100 to 599.
 
-The token success schema uses a nonnegative `expires_in` as in RFC 6749 appendix A.14. The token error schema checks the character sets of `error`, `error_description` and `error_uri` defined by RFC 6749 section 5.2 and appendix A.7–A.9.
+The token success schema uses a nonnegative `expires_in` as in RFC 6749 appendix A.14. The token error schema checks the character sets of `error`, `error_description` and `error_uri` defined by RFC 6749 section 5.2 and appendix A.7–A.9. The `error_uri` check allows an empty reference and checks percent escapes. It leaves the rest of the RFC 3986 URI-reference grammar unchecked.

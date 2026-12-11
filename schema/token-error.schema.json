@@ -20,9 +20,9 @@
 			"pattern": "^[\\u0020-\\u0021\\u0023-\\u005B\\u005D-\\u007E]+$(?!\\n)"
 		},
 		"error_uri": {
-			"description": "Section 2 (RFC 6749, section 5.2 and appendix A.9): optional URI reference about the error. The pattern checks the allowed nonempty ASCII character set, which excludes spaces.",
+			"description": "Section 2 (RFC 6749, section 5.2 and appendix A.9): optional URI reference about the error. The pattern allows an empty reference, checks the allowed ASCII character set, and requires two hexadecimal digits after each percent sign. It does not check the full RFC 3986 URI-reference grammar.",
 			"type": "string",
-			"pattern": "^[\\u0021\\u0023-\\u005B\\u005D-\\u007E]+$(?!\\n)"
+			"pattern": "^(?:[\\u0021\\u0023-\\u0024\\u0026-\\u005B\\u005D-\\u007E]|%[0-9A-Fa-f]{2})*$(?!\\n)"
 		}
 	}
 }

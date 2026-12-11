@@ -34,14 +34,11 @@ PERMISSION_CREATED = "permission-created.schema.json"
 PERMISSION_READ = "permission-read.schema.json"
 PROBLEM_DETAILS = "problem-details.schema.json"
 
-# The request body kind, then the response schemas by status.
+# Request body kind and the only success status and body for each route.
 BODY_RULES = {
-    ("POST", TOKEN): ("form", {200: TOKEN_RESPONSE, 400: TOKEN_ERROR, 401: TOKEN_ERROR}),
-    ("POST", PERMISSIONS): (
-        PERMISSION_REQUEST,
-        {201: PERMISSION_CREATED, 400: PROBLEM_DETAILS, 401: PROBLEM_DETAILS, 429: PROBLEM_DETAILS},
-    ),
-    ("GET", PERMISSION): (None, {200: PERMISSION_READ, 401: PROBLEM_DETAILS, 404: PROBLEM_DETAILS}),
+    ("POST", TOKEN): ("form", 200, TOKEN_RESPONSE),
+    ("POST", PERMISSIONS): (PERMISSION_REQUEST, 201, PERMISSION_CREATED),
+    ("GET", PERMISSION): (None, 200, PERMISSION_READ),
 }
 REQUIRED_SCHEMAS = {
     COMMON, TOKEN_RESPONSE, TOKEN_ERROR, PERMISSION_REQUEST, PERMISSION_CREATED, PERMISSION_READ, PROBLEM_DETAILS,
@@ -167,21 +164,35 @@ def exchange_problems(request, response, validators):
     route = PERMISSION if PERMISSION_PATH.fullmatch(path) else path
     method, status = request["method"], response.get("status")
     rule = BODY_RULES.get((method, route))
-    if rule is None or status not in rule[1]:
+    if rule is None or type(status) is not int or not (status == rule[1] or 400 <= status < 600):
         yield f"no matching exchange: {method} {request['path']} {status}"
         return
-    request_kind, responses = rule
+    request_kind, success_status, response_kind = rule
+    if status != success_status:
+        if route == TOKEN:
+            request_kind = "optional form"
+            response_kind = TOKEN_ERROR if status < 500 else "optional object"
+        else:
+            response_kind = PROBLEM_DETAILS
+            if route == PERMISSIONS:
+                request_kind = "any JSON"
+
     for side, kind, message in (
         ("request", request_kind, request),
-        ("response", responses[status], response),
+        ("response", response_kind, response),
     ):
         body = message.get("body", MISSING)
+        if kind == "any JSON":
+            continue
         if kind is None:
             if body is not MISSING and body is not None:
                 yield f"{side}.body: expected no body"
-        elif kind == "form":
-            if not isinstance(body, str):
+        elif kind in ("form", "optional form"):
+            if not (isinstance(body, str) or (kind == "optional form" and body is MISSING)):
                 yield f"{side}.body: expected a form string"
+        elif kind == "optional object":
+            if body is not MISSING and not isinstance(body, dict):
+                yield f"{side}.body: expected a JSON object or no body"
         else:
             errors = sorted(validators[kind].iter_errors(body), key=json_path)
             for error in errors:
@@ -242,8 +253,9 @@ NEGATIVE = [
     (TOKEN_ERROR, "error has a trailing line feed", {"error": "invalid_request\n"}),
     (TOKEN_ERROR, "error_description is empty", {"error": "invalid_request", "error_description": ""}),
     (TOKEN_ERROR, "error_description has a trailing line feed", {"error": "invalid_request", "error_description": "Wrong grant\n"}),
-    (TOKEN_ERROR, "error_uri is empty", {"error": "invalid_request", "error_uri": ""}),
     (TOKEN_ERROR, "error_uri has a space", {"error": "invalid_request", "error_uri": "https://example.com/bad grant"}),
+    (TOKEN_ERROR, "error_uri has a bare percent", {"error": "invalid_request", "error_uri": "%"}),
+    (TOKEN_ERROR, "error_uri has a malformed percent escape", {"error": "invalid_request", "error_uri": "%zz"}),
     (PROBLEM_DETAILS, "status is a string", {"status": "404"}),
     (PROBLEM_DETAILS, "body is an array", []),
 ]
@@ -255,6 +267,8 @@ POSITIVE = [
     (PERMISSION_READ, "revoked with askBy a time (specification silent)", {"status": "revoked", "question": "q", "purpose": "p", "askBy": "2026-12-01T12:15:00Z", "answer": None}),
     (TOKEN_RESPONSE, "expires_in can be zero", {"access_token": "t", "token_type": "Bearer", "expires_in": 0}),
     (TOKEN_ERROR, "RFC 6749 error detail", {"error": "invalid_request", "error_description": "Wrong grant", "error_uri": "https://example.com/bad-grant"}),
+    (TOKEN_ERROR, "error_uri is empty", {"error": "invalid_request", "error_uri": ""}),
+    (TOKEN_ERROR, "error_uri has a percent escape", {"error": "invalid_request", "error_uri": "https://example.test/a%20b"}),
     (TOKEN_RESPONSE, "token_type bearer in lower case", {"access_token": "t", "token_type": "bearer", "expires_in": 1}),
     (PROBLEM_DETAILS, "empty problem detail", {}),
     (PERMISSION_REQUEST, "period of 1 second (floor binds deployments)", {"question": "q", "purpose": "p", "account": "a", "lastsSeconds": 1, "stopWithinSeconds": 1}),
@@ -326,9 +340,51 @@ def self_test_cases():
         yield f"token request with {label} body", False, with_body(TOKEN_REQUEST, body), TOKEN_OK
     yield "unknown route", False, {**ASK_REQUEST, "path": "/openangel/unknown"}, ASK_OK
     yield "wrong method", False, {**ASK_REQUEST, "method": "GET"}, ASK_OK
-    yield "unlisted create status", False, ASK_REQUEST, {"status": 200, "body": {}}
-    yield "unlisted read status", False, READ_REQUEST, {"status": 201, "body": {}}
-    yield "unlisted token status", False, TOKEN_REQUEST, {"status": 201, "body": {"error": "invalid_request"}}
+    for request, ok, wrong_success in (
+        (ASK_REQUEST, ASK_OK, 200), (READ_REQUEST, READ_OK, 201), (TOKEN_REQUEST, TOKEN_OK, 201),
+    ):
+        for status in (100, wrong_success, 302):
+            yield f"{request['path']} status {status}", False, request, {**ok, "status": status}
+
+    for status, title in ((500, "Internal Server Error"), (503, "Service Unavailable")):
+        problem = {"status": status, "body": {"status": status, "title": title}}
+        yield f"read {status} with a problem detail", True, READ_REQUEST, problem
+        for label, body in (("string", "oops"), ("missing", MISSING)):
+            yield f"read {status} with a {label} body", False, READ_REQUEST, with_body(problem, body)
+    for status in (418, 429, 599):
+        problem = {"status": status, "body": {"status": status}}
+        yield f"create {status} with a problem detail", True, ASK_REQUEST, problem
+    yield "create 429 with an array body", False, ASK_REQUEST, {"status": 429, "body": []}
+
+    token_error = {"status": 429, "body": {"error": "invalid_request"}}
+    yield "token 429 with an OAuth error", True, TOKEN_REQUEST, token_error
+    yield "token 429 without an OAuth error", False, TOKEN_REQUEST, with_body(token_error, {})
+    for label, body, accepted in (
+        ("problem detail", {"status": 500, "title": "Internal Server Error"}, True),
+        ("unchecked object", {"status": "not a number"}, True),
+        ("missing body", MISSING, True),
+        ("string body", "oops", False),
+    ):
+        yield f"token 500 with {label}", accepted, TOKEN_REQUEST, with_body({"status": 500}, body)
+
+    ask_error = {"status": 400, "body": {"status": 400, "title": "Bad Request"}}
+    for label, body in (
+        ("lastsSeconds is 0", {**ASK, "lastsSeconds": 0}),
+        ("null body", None), ("string body", "oops"), ("missing body", MISSING),
+    ):
+        # The invalid forms above are also tested against 201 by the request schema cases.
+        yield f"refused create with {label}", True, with_body(ASK_REQUEST, body), ask_error
+    for label, body, accepted in (
+        ("empty form", "", True), ("missing body", MISSING, True),
+        ("object body", {}, False), ("null body", None, False),
+    ):
+        yield f"refused token with {label}", accepted, with_body(TOKEN_REQUEST, body), token_error
+    read_error = {"status": 404, "body": {"status": 404}}
+    for label, body, accepted in (
+        ("null body", None, True), ("missing body", MISSING, True),
+        ("string body", "oops", False), ("object body", {}, False),
+    ):
+        yield f"refused read with {label}", accepted, with_body(READ_REQUEST, body), read_error
 
     boundaries = [cp for lo, hi in DI_ASTRAL for cp in (lo, hi)]
     for points, accepted in (
