@@ -21,6 +21,12 @@ ACCOUNT = "ana@mail.example"
 DRAFT = ("I like Thai curries and noodle soups for lunch.", "I usually enjoy extra heat.")
 
 
+def browser_agent_env():
+    env = os.environ.copy()
+    env.pop("OPENANGEL_TEST_ACTIONS", None)
+    return env
+
+
 class ReturnPage(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         message = b"Back at Bento.\n"
@@ -161,7 +167,7 @@ def main():
             "--data-dir", data, "--draft-file", draft_file]
     with Bento(("::1", 0), ReturnPage) as bento, log.open("w") as output:
         threading.Thread(target=bento.serve_forever, daemon=True).start()
-        with subprocess.Popen(args, stdout=output, stderr=output) as process:
+        with subprocess.Popen(args, stdout=output, stderr=output, env=browser_agent_env()) as process:
             try:
                 agent = Agent(f"http://{listen_address(process, log)}")
                 agent.owner = (data / "owner-token").read_text(encoding="utf-8").strip()

@@ -20,7 +20,7 @@ from playwright.sync_api import Error as BrowserError, expect, sync_playwright
 
 from demo_model import scripted_model
 from demo_support import Browser, NOTES, SOUPS, bento_address, require, stop, wait_for
-from screens import ACCOUNT, QUESTION, ROOT
+from screens import ACCOUNT, QUESTION, ROOT, browser_agent_env
 
 FIRST = " ".join(NOTES[:3])
 LASTS = 12
@@ -94,7 +94,7 @@ def start_services(folder, stack, go_binary):
     if rust:
         endpoint, _ = stack.enter_context(scripted_model(fail_once=False, shared_note=False))
         args.extend(["--draft-endpoint", endpoint, "--draft-model", "browser-fixture"])
-    personal = start(stack, args)
+    personal = start(stack, args, browser_agent_env())
     ready(personal, agent + "/openangel/permissions/probe", 401)
     owner_token = (data / "owner-token").read_text().strip()
     code = (data / "sign-in-code").read_text().strip() if rust else owner_token

@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 
-from screens import Agent, ROOT, listen_address
+from screens import Agent, ROOT, browser_agent_env, listen_address
 
 NOTES = [
     "I usually order green curry for lunch.",
@@ -86,7 +86,8 @@ def main(endpoint, model, key_file):
                 "--data-dir", data, "--draft-endpoint", endpoint, "--draft-model", model]
         if key_file:
             args.extend(["--draft-key-file", key_file])
-        with log.open("w") as output, subprocess.Popen(args, stdout=output, stderr=output) as process:
+        with log.open("w") as output, subprocess.Popen(args, stdout=output, stderr=output,
+                                                       env=browser_agent_env()) as process:
             try:
                 agent = Agent(f"http://{listen_address(process, log)}")
                 agent.owner = (data / "owner-token").read_text().strip()

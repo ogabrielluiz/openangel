@@ -18,7 +18,7 @@ from urllib.request import (
     build_opener, HTTPCookieProcessor, HTTPRedirectHandler, ProxyHandler, Request,
 )
 
-from screens import ACCOUNT, PURPOSE, QUESTION, ROOT
+from screens import ACCOUNT, PURPOSE, QUESTION, ROOT, browser_agent_env
 
 DAY = 86400
 CALL_LIMIT = 300
@@ -162,7 +162,7 @@ class Demo:
         if key_file:
             args.extend(["--draft-key-file", key_file])
         self.processes = []
-        self.start(stack, "Personal agent", args, self.agent_log)
+        self.start(stack, "Personal agent", args, self.agent_log, env=browser_agent_env())
 
         def listen_address():
             self.check_processes()
