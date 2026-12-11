@@ -1,4 +1,7 @@
+use std::{fs, os::unix::fs::PermissionsExt};
+
 use chrono::TimeDelta;
+use serde_json::Value;
 
 use super::*;
 
@@ -139,6 +142,79 @@ async fn owner_token_and_browser_code_open_different_doors() {
         .owner(Method::GET, "/owner/permissions", serde_json::Value::Null)
         .await
         .expect(200);
+}
+
+#[tokio::test]
+async fn introducing_the_sign_in_code_retires_existing_sessions_once() {
+    use crate::process::{launch, launch_logged};
+
+    let directory = scratch();
+    let path = directory.path();
+    let owner_file = path.join("owner-token");
+    let code_file = path.join("sign-in-code");
+    let first = launch_logged(path, &[]).await;
+    let owner = first.owner.clone();
+    let token = BENTO.token(&first.http).await;
+    let permission = BENTO
+        .connect(
+            &first.http,
+            &token,
+            Terms::new(120, 120),
+            Sharing::KeepCurrent,
+        )
+        .await;
+    let legacy_cookie =
+        signed_in_cookie(&first.http, fs::read_to_string(&code_file).unwrap().trim()).await;
+    assert_eq!(
+        home_with_cookie(&first.http, &legacy_cookie).await.status(),
+        200
+    );
+    drop(first);
+
+    // A pre-split directory has the same session rows and only the owner credential.
+    fs::remove_file(&code_file).unwrap();
+    fs::set_permissions(&owner_file, fs::Permissions::from_mode(0o644)).unwrap();
+    let (upgraded, http, upgraded_owner) = launch(path).await;
+    let refused = home_with_cookie(&http, &legacy_cookie).await;
+    assert_eq!(refused.status(), 303);
+    assert!(
+        refused.headers()[header::LOCATION]
+            .to_str()
+            .unwrap()
+            .starts_with("/sign-in?")
+    );
+    assert_eq!(upgraded_owner, owner);
+    let permissions = http
+        .send(
+            Method::GET,
+            "/owner/permissions",
+            Some(&format!("Bearer {owner}")),
+            Value::Null,
+        )
+        .await
+        .expect(200);
+    assert_eq!(permissions.body["permissions"][0]["id"], permission.id);
+    for file in [&owner_file, &code_file] {
+        assert_eq!(
+            fs::metadata(file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+
+    let code = fs::read_to_string(&code_file).unwrap();
+    let new_cookie = signed_in_cookie(&http, code.trim()).await;
+    drop(upgraded);
+    let (_restarted, http, _) = launch(path).await;
+    assert_eq!(fs::read_to_string(&code_file).unwrap(), code);
+    assert_eq!(home_with_cookie(&http, &new_cookie).await.status(), 200);
+}
+
+async fn home_with_cookie(http: &Http, cookie: &str) -> Response {
+    http.page(Method::GET, "/")
+        .header(header::COOKIE, cookie)
+        .send()
+        .await
+        .unwrap()
 }
 
 #[tokio::test]

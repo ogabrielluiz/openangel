@@ -53,10 +53,13 @@ impl DataDir {
         let state = store::check_database(&database)?;
         store::initialize(&mut database, state)?;
         let owner_token = secret(directory, OWNER_TOKEN_FILE, || {
-            format!("oa_owner_{}", ids.opaque())
+            Ok(format!("oa_owner_{}", ids.opaque()))
         })?;
         let sign_in_code = secret(directory, SIGN_IN_CODE_FILE, || {
-            format!("oa_sign_in_{}", RandomIds.opaque())
+            // Commit the deletion before publishing the code. If publication is interrupted,
+            // the next startup can repeat the deletion before serving any browser sessions.
+            store::clear_sessions(&database).map_err(io::Error::other)?;
+            Ok(format!("oa_sign_in_{}", RandomIds.opaque()))
         })?;
         if owner_token == sign_in_code {
             return Err("The owner token and sign-in code must be different.".into());
@@ -142,7 +145,11 @@ fn private_file(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-fn secret(directory: &Path, name: &str, create: impl FnOnce() -> String) -> io::Result<String> {
+fn secret(
+    directory: &Path,
+    name: &str,
+    create: impl FnOnce() -> io::Result<String>,
+) -> io::Result<String> {
     let path = directory.join(name);
     match fs::set_permissions(&path, Permissions::from_mode(0o600)) {
         Ok(()) => {
@@ -156,7 +163,7 @@ fn secret(directory: &Path, name: &str, create: impl FnOnce() -> String) -> io::
             Ok(token)
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let token = create();
+            let token = create()?;
             let mut file = tempfile::NamedTempFile::new_in(directory)?;
             writeln!(file, "{token}")?;
             file.as_file().sync_all()?;
