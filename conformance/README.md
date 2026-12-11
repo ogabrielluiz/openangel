@@ -274,9 +274,12 @@ clock tests inspect files before asking for the resulting state. After a
 restart, the first successful readiness response is the earliest observable
 point. A transient write between file observations can escape the check.
 
-The checker cannot inspect encrypted, compressed or split answers this way.
-It reports missing text if it cannot find the held answer. A pass says
-nothing about other copies that use a different representation.
+The checker reports missing text if it cannot find the full byte sequence.
+For example, SQLite can split a long answer across database pages. In that
+case, compare the value read through the database with what the app shows
+after a restart. Record the file check failure separately. A byte search
+cannot tell whether a match belongs to a live row or an unused page. It can
+also miss encrypted, compressed or split copies.
 
 If a test adapter replaces a database with that file, the result covers only
 the file. Repeat replacement, clearing, expiry and revocation with the app's

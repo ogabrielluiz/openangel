@@ -13,7 +13,7 @@ This was an in-house test on loopback with fictional data. The SHA-256 digests o
 
 ### What worked
 
-Each cell gives the final [recipient check](conformance/README.md#recipient-check) result. In each run, 32 steps used the real personal agent fixture and 39 used a scripted peer. Some steps test conventions of the test interface.
+Each cell gives the final result from the [recipient check](conformance/README.md#recipient-check) shipped with draft 5. The Node.js column uses the original submission with a test adapter that substitutes a UTF-8 file for SQLite. In each run, 32 steps used the real personal agent fixture and 39 used a scripted peer. Some steps test conventions of the test interface.
 
 | Personal agent | Reference recipient | Bento | Node.js lunch app with adapter |
 | --- | --- | --- | --- |
@@ -31,9 +31,19 @@ The [personal agent check](conformance/README.md#personal-agent-check) was added
 
 The first Node.js adapter passed 70 of 71 steps with each personal agent. It reported an already closed request as unreachable. The [test interface](conformance/TEST-INTERFACE.md) expects a valid 201 to start an attempt that closes immediately when `decideBy` has passed. Correcting the adapter resolved that step without changing the app's wire behavior.
 
-The Node.js adapter uses a UTF-8 state file and manual reads. It could not show whether the ordinary app deleted its SQLite copy. The original app cleared its screen on revocation, yet the old text remained in its open rollback journal. Five tests reproduced the problem on replacement, clearing, revocation, permission expiry and local expiry.
+Separate HTTP tests used the original and revised apps' own routes and SQLite stores. A request already closed when the 201 arrived and a browser return at the deadline both led to zero permission reads. A timely return followed by a duplicate led to one. The tests used a controlled clock and reopened the database.
 
-The revised app truncated the journal on commit. All five tests passed. The Chrome runs with all three personal agents found no copy of either answer in the live database or its side files after revocation. These observations cover the files inspected at those times. They say nothing about backups or physical erasure.
+The original app cleared its screen on revocation, yet the old text remained in its open SQLite rollback journal. Five tests reproduced the problem on replacement, clearing, revocation, permission expiry and local expiry. The adapter used in the table could not reveal it.
+
+With Node.js 26.14.0 and SQLite 3.54.1, setting the journal size limit to zero alone cleared the old bytes in all five tests. Dropping a reference to the initial record alone left the bytes in all five. The revised app made both changes. The Chrome runs with all three personal agents found no copy of either answer in the live database or its side files after revocation. These observations cover the files inspected at those times. They say nothing about backups or physical erasure.
+
+### Inspecting SQLite after draft 5
+
+The later [binary state option](conformance/README.md#what-the-check-can-see) let the test adapter use the app's own database. It still supplied the four test routes and controlled the read schedule. With both page sizes, the checker caught stale bytes in the original app after replacement, clearing, direct revocation and local expiry.
+
+The revised app passed **70 of 71 steps with the default 4 KiB pages** and **71 of 71 with 16 KiB pages** against each of the three personal agents. Two earlier runs with Python missed the two-second startup limit. Both were inconclusive. The repeat ran the Python tests first and staggered the two launches, with the same two-second limit.
+
+The one failure was `permissive-line / astral-limit`. The case sends 1,000 copies of a four-byte character. With 4 KiB pages, SQLite split the string across two pages. The app returned the correct text, but the file check failed because it looks for all 4,000 bytes in one piece. A separate test read the complete value from the database and through the app after a restart. After revocation, it found no complete copy of even one of those characters in the files it inspected. With a new database using 16 KiB pages, the string fit in one piece.
 
 ## `v0.2.0-draft.5`
 
