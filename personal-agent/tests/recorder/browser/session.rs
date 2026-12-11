@@ -249,3 +249,43 @@ async fn sign_in_rejects_posts_from_other_sites() {
         );
     }
 }
+
+#[tokio::test]
+async fn mixed_fetch_site_headers_are_refused_on_sign_in_and_decision() {
+    let visit = Visit::start(Script::new(&[FIRST])).await;
+    let http = visit.http();
+    let token = BENTO.token(http).await;
+    let id = request(http, &token).await;
+    let path = format!("{CONNECT}{id}");
+    let shown = page(visit.get(&path).await, 200).await;
+    let sign_in = http
+        .page(Method::POST, "/sign-in")
+        .header("sec-fetch-site", "same-origin")
+        .header("sec-fetch-site", "cross-site")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(serde_urlencoded::to_string([("code", code(&visit.server))]).unwrap())
+        .send()
+        .await
+        .unwrap();
+    let decision = http
+        .page(Method::POST, &path)
+        .header("sec-fetch-site", "same-origin")
+        .header("sec-fetch-site", "cross-site")
+        .header(header::COOKIE, &visit.cookie)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(format!(
+            "{}&decision=share&mode=once&keep=0",
+            checked_preview(&shown)
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        (sign_in.status().as_u16(), decision.status().as_u16()),
+        (403, 403)
+    );
+    assert!(!sign_in.headers().contains_key(header::SET_COOKIE));
+    http.owner(Method::GET, &format!("/owner/requests/{id}"), Value::Null)
+        .await
+        .expect(200);
+}
