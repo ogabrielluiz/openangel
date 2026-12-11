@@ -166,6 +166,10 @@ def exchange_problems(request, response, validators):
     route = PERMISSION if PERMISSION_PATH.fullmatch(path) else path
     method, status = request["method"], response.get("status")
     rule = BODY_RULES.get((method, route))
+    headers = request.get("headers", {})
+    if not isinstance(headers, dict):
+        yield "request.headers: not an object"
+        headers = {}
     if rule is None or type(status) is not int or not (status == rule[1] or 400 <= status < 600):
         yield f"no matching exchange: {method} {request['path']} {status}"
         return
@@ -177,7 +181,7 @@ def exchange_problems(request, response, validators):
         body = response.get("body")
         if isinstance(body, dict) and body.get("error") == "invalid_client" and any(
             name.lower() == "authorization" and isinstance(value, str) and re.match(r"Basic +\S", value, re.I)
-            for name, value in request.get("headers", {}).items()
+            for name, value in headers.items()
         ):
             yield f"response.status: {status} for invalid_client with Basic authentication, expected 401 (section 2)"
 
@@ -391,6 +395,7 @@ def self_test_cases():
     yield "token 429 with Basic and invalid_client", False, basic_request, {**invalid_client, "status": 429}
     yield "token 401 with Basic and invalid_client", True, basic_request, {**invalid_client, "status": 401}
     yield "token 400 with invalid_client and no Authorization", True, TOKEN_REQUEST, invalid_client
+    yield "token 400 with invalid_client and null headers", False, {**TOKEN_REQUEST, "headers": None}, invalid_client
     lowercase_basic = {**basic_request, "headers": {"authorization": "basic YmVudG86d3Jvbmc="}}
     yield "token 503 with lowercase Basic and invalid_client", False, lowercase_basic, {**invalid_client, "status": 503}
     for label, body, accepted in (
