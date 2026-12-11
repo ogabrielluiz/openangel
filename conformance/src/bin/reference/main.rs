@@ -57,9 +57,20 @@ enum Attempt {
 #[derive(Default)]
 struct Current {
     saved: Saved,
+    reading: bool,
     store_failed: bool,
     attempt: Attempt,
     other_attempts: Vec<Attempt>,
+}
+
+impl Current {
+    fn check_store(&mut self, result: Result<()>) -> Result<()> {
+        if result.is_err() {
+            self.store_failed = true;
+            self.saved = Saved::default();
+        }
+        result
+    }
 }
 
 struct Recipient {
@@ -78,16 +89,18 @@ enum FirstRead {
 }
 
 impl Recipient {
-    fn save(&self, current: &mut Current, saved: Permission) -> Result<()> {
-        if current.saved.0.as_ref() != Some(&saved) {
-            if self.faults.persist(&saved.held)
-                && let Err(error) = self.store.save(&saved)
-            {
-                current.store_failed = true;
-                current.saved = Saved::default();
-                return Err(error);
+    fn save(&self, current: &mut Current, saved: Permission, reading: bool) -> Result<()> {
+        if current.saved.0.as_ref() != Some(&saved) || current.reading != reading {
+            if self.faults.persist(&saved.held) {
+                let result = if reading {
+                    self.store.redact_during_read(&saved)
+                } else {
+                    self.store.save(&saved)
+                };
+                current.check_store(result)?;
             }
             current.saved = Saved(Some(saved));
+            current.reading = reading;
         }
         Ok(())
     }
@@ -103,7 +116,7 @@ impl Recipient {
         {
             let mut next = permission.clone();
             next.held = Held::Expired(held::Expiry::Clock);
-            self.save(current, next)?;
+            self.save(current, next, current.reading)?;
         }
         if !self.faults.ignore_decide_by
             && matches!(&current.attempt, Attempt::Browser { request, .. } | Attempt::Reading { request, .. } if request.decide_by <= now)
@@ -271,7 +284,7 @@ impl Recipient {
             ReadResult::Valid(reply) => {
                 let saved = Permission::new(permission);
                 let (saved, outcome) = self.faults.apply(&saved, Some(reply), Utc::now());
-                self.save(&mut current, saved)?;
+                self.save(&mut current, saved, false)?;
                 current.attempt = Attempt::None;
                 Ok(FirstRead::Connected(outcome))
             }
@@ -320,7 +333,17 @@ impl Recipient {
             let Some(saved) = &current.saved.0 else {
                 return Ok(Outcome::NotConnected);
             };
-            (saved.id.clone(), saved.received, saved.held.terminal())
+            let terminal = saved.held.terminal();
+            let read = (saved.id.clone(), saved.received, terminal);
+            if terminal.is_none()
+                && !self.faults.overlap_reads
+                && self.faults.skip_persist.is_none()
+            {
+                let result = self.store.begin_read(saved);
+                current.check_store(result)?;
+                current.reading = true;
+            }
+            read
         };
         let reply = self
             .faults
@@ -341,10 +364,10 @@ impl Recipient {
                 next.held = Held::Cleared;
                 (next, Outcome::Unreachable)
             }
-            _ if self.faults.trust_unusable_read => return Ok(Outcome::Unchanged),
+            _ if self.faults.trust_unusable_read => (saved.clone(), Outcome::Unchanged),
             _ => self.faults.apply(saved, None, Utc::now()),
         };
-        self.save(&mut current, next)?;
+        self.save(&mut current, next, false)?;
         Ok(outcome)
     }
 }
@@ -411,7 +434,10 @@ async fn returned(
 }
 
 async fn synchronize(State(recipient): State<Arc<Recipient>>) -> View {
-    outcome(recipient.sync().await)
+    let result = tokio::spawn(async move { recipient.sync().await })
+        .await
+        .map_err(|error| internal(error.into()))?;
+    outcome(result)
 }
 
 fn outcome(result: Result<Outcome>) -> View {

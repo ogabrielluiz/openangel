@@ -135,6 +135,36 @@ fn exact_matching_files_hold_text_only_until_use_by() {
 }
 
 #[test]
+fn clock_redaction_keeps_the_interrupted_read_abandoned() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state");
+    let facts = dir.path().join("recovery/current");
+    let store = open(&path, Some(&facts));
+    let now = Utc::now();
+    let mut permission = active(3, now);
+    store.save(&permission).unwrap();
+    let stale = fs::read(&path).unwrap();
+
+    store.begin_read(&permission).unwrap();
+    let marker = fs::read_to_string(&facts).unwrap();
+    assert!(!marker.contains(TEXT) && !marker.contains("digest"));
+    assert_eq!(fs::read(&path).unwrap(), stale);
+
+    permission.held = Held::Expired(Expiry::Clock);
+    store.redact_during_read(&permission).unwrap();
+    assert!(!fs::read_to_string(&path).unwrap().contains(TEXT));
+    assert_eq!(fs::read_to_string(&facts).unwrap(), marker);
+
+    for restore in [false, true] {
+        if restore {
+            fs::write(&path, &stale).unwrap();
+        }
+        assert!(open(&path, Some(&facts)).load(Some(now)).unwrap() == Saved::default());
+        assert!(!path.exists());
+    }
+}
+
+#[test]
 fn missing_corrupt_mismatched_or_aliased_facts_refuse_to_load() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("state");

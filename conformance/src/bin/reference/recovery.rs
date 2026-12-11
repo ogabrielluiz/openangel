@@ -37,6 +37,7 @@ struct Facts {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum HeldFacts {
     Active { digest: Hash },
+    Reading,
     Expired(Expiry),
     Cleared,
     Revoked,
@@ -47,23 +48,16 @@ fn hash(bytes: &[u8]) -> Hash {
     Sha256::digest(bytes).into()
 }
 
-impl Facts {
-    fn from_permission(registration: Hash, permission: &Permission, payload: &[u8]) -> Self {
-        let held = match permission.held {
-            Held::Active(_) => HeldFacts::Active {
+impl HeldFacts {
+    fn from_held(held: &Held, payload: &[u8]) -> Self {
+        match held {
+            Held::Active(_) => Self::Active {
                 digest: hash(payload),
             },
-            Held::Expired(expiry) => HeldFacts::Expired(expiry),
-            Held::Cleared => HeldFacts::Cleared,
-            Held::Revoked => HeldFacts::Revoked,
-            Held::None => HeldFacts::None,
-        };
-        Self {
-            format: 1,
-            registration,
-            id: permission.id.clone(),
-            received: permission.received,
-            held,
+            Held::Expired(expiry) => Self::Expired(*expiry),
+            Held::Cleared => Self::Cleared,
+            Held::Revoked => Self::Revoked,
+            Held::None => Self::None,
         }
     }
 }
@@ -250,10 +244,13 @@ impl RecoveryStore {
         else {
             return Ok(Saved::default());
         };
-        let payload = state.and_then(|_| fs::read(&self.state.path).ok());
         let held = match held {
+            HeldFacts::Reading => {
+                self.state.remove()?;
+                return Ok(Saved::default());
+            }
             HeldFacts::Active { digest } => {
-                if let Some(payload) = payload
+                if let Some(payload) = state.and_then(|_| fs::read(&self.state.path).ok())
                     && hash(&payload) == digest
                     && let Ok(saved) = Saved::decode(&payload)
                     && let Some(permission) = &saved.0
@@ -278,15 +275,11 @@ impl RecoveryStore {
         };
         let permission = Permission { id, received, held };
         let expected = permission.encode()?;
+        let payload = state.and_then(|_| fs::read(&self.state.path).ok());
         if payload.as_deref() != Some(&expected) {
             self.state.write(&expected)?;
         }
         Ok(Saved(Some(permission)))
-    }
-
-    fn write_facts(&self, permission: &Permission, payload: &[u8]) -> Result<()> {
-        let facts = Facts::from_permission(self.registration, permission, payload);
-        self.facts.write(&serde_json::to_vec(&facts)?)
     }
 
     fn invalidate_facts(&self) {
@@ -296,16 +289,40 @@ impl RecoveryStore {
             .or_else(|_| self.facts.remove());
     }
 
-    pub fn save(&self, permission: &Permission) -> Result<()> {
-        let payload = permission.encode()?;
-        if self.write_facts(permission, &payload).is_err() {
+    fn discard_state(&self) {
+        let _ = self
+            .state
+            .remove()
+            .or_else(|_| self.state.overwrite_without_text());
+    }
+
+    fn write_facts(&self, permission: &Permission, held: HeldFacts) -> Result<()> {
+        let facts = Facts {
+            format: 1,
+            registration: self.registration,
+            id: permission.id.clone(),
+            received: permission.received,
+            held,
+        };
+        if self.facts.write(&serde_json::to_vec(&facts)?).is_err() {
             self.invalidate_facts();
-            let _ = self
-                .state
-                .remove()
-                .or_else(|_| self.state.overwrite_without_text());
+            self.discard_state();
             return Err(SAVE_ERROR.into());
         }
+        Ok(())
+    }
+
+    pub fn begin_read(&self, permission: &Permission) -> Result<()> {
+        self.write_facts(permission, HeldFacts::Reading)
+    }
+
+    pub fn redact_during_read(&self, permission: &Permission) -> Result<()> {
+        self.write_state(&permission.encode()?, None)
+    }
+
+    pub fn save(&self, permission: &Permission) -> Result<()> {
+        let payload = permission.encode()?;
+        self.write_facts(permission, HeldFacts::from_held(&permission.held, &payload))?;
         if same_file(
             &self.state.metadata().ok().flatten(),
             &self.facts.metadata().ok().flatten(),
@@ -313,18 +330,16 @@ impl RecoveryStore {
             self.invalidate_facts();
             return Err(SAVE_ERROR.into());
         }
-        if self.state.write(&payload).is_err() {
-            if matches!(permission.held, Held::Active(_)) {
-                let mut fallback = permission.clone();
-                fallback.held = Held::Expired(Expiry::Clock);
-                if self.write_facts(&fallback, &[]).is_err() {
-                    self.invalidate_facts();
-                }
+        let active = matches!(permission.held, Held::Active(_)).then_some(permission);
+        self.write_state(&payload, active)
+    }
+
+    fn write_state(&self, payload: &[u8], active: Option<&Permission>) -> Result<()> {
+        if self.state.write(payload).is_err() {
+            if let Some(permission) = active {
+                let _ = self.write_facts(permission, HeldFacts::Expired(Expiry::Clock));
             }
-            let _ = self
-                .state
-                .remove()
-                .or_else(|_| self.state.overwrite_without_text());
+            self.discard_state();
             return Err(SAVE_ERROR.into());
         }
         Ok(())
