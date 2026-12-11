@@ -131,6 +131,60 @@ test('a restart with the same state file reports the same state, and an open att
 	assert.deepEqual((await again.call('POST', '/sync')).body, { outcome: 'unchanged' });
 });
 
+for (const expires of [false, true]) {
+	test(`an interrupted later read abandons the connection ${expires ? 'after clock expiry' : 'while the answer is usable'}`, async () => {
+		const clock = await withOffsetStub();
+		const patch = { BENTO_CLOCK_OFFSET_FILE: clock.file };
+		const service = await start(patch);
+		const { permission } = await connect(service);
+		const active = (await service.call('GET', '/personalization')).body;
+		const stale = fileText();
+		const gate = Promise.withResolvers<void>();
+		stub.fault('read', { kind: 'gate', open: gate.promise });
+		stub.revoke(permission);
+		const pending = service.call('POST', '/sync').then(() => 'replied', () => 'disconnected');
+		try {
+			assert.equal(await eventually(() => stub.count('read') === 2), true);
+			assert.deepEqual((await service.call('GET', '/personalization')).body, active);
+			if (expires) {
+				clock.shift(86_401);
+				assert.equal(await eventually(() => !fileText().includes(FIRST_TEXT)), true);
+			}
+			assert.equal(service.process.kill('SIGKILL'), true);
+			await stopLatest();
+			assert.equal(service.process.signalCode, 'SIGKILL');
+			assert.equal(await pending, 'disconnected');
+		} finally {
+			gate.resolve();
+		}
+
+		const requests = stub.seen.length;
+		for (const restore of [false, true]) {
+			if (restore) writeFileSync(statePath(), stale);
+			const again = await start(patch);
+			const view = (await again.call('GET', '/personalization')).body;
+			assert.equal(view['state'], 'none');
+			assert.equal(view['paragraph'], null);
+			assert.equal(fileText().includes(FIRST_TEXT), false);
+			assert.deepEqual((await again.call('POST', '/sync')).body, { outcome: 'not-connected' });
+			assert.equal(stub.seen.length, requests);
+			await stopLatest();
+		}
+	});
+}
+
+test('a completed 503 lets a still usable answer keep its exact deadline across a restart', async () => {
+	const service = await start();
+	await connect(service);
+	const before = (await service.call('GET', '/personalization')).body;
+	assert.equal(before['state'], 'active');
+	stub.fault('read', { kind: 'status', status: 503 });
+	assert.equal((await service.call('POST', '/sync')).body['outcome'], 'unreachable');
+	await stopLatest();
+	const again = await start();
+	assert.deepEqual((await again.call('GET', '/personalization')).body, before);
+});
+
 test('restoring the active state file after revocation leaves no answer or permission read', async () => {
 	const service = await start();
 	const { permission } = await connect(service);
