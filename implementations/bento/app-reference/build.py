@@ -7,7 +7,7 @@ purpose and unlike the personal agent's screens, so a person can tell at a glanc
 they are on.
 
 No page carries a script. Every value that is data goes through e().
-Run: python3 -I build.py
+Run with `python3 -I -B build.py`.
 """
 import html
 import pathlib
