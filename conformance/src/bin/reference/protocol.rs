@@ -72,6 +72,10 @@ pub enum ReadResult {
 }
 
 impl Remote {
+    pub fn registration(&self) -> [&str; 5] {
+        [&self.origin, &self.id, &self.account, QUESTION, PURPOSE]
+    }
+
     pub fn from_env(
         token_client: Client,
         read_client: Client,

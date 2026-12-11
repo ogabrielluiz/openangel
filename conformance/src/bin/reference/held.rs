@@ -1,9 +1,3 @@
-use std::{
-    fs,
-    io::{self, Write},
-    path::Path,
-};
-
 use chrono::{DateTime, Utc};
 use openangel_conformance::{HeldState, Outcome, Result};
 use serde::{Deserialize, Serialize};
@@ -70,45 +64,17 @@ struct StateFile {
     held: Held,
 }
 
-const TEMP_PREFIX: &str = ".oa-state-";
-
-fn directory(path: &Path) -> &Path {
-    path.parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."))
-}
-
 impl Saved {
-    pub fn clean_interrupted_writes(path: &Path) -> Result<()> {
-        let directory = directory(path);
-        fs::create_dir_all(directory)?;
-        for entry in fs::read_dir(directory)? {
-            let entry = entry?;
-            if entry.file_type()?.is_file()
-                && entry.file_name().to_string_lossy().starts_with(TEMP_PREFIX)
-            {
-                fs::remove_file(entry.path())?;
-            }
-        }
-        Ok(())
-    }
-
-    pub fn load(path: &Path) -> Result<Self> {
-        match fs::read(path) {
-            Ok(bytes) => {
-                let state: StateFile = serde_json::from_slice(&bytes)?;
-                match state.permission {
-                    Some(id) => Ok(Self(Some(Permission {
-                        id,
-                        received: state.received,
-                        held: state.held,
-                    }))),
-                    None if state.received == 0 && state.held == Held::None => Ok(Self::default()),
-                    None => Err("stored state has no permission id".into()),
-                }
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(error.into()),
+    pub fn decode(bytes: &[u8]) -> Result<Self> {
+        let state: StateFile = serde_json::from_slice(bytes)?;
+        match state.permission {
+            Some(id) => Ok(Self(Some(Permission {
+                id,
+                received: state.received,
+                held: state.held,
+            }))),
+            None if state.received == 0 && state.held == Held::None => Ok(Self::default()),
+            None => Err("stored state has no permission id".into()),
         }
     }
 
@@ -134,22 +100,13 @@ impl Permission {
         }
     }
 
-    pub fn write(&self, path: &Path) -> Result<()> {
-        let directory = directory(path);
-        let mut file = tempfile::Builder::new()
-            .prefix(TEMP_PREFIX)
-            .tempfile_in(directory)?;
+    pub fn encode(&self) -> Result<Vec<u8>> {
         let state = StateFile {
             permission: Some(self.id.clone()),
             received: self.received,
             held: self.held.clone(),
         };
-        serde_json::to_writer(&mut file, &state)?;
-        file.flush()?;
-        file.as_file().sync_all()?;
-        file.persist(path)?;
-        fs::File::open(directory)?.sync_all()?;
-        Ok(())
+        Ok(serde_json::to_vec(&state)?)
     }
 
     pub fn apply(

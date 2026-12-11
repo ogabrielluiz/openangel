@@ -3,6 +3,7 @@ mod faults;
 mod held;
 mod line;
 mod protocol;
+mod recovery;
 mod rules;
 mod validation;
 
@@ -28,6 +29,7 @@ use tokio::{
 use browser::{matches_session, return_params};
 use held::{Held, Permission, Saved};
 use protocol::{ReadQuery, ReadResult, Remote, Request};
+use recovery::{RecoveryStore, SAVE_ERROR};
 use rules::Rules;
 
 #[derive(Parser)]
@@ -55,12 +57,14 @@ enum Attempt {
 #[derive(Default)]
 struct Current {
     saved: Saved,
+    store_failed: bool,
     attempt: Attempt,
     other_attempts: Vec<Attempt>,
 }
 
 struct Recipient {
     file: PathBuf,
+    store: RecoveryStore,
     faults: Rules,
     current: Mutex<Current>,
     remote: Mutex<Remote>,
@@ -76,10 +80,35 @@ enum FirstRead {
 impl Recipient {
     fn save(&self, current: &mut Current, saved: Permission) -> Result<()> {
         if current.saved.0.as_ref() != Some(&saved) {
-            if self.faults.persist(&saved.held) {
-                saved.write(&self.file)?;
+            if self.faults.persist(&saved.held)
+                && let Err(error) = self.store.save(&saved)
+            {
+                current.store_failed = true;
+                current.saved = Saved::default();
+                return Err(error);
             }
             current.saved = Saved(Some(saved));
+        }
+        Ok(())
+    }
+
+    fn settle(&self, current: &mut Current) -> Result<()> {
+        if current.store_failed {
+            return Err(SAVE_ERROR.into());
+        }
+        let now = Utc::now();
+        if !self.faults.ignore_clock
+            && let Some(permission) = &current.saved.0
+            && matches!(&permission.held, Held::Active(answer) if answer.use_by <= now)
+        {
+            let mut next = permission.clone();
+            next.held = Held::Expired(held::Expiry::Clock);
+            self.save(current, next)?;
+        }
+        if !self.faults.ignore_decide_by
+            && matches!(&current.attempt, Attempt::Browser { request, .. } | Attempt::Reading { request, .. } if request.decide_by <= now)
+        {
+            current.attempt = Attempt::None;
         }
         Ok(())
     }
@@ -88,7 +117,7 @@ impl Recipient {
         let mut remote = self.remote.lock().await;
         {
             let mut current = self.current.lock().await;
-            settle(&self.file, self.faults, &mut current)?;
+            self.settle(&mut current)?;
             let starts_again = self.faults.start_without_held_text
                 && !matches!(current.saved.held(), Held::Active(_));
             if (current.saved.connected() && !starts_again)
@@ -147,7 +176,7 @@ impl Recipient {
         let mut remote = self.remote.lock().await;
         {
             let mut current = self.current.lock().await;
-            settle(&self.file, self.faults, &mut current)?;
+            self.settle(&mut current)?;
             let other_browser = current.other_attempts.iter().position(|attempt| {
                 matches!(attempt, Attempt::Browser { request, session } if
                     request.handle == handle && request.decide_by > Utc::now() && matches_session(&headers, session))
@@ -233,7 +262,7 @@ impl Recipient {
             timeout(window, exchange).await
         };
         let mut current = self.current.lock().await;
-        settle(&self.file, self.faults, &mut current)?;
+        self.settle(&mut current)?;
         if (matches!(current.attempt, Attempt::None) && !accept_late) || result.is_err() {
             current.attempt = Attempt::None;
             return Ok(FirstRead::Late);
@@ -276,7 +305,7 @@ impl Recipient {
     async fn sync_with(&self, remote: &mut Remote) -> Result<Outcome> {
         let (permission, received, terminal) = {
             let mut current = self.current.lock().await;
-            settle(&self.file, self.faults, &mut current)?;
+            self.settle(&mut current)?;
             if matches!(current.attempt, Attempt::Reading { .. })
                 && !(self.faults.prefer_over_while_waiting
                     && current.saved.held().terminal().is_some())
@@ -301,7 +330,7 @@ impl Recipient {
             return Ok(outcome);
         }
         let mut current = self.current.lock().await;
-        settle(&self.file, self.faults, &mut current)?;
+        self.settle(&mut current)?;
         let Some(saved) = &current.saved.0 else {
             return Ok(Outcome::NotConnected);
         };
@@ -320,25 +349,6 @@ impl Recipient {
     }
 }
 
-fn settle(file: &std::path::Path, rules: Rules, current: &mut Current) -> Result<()> {
-    let now = Utc::now();
-    if !rules.ignore_clock
-        && let Some(permission) = &mut current.saved.0
-        && matches!(&permission.held, Held::Active(answer) if answer.use_by <= now)
-    {
-        let mut next = permission.clone();
-        next.held = Held::Expired(held::Expiry::Clock);
-        next.write(file)?;
-        *permission = next;
-    }
-    if !rules.ignore_decide_by
-        && matches!(&current.attempt, Attempt::Browser { request, .. } | Attempt::Reading { request, .. } if request.decide_by <= now)
-    {
-        current.attempt = Attempt::None;
-    }
-    Ok(())
-}
-
 fn remaining(at: DateTime<Utc>) -> Option<Duration> {
     (at - Utc::now())
         .to_std()
@@ -350,7 +360,7 @@ type View = std::result::Result<Json<Value>, StatusCode>;
 
 async fn personalization(State(recipient): State<Arc<Recipient>>) -> View {
     let mut current = recipient.current.lock().await;
-    settle(&recipient.file, recipient.faults, &mut current).map_err(internal)?;
+    recipient.settle(&mut current).map_err(internal)?;
     let held = if recipient.faults.start_cleared && current.saved.0.is_none() {
         &Held::Cleared
     } else {
@@ -419,20 +429,21 @@ fn internal(error: openangel_conformance::Error) -> StatusCode {
 async fn main() -> Result<()> {
     let faults = Rules::new(Args::parse().break_rule);
     let file = PathBuf::from(env::var_os("OA_STATE_PATH").ok_or("missing OA_STATE_PATH")?);
-    Saved::clean_interrupted_writes(&file)?;
-    let mut current = Current {
-        saved: faults.start(Saved::load(&file)?),
+    let mut remote = faults.remote()?;
+    let store = RecoveryStore::open(&file, env::var_os("OA_FACTS_PATH"), remote.registration())?;
+    let current = Current {
+        saved: faults.start(store.load((!faults.ignore_clock).then(Utc::now))?),
         ..Current::default()
     };
-    let mut remote = faults.remote()?;
     faults.before_ready(&mut remote).await;
-    settle(&file, faults, &mut current)?;
     let recipient = Recipient {
         file,
+        store,
         faults,
         current: Mutex::new(current),
         remote: Mutex::new(remote),
     };
+    recipient.settle(&mut *recipient.current.lock().await)?;
     let recipient = Arc::new(recipient);
     let router = Router::new()
         .route("/personalization", get(personalization))
@@ -446,7 +457,10 @@ async fn main() -> Result<()> {
         result = async {
             loop {
                 sleep(Duration::from_millis(25)).await;
-                settle(&recipient.file, recipient.faults, &mut *recipient.current.lock().await)?;
+                let mut current = recipient.current.lock().await;
+                if !current.store_failed {
+                    recipient.settle(&mut current)?;
+                }
             }
             #[allow(unreachable_code)]
             Ok::<(), openangel_conformance::Error>(())
