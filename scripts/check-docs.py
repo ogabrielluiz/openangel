@@ -12,6 +12,12 @@ so raw-text elements such as <style> hide what they contain, as in a browser.
 Destinations are percent-encoded as GitHub does, without trimming them.
 A link in a long paragraph reports the paragraph's first line. HTML blocks
 report each tag's line. List lowercase protocol keywords in the spec.
+
+Known limits, for Markdown this repository does not contain: the HTML parser
+starts fresh at each Markdown block, so a raw-text element such as <style>
+that spans a blank line can show links or anchors that a browser would hide.
+YAML front matter is read as Markdown, so it can add heading anchors that
+GitHub would not.
 """
 
 from html.parser import HTMLParser
