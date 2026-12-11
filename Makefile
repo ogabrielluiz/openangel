@@ -36,7 +36,7 @@ deletion-check:
 
 recipient-check-selftest:
 	"$(CARGO)" build --workspace --bins
-	OA_TEST_AGENT="$(CURDIR)/target/debug/openangel-agent" "$(CARGO)" test -p openangel-conformance --test recipient -- --include-ignored --show-output --test-threads=8
+	OA_TEST_AGENT="$(CURDIR)/target/debug/openangel-agent" "$(CARGO)" test -p openangel-conformance --test recipient --test restores -- --include-ignored --show-output --test-threads=8
 
 .PHONY: personal-check test-personal-check
 
