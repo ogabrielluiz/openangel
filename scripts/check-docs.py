@@ -1,6 +1,11 @@
-"""Check local Markdown links and list lowercase protocol keywords."""
+"""Check inline and reference-style Markdown links and images in tracked files.
+
+Also check local destinations in raw HTML <a href> and <img src> attributes.
+Skip fenced and inline code. List lowercase protocol keywords in the spec.
+"""
 
 import html
+from html.parser import HTMLParser
 import os
 from pathlib import Path, PurePosixPath
 import posixpath
@@ -28,13 +33,30 @@ DEFINITION = re.compile(
     rf"^ {{0,3}}\[(?P<ref_id>{LABEL})\]:[ \t]*{DESTINATION}{TITLE}[ \t]*$",
     re.MULTILINE,
 )
+CODE_OR_ESCAPE = r"\\.|(?<!`)(?P<ticks>`+)(?!`).*?(?<!`)(?P=ticks)(?!`)"
 LINK_TOKEN = re.compile(
-    r"\\."
-    r"|(?<!`)(?P<ticks>`+)(?!`).*?(?<!`)(?P=ticks)(?!`)"
-    rf"|\[(?P<label>{LABEL})\]\([ \t\n]*{DESTINATION}{TITLE}[ \t\n]*\)"
+    CODE_OR_ESCAPE
+    + rf"|\[(?P<label>{LABEL})\]\([ \t\n]*{DESTINATION}{TITLE}[ \t\n]*\)"
     rf"|\[(?P<ref_text>{LABEL})\](?:\[(?P<ref_id>{LABEL})\])?",
     re.DOTALL,
 )
+HTML_LINK_TOKEN = re.compile(
+    CODE_OR_ESCAPE
+    + r"|<!--.*?-->"
+    + r"""|(?P<tag><(?i:a|img)(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>)""",
+    re.DOTALL,
+)
+
+
+class HtmlLinkAttributes(HTMLParser):
+    def __init__(self, tag):
+        super().__init__()
+        self.targets = []
+        self.feed(tag)
+
+    def handle_starttag(self, tag, attrs):
+        attribute = "href" if tag == "a" else "src"
+        self.targets.extend(value for name, value in attrs if name == attribute and value is not None)
 
 
 def outside_fences(text):
@@ -62,7 +84,7 @@ def reference_key(label):
     return " ".join(label.split()).casefold()
 
 
-def markdown_links(text, references):
+def document_links(text, references):
     line = 1
     for block in re.split(r"(\n[ \t]*\n)", text):
         for match in LINK_TOKEN.finditer(block):
@@ -71,7 +93,12 @@ def markdown_links(text, references):
                 key = reference_key(match["ref_id"] or match["ref_text"])
                 target = references.get(key)
             if target is not None:
-                yield line + block.count("\n", 0, match.start()), target
+                target_url = html.unescape(ESCAPE.sub(r"\1", target))
+                yield line + block.count("\n", 0, match.start()), target_url
+        for match in HTML_LINK_TOKEN.finditer(block):
+            if match["tag"] is not None:
+                for target in HtmlLinkAttributes(match["tag"]).targets:
+                    yield line + block.count("\n", 0, match.start()), target
         line += block.count("\n")
 
 
@@ -115,8 +142,7 @@ def heading_slugs(text, references):
     return slugs
 
 
-def link_problem(source, destination_text, tracked, directories, headings):
-    target_url = html.unescape(ESCAPE.sub(r"\1", destination_text))
+def link_problem(source, target_url, tracked, directories, headings):
     if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:|^//", target_url):
         return None
     url = urlsplit(target_url)
@@ -159,7 +185,7 @@ def main():
 
     failures = 0
     for path, (text, references) in documents.items():
-        for line, target in markdown_links(text, references):
+        for line, target in document_links(text, references):
             if problem := link_problem(path, target, tracked, directories, headings):
                 print(f"{path}:{line}: {target}: {problem}", file=sys.stderr)
                 failures += 1

@@ -9,6 +9,7 @@ These rules apply to [spec/openangel.md](../spec/openangel.md). A change to a ru
 - Write one requirement per sentence where possible.
 - Possibility is "can", not lowercase "may".
 - Lowercase "must", "should" and "may" are not used for requirements. `make check-docs` lists them.
+- `make check-docs` checks local destinations in inline and reference-style Markdown links and images, and in HTML `<a href>` and `<img src>` attributes in tracked Markdown files. It skips fenced and inline code.
 
 ## Informative parts
 
