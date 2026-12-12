@@ -1,4 +1,6 @@
 mod browser;
+#[cfg(test)]
+mod interruptions;
 mod recovery;
 
 use std::{
