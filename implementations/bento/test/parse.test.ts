@@ -9,10 +9,10 @@ import {
 	parseRequestCreated,
 	parseReturnQuery,
 	parseTokenResponse,
-} from '../src/parse.ts';
-import type { Held, Permission } from '../src/model.ts';
+} from '../../../sdks/typescript/src/core/parse.ts';
+import type { Held, Permission } from '../../../sdks/typescript/src/core/model.ts';
 import { parseStateFile, serializePermission } from '../src/state-file.ts';
-import { formatInstant, parseInstant } from '../src/time.ts';
+import { formatInstant, parseInstant } from '../../../sdks/typescript/src/core/time.ts';
 import { recordedBody, withAnswer } from '../support/wire.ts';
 
 const body = recordedBody;

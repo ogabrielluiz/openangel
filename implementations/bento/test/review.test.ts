@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { parseOrigin } from '../src/config.ts';
-import { createClient } from '../src/client.ts';
-import { isLine, parseAnswer } from '../src/parse.ts';
-import { parseInstant } from '../src/time.ts';
+import { createClient } from '../../../sdks/typescript/src/core/client.ts';
+import { isLine, parseAnswer } from '../../../sdks/typescript/src/core/parse.ts';
+import { parseInstant } from '../../../sdks/typescript/src/core/time.ts';
 import { FIRST_TEXT, SECOND_TEXT, world } from '../support/world.ts';
 import type { World } from '../support/world.ts';
 import { recordedBody, withAnswer } from '../support/wire.ts';

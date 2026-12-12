@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
-import { isRecord } from '../src/parse.ts';
-import { formatInstant } from '../src/time.ts';
+import { isRecord } from '../../../sdks/typescript/src/core/parse.ts';
+import { formatInstant } from '../../../sdks/typescript/src/core/time.ts';
 import { loadExchange, recordedCredentials, recordedToken } from './wire.ts';
 
 export type Mode = 'keepCurrent' | 'shareOnce';

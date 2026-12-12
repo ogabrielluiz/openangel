@@ -2,12 +2,12 @@ import { createHash } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import { mkdir, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
-import type { Clock } from './clock.ts';
+import type { Clock } from '../../../sdks/typescript/src/core/clock.ts';
 import type { Config } from './config.ts';
-import type { Permission } from './model.ts';
-import { isRecord } from './parse.ts';
+import type { Permission } from '../../../sdks/typescript/src/core/model.ts';
+import { isRecord } from '../../../sdks/typescript/src/core/parse.ts';
 import { parseStateFile, serializePermission } from './state-file.ts';
-import { discard, diskFile, ownedMetadata } from './store.ts';
+import { discard, diskFile, ownedMetadata } from '../../../sdks/typescript/src/core/store.ts';
 
 const RECOVERY_ERROR = 'cannot recover recipient state; check OA_STATE_PATH and OA_FACTS_PATH for a trusted pair or use a fresh pair';
 const SAVE_ERROR = 'cannot persist recipient state; restart with a trusted pair or use a fresh pair';

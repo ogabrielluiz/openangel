@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { cookieValues, setCookie } from './cookies.ts';
 
 /**
@@ -9,14 +9,6 @@ export const SESSION_COOKIE = 'bento_session';
 
 export function newSession(): string {
 	return randomBytes(24).toString('base64url');
-}
-
-function digest(value: string): string {
-	return createHash('sha256').update(value).digest('hex');
-}
-
-export function sameSession(held: string, offered: string): boolean {
-	return digest(held) === digest(offered);
 }
 
 export function sessionCookie(session: string): string {

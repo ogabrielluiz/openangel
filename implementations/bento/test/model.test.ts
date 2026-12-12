@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { applyFirstRead, applyRead, attemptEnded, attemptOpen, freshPermission, isOver, liveAttempt, report, settle } from '../src/model.ts';
-import type { AwaitingFirstRead, Attempt, Held, Permission, ReadReply } from '../src/model.ts';
+import { applyFirstRead, applyRead, attemptEnded, attemptOpen, freshPermission, isOver, liveAttempt, report, settle } from '../../../sdks/typescript/src/core/model.ts';
+import type { AwaitingFirstRead, Attempt, Held, Permission, ReadReply } from '../../../sdks/typescript/src/core/model.ts';
 
 const NOW = Date.parse('2026-12-01T12:00:00Z');
 const TOMORROW = Date.parse('2026-12-02T12:00:00Z');

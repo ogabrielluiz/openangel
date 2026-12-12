@@ -1,4 +1,4 @@
-import { createClock } from './clock.ts';
+import { createClock } from '../../../sdks/typescript/src/core/clock.ts';
 import { parseConfig } from './config.ts';
 import { startService } from './service.ts';
 

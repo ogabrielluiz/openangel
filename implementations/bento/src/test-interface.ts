@@ -1,5 +1,5 @@
-import type { Agent } from './agent.ts';
-import type { ConnectOutcome, ReturnOutcome, SyncOutcome } from './model.ts';
+import type { Agent } from '../../../sdks/typescript/src/core/agent.ts';
+import type { ConnectOutcome, ReturnOutcome, SyncOutcome } from '../../../sdks/typescript/src/core/model.ts';
 import { json } from './server.ts';
 import type { Errors, Route, Surface } from './server.ts';
 import { sessionCookie, sessionsIn } from './session.ts';

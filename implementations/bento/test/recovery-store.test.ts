@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { parseOrigin } from '../src/config.ts';
-import type { Permission } from '../src/model.ts';
+import type { Permission } from '../../../sdks/typescript/src/core/model.ts';
 import { createRecoveryStore } from '../src/recovery-store.ts';
 import { serializePermission } from '../src/state-file.ts';
 import { testClock } from '../support/clock.ts';

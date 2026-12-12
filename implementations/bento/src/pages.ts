@@ -2,7 +2,7 @@ import { html, join, NOTHING } from './html.ts';
 import type { Markup } from './html.ts';
 import type { Dish } from './menu.ts';
 import type { Pick } from './pick.ts';
-import type { Instant } from './time.ts';
+import type { Instant } from '../../../sdks/typescript/src/core/time.ts';
 
 /** What the pages say that is not about the customer's state. */
 export type Site = {

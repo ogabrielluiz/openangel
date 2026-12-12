@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
-import type { View } from '../src/agent.ts';
-import { nextRead } from '../src/scheduler.ts';
-import type { Rules } from '../src/scheduler.ts';
+import type { View } from '../../../sdks/typescript/src/core/agent.ts';
+import { nextRead } from '../../../sdks/typescript/src/core/scheduler.ts';
+import type { Rules } from '../../../sdks/typescript/src/core/scheduler.ts';
 import { app } from '../support/app.ts';
 import type { App, AppOptions } from '../support/app.ts';
 

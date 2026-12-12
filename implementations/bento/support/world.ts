@@ -1,11 +1,11 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createAgent } from '../src/agent.ts';
-import type { Agent } from '../src/agent.ts';
-import { createClient } from '../src/client.ts';
+import { createAgent } from '../../../sdks/typescript/src/core/agent.ts';
+import type { Agent } from '../../../sdks/typescript/src/core/agent.ts';
+import { createClient } from '../../../sdks/typescript/src/core/client.ts';
 import { parseOrigin } from '../src/config.ts';
-import type { PersonalAgentClient } from '../src/client.ts';
+import type { PersonalAgentClient } from '../../../sdks/typescript/src/core/client.ts';
 import { createRecoveryStore } from '../src/recovery-store.ts';
 import { testClock } from './clock.ts';
 import type { TestClock } from './clock.ts';

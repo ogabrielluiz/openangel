@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isRecord } from '../src/parse.ts';
+import { isRecord } from '../../../sdks/typescript/src/core/parse.ts';
 
 export type Exchange = {
 	readonly id: string;

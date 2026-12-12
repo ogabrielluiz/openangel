@@ -1,4 +1,4 @@
-import type { Clock, Timer } from '../src/clock.ts';
+import type { Clock, Timer } from '../../../sdks/typescript/src/core/clock.ts';
 
 export type TestClock = Clock & {
 	set(iso: string): void;

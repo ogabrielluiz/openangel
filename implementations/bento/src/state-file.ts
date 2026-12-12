@@ -1,8 +1,8 @@
-import { isHandle, isRecord, fail, ok, parseAnswer } from './parse.ts';
-import type { Parsed } from './parse.ts';
-import { isOver } from './model.ts';
-import type { Held, Permission } from './model.ts';
-import { formatInstant } from './time.ts';
+import { isHandle, isRecord, fail, ok, parseAnswer } from '../../../sdks/typescript/src/core/parse.ts';
+import type { Parsed } from '../../../sdks/typescript/src/core/parse.ts';
+import { isOver } from '../../../sdks/typescript/src/core/model.ts';
+import type { Held, Permission } from '../../../sdks/typescript/src/core/model.ts';
+import { formatInstant } from '../../../sdks/typescript/src/core/time.ts';
 
 const FORMAT = 3;
 

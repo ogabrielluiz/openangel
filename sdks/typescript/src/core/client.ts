@@ -1,4 +1,4 @@
-import type { Config } from './config.ts';
+import type { Origin } from './origin.ts';
 import { attemptEnded } from './model.ts';
 import type { Decides, ReadReply } from './model.ts';
 import { fail, ok, parsePermissionResponse, parseRequestCreated, parseTokenResponse } from './parse.ts';
@@ -12,7 +12,7 @@ export type Asking = {
 };
 
 export type ClientOptions = {
-	readonly origin: Config['origin'];
+	readonly origin: Origin;
 	readonly clientId: string;
 	readonly clientSecret: string;
 	readonly account: string;

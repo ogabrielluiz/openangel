@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { PersonalAgentClient } from './client.ts';
 import type { Clock, Timer } from './clock.ts';
 import { applyFirstRead, applyRead, isOver, liveAttempt, overOutcome, report, settle } from './model.ts';
@@ -11,7 +12,6 @@ import type {
 	SyncOutcome,
 } from './model.ts';
 import { parseReturnQuery } from './parse.ts';
-import { sameSession } from './session.ts';
 import type { Instant } from './time.ts';
 
 /** What the agent knows about its own reads. Kept in memory only. */
@@ -19,12 +19,12 @@ export type ReadLog = {
 	readonly lastEndedAt: Instant | null;
 	readonly lastAnsweredAt: Instant | null;
 	readonly lastUsable: boolean;
-	/** The last read of the permission Bento holds was answered 404: the personal agent does not know it. */
+	/** The last read of the permission the app holds was answered 404: the personal agent does not know it. */
 	readonly notFound: boolean;
 };
 
 /**
- * Bento holds a permission that stands but no text, and the personal agent answered 404 to the last read of it. It
+ * The app holds a permission that stands but no text, and the personal agent answered 404 to the last read of it. It
  * was started again with empty data, or another agent now lives at that address. Section 4 of the contract lets a
  * company stop reading a permission that keeps answering that, and the customer can only start again.
  */
@@ -72,6 +72,14 @@ export type AgentOptions = {
 export const RETRY_PAUSE_MS = 1000;
 const NO_ATTEMPT: Attempt = { kind: 'none' };
 const NO_READS: ReadLog = { lastEndedAt: null, lastAnsweredAt: null, lastUsable: true, notFound: false };
+
+function digest(value: string): string {
+	return createHash('sha256').update(value).digest('hex');
+}
+
+function sameSession(held: string, offered: string): boolean {
+	return digest(held) === digest(offered);
+}
 
 export function createAgent(options: AgentOptions): Agent {
 	const { client, save, beginRead, clock, warn } = options;

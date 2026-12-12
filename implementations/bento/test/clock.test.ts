@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { createClock, offsetMillis } from '../src/clock.ts';
-import { isRecord } from '../src/parse.ts';
+import { createClock, offsetMillis } from '../../../sdks/typescript/src/core/clock.ts';
+import { isRecord } from '../../../sdks/typescript/src/core/parse.ts';
 
 let dir = '';
 const file = () => join(dir, 'offset');

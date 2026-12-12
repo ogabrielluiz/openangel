@@ -1,5 +1,5 @@
-import { isGone } from './agent.ts';
-import type { Agent, View } from './agent.ts';
+import { isGone } from '../../../sdks/typescript/src/core/agent.ts';
+import type { Agent, View } from '../../../sdks/typescript/src/core/agent.ts';
 import { MENU, TODAYS_PICK } from './menu.ts';
 import { barePage, errorPage, lunchPage, noticeFor, settingsPage } from './pages.ts';
 import type { LunchPage, Notice, SettingsPage, Site } from './pages.ts';

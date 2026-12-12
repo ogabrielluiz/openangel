@@ -2,6 +2,8 @@
 
 OpenAngel 0.2 company agent. Node 25 runs the `.ts` files directly. There are no runtime dependencies. Start it with `node /absolute/path/to/implementations/bento/src/main.ts` from any directory, with the eight `OA_*` variables of the [test interface](../../conformance/TEST-INTERFACE.md). With `BENTO_SCHEDULER` unset, the default and what the test interface needs, it sends nothing to the personal agent until `POST /connect`, `GET /return`, `POST /sync`, or the app's own buttons ask it to, and it keeps no timer for reading. With `BENTO_SCHEDULER=on` it also reads on a schedule (see [The scheduler](#the-scheduler)).
 
+Bento imports the [shared TypeScript protocol code](../../sdks/typescript/src/core/) directly. Keep both directories together in the checkout. The packaged SDK bundles that code for apps outside this repository.
+
 **The address.** A person opens `http://` followed by the value of `OA_LISTEN_ADDR` exactly as given, for example `http://127.0.0.1:4310`, and no other name for it: `http://localhost:4310`, another port, or a name that someone has pointed at the same machine is answered 421 with `error-wrong-address`, on every route. A browser leaves out the port 80 of a URL, so with an `OA_LISTEN_ADDR` ending in `:80` the `Host` (and the `Origin` of a post) may name the address without the port, and is Bento's own too. The check sends the address as given, with `:80`, and that is Bento's own as well.
 
 Check it with `pnpm exec tsc --noEmit` and `node --test`. The unit tests can advance a test clock. Process tests also exercise real timers and shutdown.
