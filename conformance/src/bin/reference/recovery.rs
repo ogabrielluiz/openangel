@@ -20,6 +20,7 @@ const RECOVERY_ERROR: &str = "cannot recover recipient state; check OA_STATE_PAT
 pub const SAVE_ERROR: &str =
     "cannot persist recipient state; restart with a trusted pair or use a fresh pair";
 const RANDOM_LEN: usize = 12;
+const LEGACY_RANDOM_LEN: usize = 6;
 
 type Hash = [u8; 32];
 
@@ -90,47 +91,27 @@ impl DiskFile {
     }
 
     fn metadata(&self) -> Result<Option<fs::Metadata>> {
-        match fs::symlink_metadata(&self.path) {
-            Ok(metadata) if owned_file(&metadata) => Ok(Some(metadata)),
-            Ok(_) => Err(RECOVERY_ERROR.into()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error.into()),
-        }
+        file_metadata(&self.path)
     }
 
     fn write(&self, payload: &[u8]) -> Result<()> {
+        self.metadata()?;
         let mut file = tempfile::Builder::new()
             .prefix(&self.temporary_prefix)
             .rand_bytes(RANDOM_LEN)
             .suffix(".tmp")
             .tempfile_in(self.directory())?;
-        file.write_all(payload)?;
-        file.as_file().sync_all()?;
-        file.persist(&self.path)?;
-        self.sync_directory()
-    }
-
-    fn sync_directory(&self) -> Result<()> {
-        Ok(fs::File::open(self.directory())?.sync_all()?)
-    }
-
-    fn overwrite_without_text(&self) -> Result<()> {
-        if self.metadata()?.is_some() {
-            let file = fs::OpenOptions::new()
-                .write(true)
-                .truncate(true)
-                .open(&self.path)?;
-            file.sync_all()?;
+        let temporary = file.path().to_owned();
+        let result = (|| {
+            file.write_all(payload)?;
+            file.as_file().sync_all()?;
+            file.persist(&self.path)?;
+            sync_directory(&self.path)
+        })();
+        if result.is_err() {
+            let _ = discard_text(&temporary);
         }
-        Ok(())
-    }
-
-    fn remove(&self) -> Result<()> {
-        match fs::remove_file(&self.path) {
-            Ok(()) => self.sync_directory(),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error.into()),
-        }
+        result
     }
 
     fn owns_temporary(&self, path: &Path) -> bool {
@@ -142,24 +123,61 @@ impl DiskFile {
                     name.strip_prefix(&self.temporary_prefix)?
                         .strip_suffix(".tmp")
                 })
-                .is_some_and(|random| {
-                    random.len() == RANDOM_LEN && random.bytes().all(|b| b.is_ascii_alphanumeric())
-                })
+                .is_some_and(|random| random_suffix(random, RANDOM_LEN))
     }
 
-    fn clean_interrupted_writes(&self) -> Result<()> {
-        let mut removed = false;
-        for entry in fs::read_dir(self.directory())? {
-            let entry = entry?;
-            if entry.file_type()?.is_file() && self.owns_temporary(&entry.path()) {
-                fs::remove_file(entry.path())?;
-                removed = true;
-            }
-        }
-        if removed {
-            self.sync_directory()?;
-        }
-        Ok(())
+    fn entries(&self) -> Result<Vec<PathBuf>> {
+        fs::read_dir(self.directory())?
+            .map(|entry| Ok(entry?.path()))
+            .collect()
+    }
+}
+
+fn random_suffix(suffix: &str, length: usize) -> bool {
+    suffix.len() == length && suffix.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+fn legacy_temporary(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix(".oa-state-"))
+        .is_some_and(|suffix| random_suffix(suffix, LEGACY_RANDOM_LEN))
+}
+
+fn file_metadata(path: &Path) -> Result<Option<fs::Metadata>> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if owned_file(&metadata) => Ok(Some(metadata)),
+        Ok(_) => Err(RECOVERY_ERROR.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn sync_directory(path: &Path) -> Result<()> {
+    let directory = path.parent().expect("a canonical file path has a parent");
+    Ok(fs::File::open(directory)?.sync_all()?)
+}
+
+fn overwrite(path: &Path, payload: &[u8]) -> Result<()> {
+    if file_metadata(path)?.is_some() {
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(path)?;
+        file.write_all(payload)?;
+        file.sync_all()?;
+    }
+    Ok(())
+}
+
+fn discard_text(path: &Path) -> Result<()> {
+    if file_metadata(path)?.is_none() {
+        return Ok(());
+    }
+    match fs::remove_file(path) {
+        Ok(()) => sync_directory(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(_) => overwrite(path, b""),
     }
 }
 
@@ -204,6 +222,8 @@ impl RecoveryStore {
             || Path::new(&facts_name).starts_with(&state_name)
             || state.owns_temporary(&facts.path)
             || facts.owns_temporary(&state.path)
+            || legacy_temporary(&state.path)
+            || (state.directory() == facts.directory() && legacy_temporary(&facts.path))
         {
             return Err(RECOVERY_ERROR.into());
         }
@@ -236,21 +256,60 @@ impl RecoveryStore {
         } else {
             None
         };
-        self.state.clean_interrupted_writes()?;
-        self.facts.clean_interrupted_writes()?;
-        let Some(Facts {
-            id, received, held, ..
-        }) = current
-        else {
-            return Ok(Saved::default());
+        let state_entries = self.state.entries();
+        let facts_entries = self.facts.entries();
+        let state_paths = state_entries.as_deref().unwrap_or_default();
+        let facts_paths = facts_entries.as_deref().unwrap_or_default();
+        if state_paths.iter().any(|path| legacy_temporary(path)) {
+            return Err(RECOVERY_ERROR.into());
+        }
+        let temporaries = state_paths
+            .iter()
+            .filter(|path| self.state.owns_temporary(path))
+            .chain(
+                facts_paths
+                    .iter()
+                    .filter(|path| self.facts.owns_temporary(path)),
+            );
+        let Some(current) = current else {
+            return if temporaries.count() == 0 {
+                state_entries?;
+                facts_entries?;
+                Ok(Saved::default())
+            } else {
+                Err(RECOVERY_ERROR.into())
+            };
         };
+        for path in temporaries.clone() {
+            let entry = file_metadata(path)?;
+            if same_file(&state, &entry) || same_file(&facts, &entry) {
+                return Err(RECOVERY_ERROR.into());
+            }
+        }
+        let result = self.recover_state(current, state.is_some(), now);
+        let cleanup = temporaries.fold(Ok(()), |result, path| result.and(discard_text(path)));
+        cleanup?;
+        state_entries?;
+        facts_entries?;
+        result
+    }
+
+    fn recover_state(
+        &self,
+        Facts {
+            id, received, held, ..
+        }: Facts,
+        has_state: bool,
+        now: Option<DateTime<Utc>>,
+    ) -> Result<Saved> {
+        let read_payload = || has_state.then(|| fs::read(&self.state.path).ok()).flatten();
         let held = match held {
             HeldFacts::Reading => {
-                self.state.remove()?;
+                self.write_state(None, None)?;
                 return Ok(Saved::default());
             }
             HeldFacts::Active { digest } => {
-                if let Some(payload) = state.and_then(|_| fs::read(&self.state.path).ok())
+                if let Some(payload) = read_payload()
                     && hash(&payload) == digest
                     && let Ok(saved) = Saved::decode(&payload)
                     && let Some(permission) = &saved.0
@@ -275,25 +334,18 @@ impl RecoveryStore {
         };
         let permission = Permission { id, received, held };
         let expected = permission.encode()?;
-        let payload = state.and_then(|_| fs::read(&self.state.path).ok());
-        if payload.as_deref() != Some(&expected) {
-            self.state.write(&expected)?;
+        if read_payload().as_deref() != Some(&expected) {
+            self.write_state(Some(&expected), None)?;
         }
         Ok(Saved(Some(permission)))
     }
 
-    fn invalidate_facts(&self) {
-        let _ = self
-            .facts
-            .overwrite_without_text()
-            .or_else(|_| self.facts.remove());
-    }
-
-    fn discard_state(&self) {
-        let _ = self
-            .state
-            .remove()
-            .or_else(|_| self.state.overwrite_without_text());
+    fn mark_read_unresolved(&self, mut facts: Facts) {
+        facts.held = HeldFacts::Reading;
+        let _ = serde_json::to_vec(&facts)
+            .map_err(Into::into)
+            .and_then(|payload| overwrite(&self.facts.path, &payload))
+            .or_else(|_| discard_text(&self.facts.path));
     }
 
     fn write_facts(&self, permission: &Permission, held: HeldFacts) -> Result<()> {
@@ -305,8 +357,8 @@ impl RecoveryStore {
             held,
         };
         if self.facts.write(&serde_json::to_vec(&facts)?).is_err() {
-            self.invalidate_facts();
-            self.discard_state();
+            self.mark_read_unresolved(facts);
+            let _ = discard_text(&self.state.path);
             return Err(SAVE_ERROR.into());
         }
         Ok(())
@@ -317,7 +369,7 @@ impl RecoveryStore {
     }
 
     pub fn redact_during_read(&self, permission: &Permission) -> Result<()> {
-        self.write_state(&permission.encode()?, None)
+        self.write_state(Some(&permission.encode()?), None)
     }
 
     pub fn save(&self, permission: &Permission) -> Result<()> {
@@ -327,19 +379,22 @@ impl RecoveryStore {
             &self.state.metadata().ok().flatten(),
             &self.facts.metadata().ok().flatten(),
         ) {
-            self.invalidate_facts();
             return Err(SAVE_ERROR.into());
         }
         let active = matches!(permission.held, Held::Active(_)).then_some(permission);
-        self.write_state(&payload, active)
+        self.write_state(Some(&payload), active)
     }
 
-    fn write_state(&self, payload: &[u8], active: Option<&Permission>) -> Result<()> {
-        if self.state.write(payload).is_err() {
+    fn write_state(&self, payload: Option<&[u8]>, active: Option<&Permission>) -> Result<()> {
+        let result = match payload {
+            Some(payload) => self.state.write(payload),
+            None => discard_text(&self.state.path),
+        };
+        if result.is_err() {
             if let Some(permission) = active {
                 let _ = self.write_facts(permission, HeldFacts::Expired(Expiry::Clock));
             }
-            self.discard_state();
+            let _ = discard_text(&self.state.path);
             return Err(SAVE_ERROR.into());
         }
         Ok(())

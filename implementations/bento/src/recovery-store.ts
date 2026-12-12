@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { Stats } from 'node:fs';
-import { lstat, mkdir, readFile, realpath } from 'node:fs/promises';
+import { mkdir, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
 import type { Clock } from './clock.ts';
 import type { Config } from './config.ts';
 import type { Permission } from './model.ts';
 import { isRecord } from './parse.ts';
 import { parseStateFile, serializePermission } from './state-file.ts';
-import { diskFile, missing, withoutText } from './store.ts';
+import { discard, diskFile, ownedMetadata, withoutText } from './store.ts';
 
 const RECOVERY_ERROR = 'cannot recover recipient state; check OA_STATE_PATH and OA_FACTS_PATH for a trusted pair or use a fresh pair';
 const SAVE_ERROR = 'cannot persist recipient state; restart with a trusted pair or use a fresh pair';
@@ -52,15 +52,6 @@ async function canonicalFile(path: string): Promise<string> {
 	return join(await realpath(parent), basename(path));
 }
 
-async function metadata(path: string): Promise<Stats | undefined> {
-	const entry = await lstat(path).catch((error: unknown) => {
-		if (!missing(error)) throw error;
-		return undefined;
-	});
-	if (entry !== undefined && (!entry.isFile() || entry.nlink !== 1)) throw new Error(RECOVERY_ERROR);
-	return entry;
-}
-
 function sameFile(state: Stats | undefined, facts: Stats | undefined): boolean {
 	return state !== undefined && facts !== undefined && state.dev === facts.dev && state.ino === facts.ino;
 }
@@ -82,32 +73,37 @@ export async function createRecoveryStore(config: Config, clock: Clock): Promise
 		throw new Error(RECOVERY_ERROR);
 	}
 
-	async function writeFacts(fallback: Permission | null, digest: string | null): Promise<void> {
-		await facts.replace(JSON.stringify({
+	function encodeFacts(fallback: Permission | null, digest: string | null): string {
+		return JSON.stringify({
 			format: 1,
 			registration,
 			fallback: fallback === null ? null : serializePermission(fallback),
 			digest,
-		}));
-		await facts.syncDirectory();
+		});
 	}
 
-	async function writeState(payload: string | null): Promise<void> {
-		if (payload === null) return state.discard();
-		await state.replace(payload);
-		await state.syncDirectory();
-	}
-
-	async function invalidateFacts(): Promise<void> {
-		await facts.overwrite('').catch(() => facts.discard()).catch(() => undefined);
+	async function markReadUnresolved(): Promise<void> {
+		await facts.overwrite(encodeFacts(null, null)).catch(() => facts.discard()).catch(() => undefined);
 	}
 
 	async function saveFacts(fallback: Permission | null, digest: string | null): Promise<void> {
 		try {
-			await writeFacts(fallback, digest);
+			await facts.replace(encodeFacts(fallback, digest));
+			await facts.syncDirectory();
 		} catch {
-			// An old active digest must no longer authorize a restored copy.
-			await invalidateFacts();
+			await markReadUnresolved();
+			await state.discard().catch(() => undefined);
+			throw new Error(SAVE_ERROR);
+		}
+	}
+
+	async function writeState(payload: string | null, activeFallback?: Permission): Promise<void> {
+		try {
+			if (payload === null) return await state.discard();
+			await state.replace(payload);
+			await state.syncDirectory();
+		} catch {
+			if (activeFallback !== undefined) await saveFacts(activeFallback, null).catch(() => undefined);
 			await state.discard().catch(() => undefined);
 			throw new Error(SAVE_ERROR);
 		}
@@ -118,53 +114,61 @@ export async function createRecoveryStore(config: Config, clock: Clock): Promise
 		const fallback = permission === null ? null : withoutText(permission);
 		const digest = permission?.held.kind === 'active' && payload !== null ? sha256(payload) : null;
 		if (!reading) await saveFacts(fallback, digest);
-		if (sameFile(await metadata(statePath).catch(() => undefined), await metadata(factsPath).catch(() => undefined))) {
-			await invalidateFacts();
+		if (sameFile(await ownedMetadata(statePath).catch(() => undefined), await ownedMetadata(factsPath).catch(() => undefined))) {
 			throw new Error(SAVE_ERROR);
 		}
-		try {
-			await writeState(payload);
-		} catch {
-			if (!reading && digest !== null) {
-				await writeFacts(fallback, null).catch(invalidateFacts);
-			}
-			const redacted = fallback === null ? '' : serializePermission(fallback);
-			await state.overwrite(redacted).catch(() => state.discard().catch(() => undefined));
-			throw new Error(SAVE_ERROR);
-		}
+		await writeState(payload, !reading && digest !== null ? fallback ?? undefined : undefined);
 	}
 
 	async function load(): Promise<Permission | null> {
 		try {
-			const stateEntry = await metadata(statePath);
-			const factsEntry = await metadata(factsPath);
+			const stateEntry = await ownedMetadata(statePath);
+			const factsEntry = await ownedMetadata(factsPath);
 			if (sameFile(stateEntry, factsEntry)) throw new Error(RECOVERY_ERROR);
 			const hasState = stateEntry !== undefined;
 			const current = factsEntry === undefined ? undefined : decodeFacts(await readFile(factsPath), registration);
-			if (current === undefined && hasState) throw new Error(RECOVERY_ERROR);
-			await state.removeStaleTemporaries();
-			await facts.removeStaleTemporaries();
-			if (current === undefined) return null;
-
-			const payload = hasState ? await readFile(statePath).catch(() => null) : null;
-			const { fallback, digest } = current;
-			if (digest !== null) {
-				if (payload !== null && sha256(payload) === digest) {
-					const parsed = parseStateFile(payload.toString('utf8'));
-					if (
-						parsed.ok && parsed.value.held.kind === 'active' && parsed.value.held.useBy > clock.now() &&
-						parsed.value.id === fallback?.id && parsed.value.received === fallback.received
-					) return parsed.value;
-				}
-				await save(fallback, false);
-			} else {
-				const expected = fallback === null ? null : serializePermission(fallback);
-				if (expected === null ? hasState : !payload?.equals(Buffer.from(expected))) await writeState(expected);
+			const listings = await Promise.allSettled([state.temporaryPaths(), facts.temporaryPaths()]);
+			const incomplete = listings.some((listing) => listing.status === 'rejected');
+			const temporaries = listings.flatMap((listing) => listing.status === 'fulfilled' ? listing.value : []);
+			if (current === undefined) {
+				if (hasState || incomplete || temporaries.length > 0) throw new Error(RECOVERY_ERROR);
+				return null;
 			}
-			return fallback;
+			const temporaryEntries = await Promise.all(temporaries.map(ownedMetadata));
+			if (temporaryEntries.some((entry) => sameFile(stateEntry, entry) || sameFile(factsEntry, entry))) {
+				throw new Error(RECOVERY_ERROR);
+			}
+			try {
+				return await recoverState(current, hasState);
+			} finally {
+				const cleanup = await Promise.allSettled(temporaries.map(discard));
+				if (incomplete || cleanup.some((result) => result.status === 'rejected')) throw new Error(RECOVERY_ERROR);
+			}
 		} catch {
 			throw new Error(RECOVERY_ERROR);
 		}
+	}
+
+	async function recoverState({ fallback, digest }: Facts, hasState: boolean): Promise<Permission | null> {
+		if (fallback === null) {
+			if (hasState) await writeState(null);
+			return null;
+		}
+		const payload = hasState ? await readFile(statePath).catch(() => null) : null;
+		if (digest !== null) {
+			if (payload !== null && sha256(payload) === digest) {
+				const parsed = parseStateFile(payload.toString('utf8'));
+				if (
+					parsed.ok && parsed.value.held.kind === 'active' && parsed.value.held.useBy > clock.now() &&
+					parsed.value.id === fallback.id && parsed.value.received === fallback.received
+				) return parsed.value;
+			}
+			await save(fallback, false);
+		} else {
+			const expected = serializePermission(fallback);
+			if (!payload?.equals(Buffer.from(expected))) await writeState(expected);
+		}
+		return fallback;
 	}
 	return { load, save, beginRead: () => saveFacts(null, null) };
 }

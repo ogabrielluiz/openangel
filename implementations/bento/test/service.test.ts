@@ -289,6 +289,7 @@ test('a failed facts save drops the answer and refuses to serve it after a resto
 	const { permission } = await connect(service);
 	const stale = fileText();
 	stub.revoke(permission);
+	const reads = stub.count('read');
 	chmodSync(root, 0o500);
 	try {
 		assert.equal((await service.call('POST', '/sync')).status, 500);
@@ -299,8 +300,54 @@ test('a failed facts save drops the answer and refuses to serve it after a resto
 	}
 	await stopLatest();
 	writeFileSync(statePath(), stale);
-	await expectRecoveryRefusal(patch);
+	const restarted = await start(patch);
+	const view = (await restarted.call('GET', '/personalization')).body;
+	assert.equal(view['state'], 'none');
+	assert.equal(view['paragraph'], null);
+	assert.equal(existsSync(statePath()), false);
+	assert.equal(stub.count('read'), reads);
 });
+
+for (const factsWritable of [true, false]) {
+	test(`storage failure stops serving when the state cannot be redacted and the facts file is ${factsWritable ? 'writable' : 'read-only'}`, async () => {
+		const root = join(dir, 'recovery');
+		const factsPath = join(root, 'current');
+		const patch = { OA_FACTS_PATH: factsPath };
+		const service = await start(patch);
+		const { permission } = await connect(service);
+		const stale = fileText();
+		const facts = readFileSync(factsPath);
+		const reads = stub.count('read');
+		stub.revoke(permission);
+		chmodSync(statePath(), 0o400);
+		chmodSync(factsPath, factsWritable ? 0o600 : 0o400);
+		chmodSync(root, 0o500);
+		chmodSync(dir, 0o500);
+		try {
+			assert.equal((await service.call('POST', '/sync')).status, 500);
+			assert.equal((await service.call('GET', '/personalization')).status, 500);
+			assert.equal(fileText(), stale);
+			assert.equal(stub.count('read'), reads);
+			if (!factsWritable) {
+				assert.deepEqual(readFileSync(factsPath), facts);
+				return;
+			}
+			await stopLatest();
+			await expectRecoveryRefusal(patch);
+		} finally {
+			chmodSync(dir, 0o700);
+			chmodSync(root, 0o700);
+			chmodSync(factsPath, 0o600);
+			chmodSync(statePath(), 0o600);
+		}
+		const restarted = await start(patch);
+		const view = (await restarted.call('GET', '/personalization')).body;
+		assert.equal(view['state'], 'none');
+		assert.equal(view['paragraph'], null);
+		assert.equal(existsSync(statePath()), false);
+		assert.equal(stub.count('read'), reads);
+	});
+}
 
 test('an origin that is neither HTTPS nor loopback leaves the agent ready, and nothing is sent', async () => {
 	const service = await start({}, 'http://personal-agent.invalid:8787');

@@ -210,7 +210,41 @@ fn failed_facts_save_redacts_the_answer_and_invalidates_its_digest() {
     assert!(matches!(result, Err(error) if error.to_string() == SAVE_ERROR));
     assert!(!String::from_utf8_lossy(&fs::read(&path).unwrap_or_default()).contains(TEXT));
     fs::write(&path, stale).unwrap();
-    assert!(matches!(store.load(Some(now)), Err(error) if error.to_string() == RECOVERY_ERROR));
+    assert!(store.load(Some(now)).unwrap() == Saved::default());
+    assert!(!path.exists());
+}
+
+#[test]
+#[cfg(unix)]
+fn failed_facts_save_abandons_the_connection_even_if_state_cleanup_cannot_run() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("state");
+    let path = root.join("current");
+    let facts_root = dir.path().join("recovery");
+    let facts = facts_root.join("current");
+    let store = open(&path, Some(&facts));
+    let now = Utc::now();
+    let permission = active(3, now);
+    store.save(&permission).unwrap();
+    let stale = fs::read(&path).unwrap();
+    let withheld = fs::Permissions::from_mode(0o500);
+    fs::set_permissions(&root, withheld.clone()).unwrap();
+    fs::set_permissions(&facts_root, withheld).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o400)).unwrap();
+
+    let result = store.begin_read(&permission);
+    let during_outage = store.load(Some(now));
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&facts_root, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+
+    assert!(matches!(result, Err(error) if error.to_string() == SAVE_ERROR));
+    assert!(matches!(during_outage, Err(error) if error.to_string() == RECOVERY_ERROR));
+    assert_eq!(fs::read(&path).unwrap(), stale);
+    assert!(store.load(Some(now)).unwrap() == Saved::default());
+    assert!(!path.exists());
 }
 
 #[test]
