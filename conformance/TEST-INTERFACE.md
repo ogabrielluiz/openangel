@@ -100,7 +100,7 @@ Reports what the company agent holds at the moment the request arrives. It never
 
 `attempt` is `open` while an attempt to connect is open, and `none` otherwise.
 
-`state` is one of the five states in section 4 of the contract: `none`, `active`, `expired`, `cleared`, or `revoked`. It is `none` until an attempt to connect has succeeded, and never after. A permission that is over keeps its last state until a later attempt succeeds. The new permission then takes its place.
+`state` is one of the five states in section 4 of the contract: `none`, `active`, `expired`, `cleared`, or `revoked`. It is `none` while the agent has no connection, including after it abandons a connection during recovery. When the agent knows a permission ended, it keeps the terminal state until a new connection succeeds.
 
 `paragraph`, `version`, and `useBy` are non-null when `state` is `active`, and `null` otherwise. `paragraph` and `version` are as they were received. `useBy` is the instant that was received, written as section 6 of the contract writes a time. The check compares instants, so `12:00:05Z` and `12:00:05.000Z` are the same answer.
 

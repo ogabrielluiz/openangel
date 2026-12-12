@@ -249,11 +249,11 @@ One case leaves something behind. If the personal agent answers the first read j
 
 ### Holding an answer
 
-A company agent is always in one of five states for a permission.
+A company agent tracks one of five local states for each connection.
 
 | State | Meaning |
 | --- | --- |
-| `none` | It has never received an answer. |
+| `none` | It has no connection. |
 | `active` | It holds an answer and MAY use it. |
 | `expired` | It holds no answer because the text ran out, the permission expired or recovery lost the active answer. |
 | `cleared` | The latest read said the person has nothing to share. |
@@ -332,7 +332,7 @@ To resume a connection after a restart or restore, the company agent MUST establ
 
 If the current records show a held answer but its text is missing or cannot be verified against those records, the company agent MUST treat the loss as a local `useBy` expiry. The company agent MUST delete any unverified text. Only a new usable read can supply text.
 
-If the current permission facts cannot be established, the company agent MUST abandon the connection. This can happen if a crash leaves the outcome of a read unknown. The company agent MUST NOT read the old permission or resume a saved attempt. The company MUST apply the deletion rules above to all affected copies, including restored data and preferences extracted from them, as soon as recovery finds the loss. The person can choose to connect again. Abandoning a connection sends no message and does not mean the person revoked permission.
+If the current permission facts cannot be established, the company agent MUST abandon the connection. This can happen if a crash leaves the outcome of a read unknown. The company agent MUST NOT read the old permission or resume a saved attempt. The company MUST apply the deletion rules above to all affected copies, including restored data and preferences extracted from them, as soon as recovery finds the loss. After abandonment the company agent has no connection (`none`). Abandonment sends no message and does not mean the person revoked permission. The person can choose to connect again.
 
 ### Other limits on use
 

@@ -45,11 +45,19 @@ All three leave the personal agent's duties unchanged.
 
 ## Decision
 
-The editor combined options 2 and 3.
+The editor chose the following rule, which combines options 2 and 3.
 
 > Delete live copies, including journals and replicas. Isolate backups, limit retention, and prevent recovery from reviving answers.
 
-[Section 4](../spec/openangel.md#deleting-an-answer) sets the rule. The company documents and enforces finite limits for outage recovery and backup retention. The specification sets no universal number of days.
+## How the working draft applies the decision
+
+[Section 4](../spec/openangel.md#deleting-an-answer) spells out the following details for review. The decision above sets the scope. It does not specify a storage design or a universal number of days.
+
+- The company remains responsible for copies its providers hold for it. Each copy belongs to the permission and version that supplied it.
+- The company records and enforces finite limits for removal during outages and for backup retention. The backup period runs from the first time that copy enters backup storage.
+- If the company agent can establish that the permission stands but has lost the current answer, its local state is `expired`. It keeps the receipt and can read again. If it cannot establish the current permission facts, it abandons the connection. Its state is then `none`, and it cannot read the old permission.
+
+## Reasons
 
 A readable journal defeated the first option in the draft 5 study. Immediate destruction of every backup would rule out snapshots that cannot be edited in place. The chosen rule requires isolation and a finite lifetime for those copies.
 
