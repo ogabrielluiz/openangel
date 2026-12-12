@@ -69,6 +69,7 @@ export type Scheduler = {
 
 export type SchedulerOptions = {
 	readonly agent: Agent;
+	readonly autoRefresh?: boolean;
 	readonly clock: Clock;
 	readonly pauseMs: number;
 	readonly stopWithinMs: number;
@@ -105,7 +106,7 @@ export function startScheduler(options: SchedulerOptions): Scheduler {
 		const mine = generation;
 		const view = await agent.view();
 		if (stopped || running || mine !== generation) return;
-		const at = nextRead(view, rules);
+		const at = options.autoRefresh === false && view.attempt.kind === 'none' ? null : nextRead(view, rules);
 		if (at === planned) return;
 		timer?.cancel();
 		planned = at;

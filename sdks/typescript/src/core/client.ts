@@ -64,7 +64,7 @@ async function readCapped(response: Response): Promise<Uint8Array> {
 	return Buffer.concat(chunks);
 }
 
-async function send(url: string, init: RequestInit, parseStatus: number, signal: AbortSignal): Promise<Parsed<Reply>> {
+export async function send(url: string, init: RequestInit, parseStatus: number, signal: AbortSignal): Promise<Parsed<Reply>> {
 	try {
 		const response = await fetch(url, { ...init, redirect: 'manual', signal });
 		if (response.status !== parseStatus) {
