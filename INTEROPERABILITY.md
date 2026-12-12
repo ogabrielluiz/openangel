@@ -5,6 +5,22 @@ The repository contains a Rust personal agent and two company agents, Bento (Typ
 - **Go personal agent.** An independent AI implementer used the 0.2 specification, the recorded examples and a description of the test controls. The implementer had no access to the Rust personal agent or the recipient check's source. The person entered the text directly.
 - **Python personal agent and Node.js lunch app.** The draft 5 follow-up paired these two new implementations with each other and with each earlier implementation of the opposite role.
 
+## Working draft after draft 5 (2026-12-12 UTC)
+
+We tested `5bd3f8a` on loopback with fictional answers. The [deletion and recovery check](conformance/README.md#deletion-and-recovery-check) restored an old answer file while keeping a separate current record. Each pair passed all five cases, covering replacement, clearing, revocation, permission expiry and local `useBy` expiry.
+
+| Personal agent | Rust reference recipient | Bento |
+| --- | --- | --- |
+| Rust | 5/5 | 5/5 |
+| Go | 5/5 | 5/5 |
+| Python with an adapter for the owner test controls | 5/5 | 5/5 |
+
+The ordinary [recipient check](conformance/README.md#recipient-check) ran separately. Both recipients passed all 71 steps, 32 with the Rust personal agent and 39 with a scripted peer. The checker’s self-test passed 194 cases across 85 deliberate faults. The Rust personal agent passed all five sender checks.
+
+In Chrome 159.0.8154.59, Bento received the text approved on the Rust personal agent's screen and then the updated text. On the first read after **Stop sharing**, the personal agent returned no answer and Bento cleared the text it held.
+
+**Storage limit.** In a separate test we restored both files from before revocation while the old `useBy` was still in the future. Both recipients served the old answer. Keep the current record outside the storage that can roll back. If its history is uncertain, [discard the old connection before resuming service](docs/deletion.md#when-startup-fails). These checks cannot establish a provider's backup isolation or retention period.
+
 ## Draft 5 follow-up (2026-12-11)
 
 Two AI implementers using the same model worked in separate projects. They were instructed to use only the specification and examples from `v0.2.0-draft.5` for protocol behavior. No operating system sandbox enforced that separation. Both submissions were frozen before the first pairing.
