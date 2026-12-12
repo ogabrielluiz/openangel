@@ -212,3 +212,115 @@ fn failed_facts_save_redacts_the_answer_and_invalidates_its_digest() {
     fs::write(&path, stale).unwrap();
     assert!(matches!(store.load(Some(now)), Err(error) if error.to_string() == RECOVERY_ERROR));
 }
+
+#[test]
+#[cfg(unix)]
+fn blocked_repair_redacts_writable_files_and_retries_from_current_facts() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let now = Utc::now();
+    let stale = active(3, now).encode().unwrap();
+    for (label, held) in [
+        ("revoked", Some(Held::Revoked)),
+        ("cleared", Some(Held::Cleared)),
+        ("ended", Some(Held::Expired(Expiry::Permission))),
+        ("interrupted read", None),
+        ("lost active payload", Some(Held::Expired(Expiry::Clock))),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("state");
+        let path = root.join("current");
+        let facts = dir.path().join("facts/current");
+        let store = open(&path, Some(&facts));
+        let current = active(7, now);
+        store.save(&current).unwrap();
+        let expected = held.map(|held| Permission {
+            held,
+            ..current.clone()
+        });
+        match &expected {
+            None => store.begin_read(&current).unwrap(),
+            Some(permission) if label != "lost active payload" => store.save(permission).unwrap(),
+            _ => {}
+        }
+        let record = fs::read(&facts).unwrap();
+        let temporary = root.join(format!("{}ABC123abc456.tmp", store.state.temporary_prefix));
+        let unrelated = root.join("unrelated");
+        fs::write(&unrelated, "keep").unwrap();
+        for writable in [false, true] {
+            fs::write(&facts, &record).unwrap();
+            for file in [&path, &temporary] {
+                fs::write(file, &stale).unwrap();
+                let mode = if writable { 0o600 } else { 0o400 };
+                fs::set_permissions(file, fs::Permissions::from_mode(mode)).unwrap();
+            }
+            fs::set_permissions(&root, fs::Permissions::from_mode(0o500)).unwrap();
+            let result = open(&path, Some(&facts)).load(Some(now));
+            fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+            if writable && expected.is_none() {
+                assert!(result.unwrap() == Saved::default(), "{label}");
+            } else {
+                assert!(result.is_err(), "{label}");
+            }
+            for file in [&path, &temporary] {
+                fs::set_permissions(file, fs::Permissions::from_mode(0o600)).unwrap();
+                let contents = fs::read_to_string(file).unwrap();
+                assert_eq!(contents.contains(TEXT), !writable, "{label}: {file:?}");
+            }
+            assert_eq!(fs::read_to_string(&unrelated).unwrap(), "keep");
+            let restored = open(&path, Some(&facts)).load(Some(now)).unwrap();
+            assert!(restored.0 == expected, "{label}");
+            assert!(!temporary.exists());
+        }
+    }
+}
+
+#[test]
+fn legacy_temporary_names_block_readiness_without_adopting_or_deleting_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state");
+    let store = open(&path, None);
+    let now = Utc::now();
+    let bytes = active(3, now).encode().unwrap();
+    let legacy = dir.path().join(".oa-state-64nAxZ");
+    let unrelated = dir.path().join(".oa-state-64nAxZ.tmp");
+    fs::write(&unrelated, "keep").unwrap();
+    assert!(store.load(Some(now)).unwrap() == Saved::default());
+    for payload in [&bytes[..], &bytes[..bytes.len() - 7]] {
+        fs::write(&legacy, payload).unwrap();
+        assert!(store.load(Some(now)).is_err());
+        assert_eq!(fs::read(&legacy).unwrap(), payload);
+        assert_eq!(fs::read_to_string(&unrelated).unwrap(), "keep");
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn untrusted_or_linked_temporary_files_are_left_untouched() {
+    use std::os::unix::fs::symlink;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state");
+    let store = open(&path, None);
+    let now = Utc::now();
+    let active = active(3, now);
+    let bytes = active.encode().unwrap();
+    let temporary = dir
+        .path()
+        .join(format!("{}ABC123abc456.tmp", store.state.temporary_prefix));
+    fs::write(&temporary, &bytes).unwrap();
+    assert!(store.load(Some(now)).is_err());
+    assert_eq!(fs::read(&temporary).unwrap(), bytes);
+    fs::remove_file(&temporary).unwrap();
+
+    store.save(&active).unwrap();
+    let unrelated = dir.path().join("unrelated");
+    fs::write(&unrelated, &bytes).unwrap();
+    for make_link in [fs::hard_link::<&Path, &Path>, symlink::<&Path, &Path>] {
+        make_link(&unrelated, &temporary).unwrap();
+        assert!(store.load(Some(now)).is_err());
+        assert_eq!(fs::read(&temporary).unwrap(), bytes);
+        assert_eq!(fs::read(&unrelated).unwrap(), bytes);
+        fs::remove_file(&temporary).unwrap();
+    }
+}

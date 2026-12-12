@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { chmod, link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import type { TestContext } from 'node:test';
+import { parseOrigin } from '../src/config.ts';
+import type { Permission } from '../src/model.ts';
+import { createRecoveryStore } from '../src/recovery-store.ts';
+import { serializePermission } from '../src/state-file.ts';
+import { testClock } from '../support/clock.ts';
+
+const clock = testClock('2026-12-01T12:00:00Z');
+const TEXT = 'I prefer noodles at lunch.';
+const active = {
+	id: 'p_1',
+	received: 2,
+	held: { kind: 'active', text: TEXT, version: 2, useBy: clock.now() + 60_000 },
+} satisfies Permission;
+
+async function fixture(t: TestContext) {
+	const dir = await mkdtemp(join(tmpdir(), 'oa-repair-'));
+	const stateDir = join(dir, 'state');
+	const statePath = join(stateDir, 'current');
+	const factsPath = join(dir, 'facts', 'current');
+	await mkdir(stateDir);
+	t.after(async () => {
+		await chmod(stateDir, 0o700);
+		await rm(dir, { recursive: true, force: true });
+	});
+	const config = {
+		origin: parseOrigin('http://127.0.0.1:8000'),
+		clientId: 'company', clientSecret: 'secret', account: 'owner',
+		asking: { question: 'What should we serve?', purpose: 'Plan lunch' },
+		lastsSeconds: 3600, stopWithinSeconds: 60,
+		listenHost: '127.0.0.1', listenName: '127.0.0.1', listenPort: 0,
+		statePath, factsPath, scheduler: false, pauseSeconds: 60, clockOffsetFile: undefined,
+	};
+	const open = () => createRecoveryStore(config, clock);
+	const temporary = join(stateDir, 'current.12345678-1234-1234-1234-123456789abc.tmp');
+	return { dir, stateDir, statePath, factsPath, open, temporary };
+}
+
+const cases: { name: string; expected: Permission | null }[] = [
+	{ name: 'revoked', expected: { ...active, held: { kind: 'revoked' } } },
+	{ name: 'cleared', expected: { ...active, held: { kind: 'cleared' } } },
+	{ name: 'ended', expected: { ...active, held: { kind: 'expired', over: true } } },
+	{ name: 'interrupted read', expected: null },
+	{ name: 'lost active payload', expected: { ...active, held: { kind: 'expired', over: false } } },
+];
+
+for (const { name, expected } of cases) {
+	test(`blocked startup repair redacts ${name} state and recovers after permissions return`, async (t) => {
+		const { stateDir, statePath, factsPath, open, temporary } = await fixture(t);
+		const store = await open();
+		await store.save(active, false);
+		if (expected === null) await store.beginRead();
+		else if (name !== 'lost active payload') await store.save(expected, false);
+		const facts = await readFile(factsPath);
+		const stale = serializePermission({ ...active, held: { ...active.held, text: `${TEXT} Previously.` } });
+		const unrelated = join(stateDir, 'unrelated');
+		await writeFile(unrelated, 'keep');
+		for (const writable of [false, true]) {
+			await writeFile(factsPath, facts);
+			await writeFile(statePath, stale, { mode: 0o600 });
+			await writeFile(temporary, stale, { mode: 0o600 });
+			await chmod(statePath, writable ? 0o600 : 0o400);
+			await chmod(temporary, writable ? 0o600 : 0o400);
+			await chmod(stateDir, 0o500);
+			try {
+				if (writable && expected === null) {
+					assert.equal(await (await open()).load(), null);
+				} else {
+					await assert.rejects((await open()).load(), /cannot recover recipient state/);
+				}
+				assert.equal((await readFile(statePath, 'utf8')).includes(TEXT), !writable);
+				assert.equal((await readFile(temporary, 'utf8')).includes(TEXT), !writable);
+				assert.equal(await readFile(unrelated, 'utf8'), 'keep');
+			} finally {
+				await chmod(stateDir, 0o700);
+				await chmod(statePath, 0o600);
+				await chmod(temporary, 0o600);
+			}
+			assert.deepEqual(await (await open()).load(), expected);
+			await assert.rejects(readFile(temporary), { code: 'ENOENT' });
+		}
+	});
+}
+
+test('untrusted recovery data and linked temporary files are left untouched', async (t) => {
+	const { dir, statePath, factsPath, open, temporary } = await fixture(t);
+	const stale = serializePermission(active);
+	const store = await open();
+	await writeFile(temporary, stale);
+	await assert.rejects(store.load(), /cannot recover recipient state/);
+	assert.equal(await readFile(temporary, 'utf8'), stale);
+	await rm(temporary);
+
+	await store.save(active, false);
+	const facts = await readFile(factsPath);
+	await writeFile(factsPath, '{');
+	await writeFile(temporary, stale);
+	await assert.rejects(store.load(), /cannot recover recipient state/);
+	assert.equal(await readFile(statePath, 'utf8'), stale);
+	assert.equal(await readFile(temporary, 'utf8'), stale);
+	await writeFile(factsPath, facts);
+	await rm(temporary);
+
+	const unrelated = join(dir, 'unrelated');
+	await writeFile(unrelated, stale);
+	for (const makeLink of [link, symlink]) {
+		await makeLink(unrelated, temporary);
+		await assert.rejects(store.load(), /cannot recover recipient state/);
+		assert.equal(await readFile(temporary, 'utf8'), stale);
+		assert.equal(await readFile(unrelated, 'utf8'), stale);
+		await rm(temporary);
+	}
+});
