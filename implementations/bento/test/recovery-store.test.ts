@@ -92,12 +92,64 @@ test('a partial state record is repaired from facts and refused if those facts a
 	assert.equal(await readFile(statePath, 'utf8'), partial);
 });
 
+const localExpiry: Permission = { ...active, held: { kind: 'expired', over: false } };
+
+test('invalid state loses its text with trusted facts and stays quarantined without them', async (t) => {
+	const { stateDir, statePath, factsPath, open } = await fixture(t);
+	const store = await open();
+	for (const invalid of [`${serializePermission(active)}\nextra line`, `{"format":1,"text":"${TEXT}"`]) {
+		await store.save(active, false);
+		await writeFile(statePath, invalid);
+		assert.deepEqual(await (await open()).load(), localExpiry);
+		assert.equal(await readFile(statePath, 'utf8'), serializePermission(localExpiry));
+		assert.deepEqual(await readdir(stateDir), ['current']);
+
+		await rm(factsPath);
+		await writeFile(statePath, invalid);
+		await assert.rejects((await open()).load(), /cannot recover recipient state/);
+		assert.equal(await readFile(statePath, 'utf8'), invalid);
+	}
+});
+
+test('every truncated state recovers without text, including a valid shorter answer', async (t) => {
+	const { statePath, factsPath, open } = await fixture(t);
+	const store = await open();
+	for (const original of [active, localExpiry]) {
+		await store.save(original, false);
+		const state = await readFile(statePath);
+		const facts = await readFile(factsPath);
+		for (let n = 0; n < state.length; n += 1) {
+			await writeFile(factsPath, facts);
+			await writeFile(statePath, state.subarray(0, n));
+			assert.deepEqual(await (await open()).load(), localExpiry, `${original.held.kind} at byte ${n}`);
+			assert.equal(await readFile(statePath, 'utf8'), serializePermission(localExpiry));
+		}
+		await writeFile(factsPath, facts);
+		await writeFile(statePath, state);
+		assert.deepEqual(await (await open()).load(), original);
+	}
+});
+
+test('every truncated current record blocks recovery without touching the answer', async (t) => {
+	const { statePath, factsPath, open } = await fixture(t);
+	await (await open()).save(active, false);
+	const facts = await readFile(factsPath);
+	const state = await readFile(statePath);
+	for (let n = 0; n < facts.length; n += 1) {
+		await writeFile(factsPath, facts.subarray(0, n));
+		await assert.rejects((await open()).load(), /cannot recover recipient state/, `facts at byte ${n}`);
+		assert.deepEqual(await readFile(statePath), state);
+	}
+	await writeFile(factsPath, facts);
+	assert.deepEqual(await (await open()).load(), active);
+});
+
 const cases: { name: string; expected: Permission | null }[] = [
 	{ name: 'revoked', expected: { ...active, held: { kind: 'revoked' } } },
 	{ name: 'cleared', expected: { ...active, held: { kind: 'cleared' } } },
 	{ name: 'ended', expected: { ...active, held: { kind: 'expired', over: true } } },
 	{ name: 'interrupted read', expected: null },
-	{ name: 'lost active payload', expected: { ...active, held: { kind: 'expired', over: false } } },
+	{ name: 'lost active payload', expected: localExpiry },
 ];
 
 for (const { name, expected } of cases) {
