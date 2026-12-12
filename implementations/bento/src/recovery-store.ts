@@ -88,7 +88,7 @@ export async function createRecoveryStore(config: RecoveryConfig, clock: Clock):
 		await facts.overwrite(encodeFacts(null, null)).catch(() => facts.discard()).catch(() => undefined);
 	}
 
-	async function saveFacts(fallback: Permission | null, digest: string | null): Promise<void> {
+	async function saveFactsOrDiscardState(fallback: Permission | null, digest: string | null): Promise<void> {
 		try {
 			await facts.replace(encodeFacts(fallback, digest));
 			await facts.syncDirectory();
@@ -99,13 +99,13 @@ export async function createRecoveryStore(config: RecoveryConfig, clock: Clock):
 		}
 	}
 
-	async function writeState(payload: string | null, activeFallback?: Permission): Promise<void> {
+	async function writeState(payload: string | null, activeFallback: Permission | null = null): Promise<void> {
 		try {
 			if (payload === null) return await state.discard();
 			await state.replace(payload);
 			await state.syncDirectory();
 		} catch {
-			if (activeFallback !== undefined) await saveFacts(activeFallback, null).catch(() => undefined);
+			if (activeFallback !== null) await saveFactsOrDiscardState(activeFallback, null).catch(() => undefined);
 			await state.discard().catch(() => undefined);
 			throw new Error(SAVE_ERROR);
 		}
@@ -117,11 +117,11 @@ export async function createRecoveryStore(config: RecoveryConfig, clock: Clock):
 			? { ...permission, held: { kind: 'expired', over: false } }
 			: permission;
 		const digest = permission?.held.kind === 'active' && payload !== null ? sha256(payload) : null;
-		if (!reading) await saveFacts(fallback, digest);
+		if (!reading) await saveFactsOrDiscardState(fallback, digest);
 		if (sameFile(await ownedMetadata(statePath).catch(() => undefined), await ownedMetadata(factsPath).catch(() => undefined))) {
 			throw new Error(SAVE_ERROR);
 		}
-		await writeState(payload, !reading && digest !== null ? fallback ?? undefined : undefined);
+		await writeState(payload, !reading && digest !== null ? fallback : null);
 	}
 
 	async function load(): Promise<Permission | null> {
@@ -174,5 +174,5 @@ export async function createRecoveryStore(config: RecoveryConfig, clock: Clock):
 		}
 		return fallback;
 	}
-	return { load, save, beginRead: () => saveFacts(null, null) };
+	return { load, save, beginRead: () => saveFactsOrDiscardState(null, null) };
 }
