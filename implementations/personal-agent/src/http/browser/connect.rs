@@ -157,7 +157,7 @@ pub(super) async fn post(
     }
 }
 
-fn completed(
+pub(super) fn completed(
     result: crate::store::Result<Url>,
     company: &str,
     session: &Session,

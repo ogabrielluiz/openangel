@@ -13,6 +13,10 @@ The default listener is `127.0.0.1:8787`. The binary accepts `serve --listen <ad
 The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and SQLite. The agent opens a new database or one with the current schema version. Draft 4 uses schema version 20, so a draft 3 database requires a new data directory. To use this release with an older database, keep the old directory and start with a new data directory. If the database was written by a newer version, open it with that version.
 
 
+## Optional app registration
+
+The public `GET /openangel/discovery` document describes this agent's endpoints. Add `--allow-registration` to `serve` to let the signed-in owner register an app from its browser request. This gives the app credentials to ask questions. Each question still needs the owner's separate approval. See [the experimental exchange and deployment limits](../../docs/registration.md).
+
 ## Browser pages
 
 Sign in with the code in the data directory's `sign-in-code` file. Deleting that file and restarting the agent issues a new code and signs every browser out. Open `/openangel/connect/{request}` to review a company's question, choose which sentences to share, and choose whether to share once or keep the answer current. The screen shows the periods the company asked for. The home page lists permissions and links to their details and stop controls.

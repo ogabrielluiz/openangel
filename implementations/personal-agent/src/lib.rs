@@ -40,6 +40,7 @@ pub struct Agent {
     store: Store,
     drafting: Drafting,
     model: Arc<model_owner::Model>,
+    registration: bool,
 }
 
 impl Agent {
@@ -69,7 +70,13 @@ impl Agent {
             store,
             drafting,
             model,
+            registration: false,
         })
+    }
+
+    pub fn with_registration(mut self, enabled: bool) -> Self {
+        self.registration = enabled;
+        self
     }
 
     pub fn owner_token_path(directory: &Path) -> std::path::PathBuf {
@@ -87,7 +94,14 @@ impl Agent {
         actions: TestActions,
     ) -> Router {
         assert!(!actions.0 || origin.is_loopback());
-        http::router(&self.store, origin, self.drafting.clone(), zone, actions.0)
+        http::router(
+            &self.store,
+            origin,
+            self.drafting.clone(),
+            zone,
+            actions.0,
+            self.registration,
+        )
     }
 
     pub async fn run(&self) -> rusqlite::Result<()> {

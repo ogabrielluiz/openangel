@@ -7,6 +7,8 @@ mod history;
 mod owner;
 mod provenance;
 mod refresh;
+mod registration;
+pub(crate) use registration::Registrations;
 mod requests;
 mod rows;
 mod session;

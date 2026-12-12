@@ -42,6 +42,7 @@ The editor decides. See [GOVERNANCE.md](../GOVERNANCE.md).
 | [0008](0008-references-for-named-mechanisms.md) | References for named mechanisms | open |
 | [0009](0009-expired-answer.md) | No answer on an expired permission | in the specification |
 | [0010](0010-copies-of-a-deleted-answer.md) | Copies of a deleted answer | in the specification |
+| [0011](0011-owner-approved-registration.md) | Owner-approved app registration | open |
 
 ## Known gaps not yet written up
 

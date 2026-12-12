@@ -5,7 +5,7 @@ use axum::{
 };
 
 use crate::{
-    domain::{PermissionId, RequestId},
+    domain::{PermissionId, RegistrationId, RequestId},
     http::read_body,
     screens,
     store::{Change, SESSION_LIFETIME, Session},
@@ -128,6 +128,16 @@ impl BrowserId for RequestId {
     fn parse(raw: String) -> Option<Self> {
         Self::parse(raw)
     }
+    fn missing(csrf: &str) -> screens::Markup {
+        screens::nothing(csrf)
+    }
+}
+
+impl BrowserId for RegistrationId {
+    fn parse(raw: String) -> Option<Self> {
+        Self::parse(raw)
+    }
+
     fn missing(csrf: &str) -> screens::Markup {
         screens::nothing(csrf)
     }

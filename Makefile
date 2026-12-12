@@ -40,7 +40,11 @@ recipient-check-selftest:
 	OA_TEST_REFERENCE="$(CURDIR)/target/debug/openangel-reference-recipient" \
 	"$(CARGO)" test -p openangel-conformance --bin openangel-recipient-check --test recipient --test restores -- --include-ignored --show-output --test-threads=8
 
-.PHONY: personal-check test-personal-check
+.PHONY: personal-check test-personal-check registration-check
+
+registration-check:
+	"$(CARGO)" build --bin openangel-agent
+	python3 -B conformance/test_registration.py -v
 
 personal-check: export PERSONAL_AGENT := $(value PERSONAL_AGENT)
 personal-check:
@@ -139,5 +143,6 @@ check:
 	$(MAKE) deletion-check
 	$(MAKE) test-claude-server
 	$(MAKE) test-personal-check
+	$(MAKE) registration-check
 	$(MAKE) check-docs
 	$(MAKE) check-schemas

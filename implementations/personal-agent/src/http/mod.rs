@@ -25,6 +25,7 @@ pub(crate) fn router(
     drafting: Drafting,
     zone: ScreenZone,
     test_actions: bool,
+    registration: bool,
 ) -> Router {
     let owner = Owner::new(store.clone());
     oauth::router(store.tokens())
@@ -36,6 +37,7 @@ pub(crate) fn router(
             drafting,
             zone,
             test_actions,
+            registration,
         ))
         .fallback(|| async { ProblemError::generic(StatusCode::NOT_FOUND, "Endpoint not found.") })
         .method_not_allowed_fallback(|| async {
@@ -49,7 +51,8 @@ pub(crate) fn router(
 }
 
 async fn privacy_headers(request: Request, next: Next) -> Response {
-    let is_consent_path = request.uri().path().starts_with(browser::CONNECT);
+    let is_consent_path = request.uri().path().starts_with(browser::CONNECT)
+        || request.uri().path().starts_with(browser::REGISTER);
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

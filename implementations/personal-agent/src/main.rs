@@ -28,6 +28,11 @@ enum Command {
         model: ModelArgs,
         #[arg(long)]
         origin: Option<Origin>,
+        #[arg(
+            long,
+            help = "Let the signed-in owner register an app from its browser request"
+        )]
+        allow_registration: bool,
         #[arg(long, default_value = "local")]
         time_zone: ScreenZone,
     },
@@ -56,6 +61,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         clock_offset_file,
         model,
         origin,
+        allow_registration,
         time_zone,
     } = Cli::parse().command;
     if !listen.ip().is_loopback() {
@@ -102,7 +108,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         port,
         checker,
         Duration::from_secs(model.draft_timeout_seconds),
-    )?;
+    )?
+    .with_registration(allow_registration);
     let token_path = Agent::owner_token_path(&data_dir);
     let router = agent.router_with_test_actions(&origin, time_zone, actions);
     eprintln!("Owner token file: {}", token_path.display());

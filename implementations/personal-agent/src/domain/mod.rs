@@ -26,6 +26,9 @@ pub(crate) struct PermissionId(String);
 #[serde(transparent)]
 pub(crate) struct RequestId(String);
 
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) struct RegistrationId(String);
+
 macro_rules! identifier {
     ($name:ident) => {
         impl $name {
@@ -55,7 +58,8 @@ macro_rules! identifier {
     };
 }
 
-identifier!(ClientId);
+identifier!(ClientId, "c_");
+identifier!(RegistrationId);
 identifier!(PermissionId, "p_");
 identifier!(RequestId, "r_");
 

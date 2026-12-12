@@ -144,3 +144,28 @@ pub(crate) fn back(company: &str, address: &str, csrf: &str) -> Markup {
     );
     page(&title, &body, Some(csrf))
 }
+
+pub(crate) fn registration(name: &str, address: &str, id: &str, csrf: &str) -> Markup {
+    let body = markup::markup!(
+        r#"<form class="page" method="post" action="/openangel/register/{id}">
+  <input type="hidden" name="csrf" value="{csrf}">
+  <input type="hidden" name="registration" value="{id}">
+  <div class="column">
+    <h1 class="status">Register this app?</h1>
+    <p class="use"><bdi>{name}</bdi> wants to send questions to your agent.</p>
+    <p>Registration shares no preferences. You’ll see each question and choose what to share separately.</p>
+    <p>Both buttons return you to the app. Continue only if you recognize this address.</p>
+    <p class="use"><bdi>{address}</bdi></p>
+    <div class="buttons">
+      <button class="btn btn--go" name="decision" value="register">Register app</button>
+      <button class="btn" name="decision" value="decline">Decline</button>
+    </div>
+  </div>
+</form>"#,
+        id,
+        csrf,
+        name,
+        address,
+    );
+    page("Register an app", &body, Some(csrf))
+}

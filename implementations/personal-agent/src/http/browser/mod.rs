@@ -1,5 +1,6 @@
 mod connect;
 mod permission;
+mod registration;
 mod session;
 
 use std::sync::Arc;
@@ -15,10 +16,10 @@ use axum::{
 use url::{Position, Url};
 
 use crate::{
-    domain::RequestId,
+    domain::{RegistrationId, RequestId},
     drafting::Drafting,
     screens::{self, ScreenZone},
-    store::{Failure, Store},
+    store::{Failure, Registrations, Store},
 };
 
 use session::{Fields, Form, set_cookie};
@@ -26,6 +27,7 @@ use session::{Fields, Form, set_cookie};
 const STYLE: &str = include_str!("../../screens/screen.css");
 const CSP: &str = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
+pub(super) const REGISTER: &str = "/openangel/register/";
 pub(super) const CONNECT: &str = "/openangel/connect/";
 
 type Result<T> = std::result::Result<T, BrowserError>;
@@ -67,6 +69,8 @@ struct Browser {
     secure: bool,
     zone: ScreenZone,
     test_actions: bool,
+    registrations: Registrations,
+    issuer: Arc<str>,
 }
 
 pub(super) fn router(
@@ -75,8 +79,11 @@ pub(super) fn router(
     drafting: Drafting,
     zone: ScreenZone,
     test_actions: bool,
+    registration: bool,
 ) -> Router {
     let browser = Browser {
+        registrations: Registrations::new(store.clone()),
+        issuer: Arc::from(origin.origin().ascii_serialization()),
         store,
         drafting,
         zone,
@@ -90,6 +97,7 @@ pub(super) fn router(
             .flatten(),
     };
     Router::new()
+        .merge(registration::router(registration))
         .route("/", get(permission::home))
         .route("/notes", post(permission::add_note))
         .route("/permissions/{id}", get(permission::show))
@@ -159,6 +167,10 @@ fn next_path(raw: Option<&str>) -> &str {
         path.strip_prefix(CONNECT)
             .and_then(|id| RequestId::parse(id.to_owned()))
             .is_some()
+            || path
+                .strip_prefix(REGISTER)
+                .and_then(|id| RegistrationId::parse(id.to_owned()))
+                .is_some()
     })
     .unwrap_or("/")
 }
