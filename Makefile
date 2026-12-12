@@ -58,6 +58,31 @@ endif
 test-personal-check:
 	python3 -B -m unittest discover -s conformance -p test_personal_check.py -v
 
+.PHONY: sdk-build sdk-check sdk-demo sdk-browser-check
+
+sdk-build:
+	@test -d sdks/typescript/node_modules || { echo 'Run pnpm install --frozen-lockfile in sdks/typescript first.' >&2; exit 1; }
+	mkdir -p target/sdks
+	pnpm --dir sdks/typescript pack --pack-destination "$(CURDIR)/target/sdks"
+	uv build --wheel sdks/python --out-dir target/sdks
+	cd target/sdks && shasum -a 256 openangel-sdk-0.1.0-alpha.1.tgz openangel_sdk-0.1.0a1-py3-none-any.whl > SHA256SUMS
+
+sdk-check: sdk-build
+	"$(CARGO)" build --bin openangel-agent
+	pnpm --dir sdks/typescript test
+	PYTHONPATH=sdks/python/src python3 -B -m unittest discover -s sdks/python/tests -v
+	python3 -B conformance/sdk_check.py
+
+sdk-browser-check: sdk-build
+	"$(CARGO)" build --bin openangel-agent
+	PYTHONDONTWRITEBYTECODE=1 uv run --no-project --script conformance/sdk_browser.py $(BROWSER_ARGS)
+
+SDK ?= typescript
+
+sdk-demo: sdk-build
+	"$(CARGO)" build --bin openangel-agent
+	python3 -B conformance/sdk_check.py --demo "$(SDK)"
+
 .PHONY: serve
 
 DATA_DIR ?= data
@@ -144,5 +169,6 @@ check:
 	$(MAKE) test-claude-server
 	$(MAKE) test-personal-check
 	$(MAKE) registration-check
+	$(MAKE) sdk-check
 	$(MAKE) check-docs
 	$(MAKE) check-schemas

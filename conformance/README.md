@@ -27,6 +27,12 @@ directly for exit codes 0 (pass), 1 (failed check) and 2 (fixture error).
 See [personal agent test controls](PERSONAL-TEST-CONTROLS.md) for the launcher
 and owner API used by both checks.
 
+## Experimental registration and SDK checks
+
+`make registration-check` runs HTTP tests against the Rust sample with registration both enabled and disabled. `make sdk-check` builds and installs the packages in a temporary directory, tests the examples against the agent and moves a permission between the two languages. Both are part of `make check`. `make sdk-browser-check` separately drives Chrome. See [scope and prerequisites](../sdks/README.md#verification).
+
+The SDKs keep answers in memory. The recipient test interface below expects an answer file that can survive restart. The SDK checks cover a different storage model, and their results are counted separately.
+
 ## Recipient check
 
 Run from the repository root.

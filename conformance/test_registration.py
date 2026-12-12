@@ -1,16 +1,15 @@
 """Exercise public metadata, agent sign-in, approval and one-use registration over HTTP."""
 
 import base64
-from concurrent.futures import ThreadPoolExecutor
-from hashlib import sha256
-from pathlib import Path
 import secrets
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from registration_fixture import local_agent
-
 
 START = "/openangel/registrations"
 PAGE = "/openangel/register/"
@@ -41,7 +40,9 @@ class Registration(unittest.TestCase):
         self.assertIn("https://reports.example", page)
         self.assertIn(RETURN, page)
         self.assertNotIn(CHALLENGE, page)
-        status, headers, _ = self.agent.call(path, form={"csrf": csrf, "registration": handle, "decision": choice})
+        status, headers, _ = self.agent.call(
+            path, form={"csrf": csrf, "registration": handle, "decision": choice}
+        )
         self.assertEqual(status, 200)
         self.assertEqual(headers["Referrer-Policy"], "no-referrer")
         target = headers["Refresh"].split("url=")[1]
@@ -67,10 +68,15 @@ class Registration(unittest.TestCase):
                 self.assertEqual(data["permissionsEndpoint"], agent.origin + "/openangel/permissions")
                 self.assertEqual(data["connectEndpoint"], agent.origin + "/openangel/connect/")
                 if enabled:
-                    self.assertEqual(data["registration"], {
-                        "profile": "owner-approval-v1", "endpoint": agent.origin + START,
-                        "approvalEndpoint": agent.origin + PAGE, "challengeMethod": "S256",
-                    })
+                    self.assertEqual(
+                        data["registration"],
+                        {
+                            "profile": "owner-approval-v1",
+                            "endpoint": agent.origin + START,
+                            "approvalEndpoint": agent.origin + PAGE,
+                            "challengeMethod": "S256",
+                        },
+                    )
                 else:
                     self.assertIsNone(data["registration"])
                     self.assertEqual(agent.call(START, START_BODY)[0], 404)
@@ -93,8 +99,11 @@ class Registration(unittest.TestCase):
         self.assertEqual(self.agent.call("/owner/permissions", owner=True)[2]["permissions"], [])
         secret = credentials["clientSecret"]
         auth = base64.b64encode((credentials["clientId"] + ":" + secret).encode()).decode()
-        response = self.agent.call("/openangel/token", form={"grant_type": "client_credentials"},
-                                   headers={"Authorization": "Basic " + auth})
+        response = self.agent.call(
+            "/openangel/token",
+            form={"grant_type": "client_credentials"},
+            headers={"Authorization": "Basic " + auth},
+        )
         self.assertEqual(response[0], 200)
         self.assertTrue(response[2]["access_token"])
         for path in self.agent.root.iterdir():
@@ -114,8 +123,11 @@ class Registration(unittest.TestCase):
         proof = self.decide(h1)
         self.assertEqual(self.agent.call(path, form=valid)[0], 404)
         self.assertEqual(self.agent.call(exchange_path(h2), proof)[0], 404)
-        for mutation in [{"code": secrets.token_urlsafe(32)}, {"codeVerifier": secrets.token_urlsafe(32)},
-                         {"returnAddress": RETURN + "/elsewhere"}]:
+        for mutation in [
+            {"code": secrets.token_urlsafe(32)},
+            {"codeVerifier": secrets.token_urlsafe(32)},
+            {"returnAddress": RETURN + "/elsewhere"},
+        ]:
             self.assertEqual(self.agent.call(exchange_path(h1), proof | mutation)[0], 404)
         self.decide(h2, "decline")
         self.assertEqual(self.agent.call(PAGE + h2)[0], 404)
@@ -134,13 +146,33 @@ class Registration(unittest.TestCase):
         self.assertEqual(self.agent.call(PAGE + second)[0], 404)
 
     def test_invalid_initiations(self):
-        self.assertEqual(base64.urlsafe_b64encode(sha256(VERIFIER.encode()).digest()).decode().rstrip("="), CHALLENGE)
-        for address in ["http://localhost:80/x", "http://example.com/return", "https://a:b@reports.example/x",
-                        "https://@reports.example/x", RETURN + "?", RETURN + "#", RETURN + "\n", RETURN + "/../bad",
-                        "https://reports.example//evil", RETURN + "%0d", RETURN + "\\back", self.agent.origin + "/same"]:
-            self.assertIn(self.agent.call(START, START_BODY | {"returnAddress": address})[0], (400, 422), address)
-        for extra in [{"codeChallenge": "short"}, {"codeChallenge": "=" * 43}, {"name": "Other App"},
-                      {"clientId": "existing"}, {"codeChallengeMethod": "plain"}]:
+        self.assertEqual(
+            base64.urlsafe_b64encode(sha256(VERIFIER.encode()).digest()).decode().rstrip("="), CHALLENGE
+        )
+        for address in [
+            "http://localhost:80/x",
+            "http://example.com/return",
+            "https://a:b@reports.example/x",
+            "https://@reports.example/x",
+            RETURN + "?",
+            RETURN + "#",
+            RETURN + "\n",
+            RETURN + "/../bad",
+            "https://reports.example//evil",
+            RETURN + "%0d",
+            RETURN + "\\back",
+            self.agent.origin + "/same",
+        ]:
+            self.assertIn(
+                self.agent.call(START, START_BODY | {"returnAddress": address})[0], (400, 422), address
+            )
+        for extra in [
+            {"codeChallenge": "short"},
+            {"codeChallenge": "=" * 43},
+            {"name": "Other App"},
+            {"clientId": "existing"},
+            {"codeChallengeMethod": "plain"},
+        ]:
             self.assertIn(self.agent.call(START, START_BODY | extra)[0], (400, 422))
         self.assertEqual(self.agent.call(START, START_BODY, headers={"Origin": "https://example.com"})[0], 403)
         self.assertEqual(self.agent.call(START, START_BODY, headers={"Host": "wrong.example"})[0], 403)
@@ -159,7 +191,9 @@ class Registration(unittest.TestCase):
             status, _, data = a.call("/openangel/discovery", headers=headers)
             self.assertEqual(status, 200)
             self.assertEqual(data["issuer"], "https://me.example")
-            response = a.call(START, START_BODY | {"returnAddress": "http://127.0.0.1:3000/back"}, headers=headers)
+            response = a.call(
+                START, START_BODY | {"returnAddress": "http://127.0.0.1:3000/back"}, headers=headers
+            )
             self.assertEqual(response[0], 422)
             self.assertEqual(a.call(START, START_BODY, headers=headers)[0], 201)
 

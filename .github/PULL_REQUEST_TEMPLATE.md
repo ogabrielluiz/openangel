@@ -14,9 +14,10 @@
 ## Checks run
 
 - [ ] `make check` (includes `make deletion-check`)
-- [ ] `make personal-check` (if `implementations/`, `conformance/` or `demo/` changed)
+- [ ] `make personal-check` (if `implementations/`, `sdks/`, `conformance/` or `demo/` changed)
 - [ ] `make recipient-check-reference`, `make recipient-check-bento`, `make recipient-check-selftest` (same)
 - [ ] `make demo-check` (same)
 - [ ] `make browser-check` (if screens or browser steps changed)
+- [ ] `make sdk-browser-check` (if registration or SDK examples changed)
 
 <!-- Say what you did not run, and why. -->

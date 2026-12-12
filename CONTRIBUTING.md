@@ -19,9 +19,9 @@ A change to a rule also changes the overview, the schemas (if a message changes)
 
 ## What a pull request must pass
 
-Run `make check`. It runs the format and lint checks, the Rust tests, Bento's type check and tests, the [deletion and recovery check](conformance/README.md#deletion-and-recovery-check) for both sample recipients, the unit tests for the personal agent checker and Claude adapter, the docs check and the schema check. The docs and schema checks need `uv`. Bento's tests need `pnpm install --frozen-lockfile` in `implementations/bento` first.
+Run `make check`. It runs the format and lint checks, the Rust tests, Bento's type check and tests, the [deletion and recovery check](conformance/README.md#deletion-and-recovery-check) for both sample recipients, the unit tests for the personal agent checker and Claude adapter, the docs check and the schema check. The full check also runs the [registration and installed SDK checks](sdks/README.md#verification). Use Python 3.11 or newer, `uv`, Node.js 25 or newer, npm and pnpm. First run `pnpm install --frozen-lockfile` in both `implementations/bento` and `sdks/typescript`.
 
-If the pull request touches `implementations/`, `conformance/` or `demo/`, also run:
+If the pull request touches `implementations/`, `sdks/`, `conformance/` or `demo/`, also run:
 
 ```sh
 make personal-check
@@ -31,7 +31,7 @@ make recipient-check-selftest
 make demo-check
 ```
 
-`make browser-check` needs Chrome. Run it when a change touches the screens or the browser steps. The pull request template asks which checks you ran.
+`make browser-check` needs Chrome. Run it when a change touches the screens or the browser steps. Run `make sdk-browser-check` for changes to registration or the SDK examples. The pull request template asks which checks you ran.
 
 Do not run `make examples` unless your change records a different exchange on purpose. Say so in the pull request.
 

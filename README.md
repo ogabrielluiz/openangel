@@ -8,6 +8,8 @@ OpenAngel 0.2 is a draft. The latest published draft is [`v0.2.0-draft.6`](https
 
 Read [how it works](docs/overview.md), with the flow and the lunch example, then [the specification](spec/openangel.md), which is the authority.
 
+Building an app? Try the [TypeScript and Python SDKs](sdks/README.md) in the working tree. Both examples show **Connect with OpenAngel**, let the owner register the app, then ask separately about reading preferences. The SDKs also accept credentials provisioned by an operator. The [registration experiment](docs/registration.md) is optional and came after Draft 6.
+
 ## Documents
 
 | Path | What it is | Status |
@@ -20,6 +22,7 @@ Read [how it works](docs/overview.md), with the flow and the lunch example, then
 | [examples/](examples/README.md) | Recorded exchanges between the two agents, with [the lunch example](examples/lunch-paragraph/README.md), which follows the flow in the overview. | Informative |
 | [conformance/](conformance/README.md) | Checks for company and personal agents. | Informative |
 | [implementations/](implementations/README.md) | The Rust personal agent and Bento, a TypeScript company agent. | Informative |
+| [sdks/](sdks/README.md) | TypeScript and Python packages for company agents, with runnable examples. | Experimental |
 | [demo/](demo/README.md) | Walkthrough scripts, screens, the Chrome check and drafting-model adapters. | Informative |
 | [proposals/](proposals/README.md) | Proposed changes to the specification. | Informative |
 | [CHANGELOG.md](CHANGELOG.md) | What each draft changed. | Informative |

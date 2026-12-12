@@ -1,16 +1,15 @@
 """A private, single-person agent for the registration and installed SDK tests."""
 
-from contextlib import contextmanager
 import http.client
 import json
 import os
-from pathlib import Path
 import re
 import selectors
 import subprocess
 import tempfile
+from contextlib import contextmanager
+from pathlib import Path
 from urllib.parse import urlencode, urlsplit
-
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -71,8 +70,17 @@ class LocalAgent:
 def local_agent(enabled=True, *, directory=None, extra=()):
     with tempfile.TemporaryDirectory(prefix="openangel-registration-") as temp:
         root = Path(directory or temp)
-        command = [str(ROOT / "target/debug/openangel-agent"), "serve", "--listen", "127.0.0.1:0",
-                   "--data-dir", str(root), "--clock-offset-file", str(root / "offset"), *extra]
+        command = [
+            str(ROOT / "target/debug/openangel-agent"),
+            "serve",
+            "--listen",
+            "127.0.0.1:0",
+            "--data-dir",
+            str(root),
+            "--clock-offset-file",
+            str(root / "offset"),
+            *extra,
+        ]
         if enabled:
             command.append("--allow-registration")
         env = {k: v for k, v in os.environ.items() if k != "OPENANGEL_TEST_ACTIONS"}

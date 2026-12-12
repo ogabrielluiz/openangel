@@ -1,0 +1,10 @@
+{
+  "question": "What topics do you enjoy reading about?",
+  "purpose": "Choose a story for your Reading Room home page",
+  "account": "reader@example.test",
+  "stories": [
+    ["ocean", "A forest beneath the waves", "Meet the tiny creatures that make a home in the kelp canopy."],
+    ["space", "The night sky from a city roof", "A pocket guide to the brightest objects you can see without a telescope."],
+    ["", "Where the river bends", "Follow a mapmaker on a quiet walk along an ever-changing shoreline."]
+  ]
+}

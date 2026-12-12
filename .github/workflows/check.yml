@@ -28,5 +28,17 @@ jobs:
           version: '10.32.1'
       - run: pnpm install --frozen-lockfile
         working-directory: implementations/bento
+      - run: pnpm install --frozen-lockfile
+        working-directory: sdks/typescript
       - uses: astral-sh/setup-uv@v6
       - run: make check
+      - name: Attach the tested company SDKs
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: openangel-sdks
+          path: |
+            target/sdks/openangel-sdk-0.1.0-alpha.1.tgz
+            target/sdks/openangel_sdk-0.1.0a1-py3-none-any.whl
+            target/sdks/SHA256SUMS
+          if-no-files-found: error

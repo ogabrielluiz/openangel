@@ -15,6 +15,8 @@ Each entry says who has to act on it:
 
 - **No action.** The sample personal agent advertises its endpoints and offers [opt-in app registration](docs/registration.md). [Proposal 0011](proposals/0011-owner-approved-registration.md) remains open. Draft 6 credentials and permission messages are unchanged.
 
+- **No action.** [Company SDKs for TypeScript and Python](sdks/README.md) add two local Reading Room examples. The SDKs can resume each other's connection from a private record without storing the answer. Bento now imports the shared TypeScript code from `sdks/typescript/src/core/`. Keep both directories in the checkout.
+
 ## v0.2.0-draft.6 (2026-12-12 UTC)
 
 This is the first public release since draft 3. It includes the changes recorded below for the two local drafts, 4 and 5. If you are upgrading from draft 3, review the fresh storage requirements for both agents before starting either one.

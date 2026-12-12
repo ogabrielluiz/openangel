@@ -4,6 +4,8 @@ This is the optional `owner-approval-v1` experiment in the working tree. [Propos
 
 **Registration lets an app ask a question.** It gives the app no answer, owner token, notes or permission. The browser visits the personal agent twice on the first connection. First the person recognizes the app's address. Later they see its question, purpose, account and the exact answer they can share.
 
+To see both sides together, [run Reading Room](../sdks/README.md#try-it-locally).
+
 ## Try the personal agent
 
 From the repository root, use a private data directory.

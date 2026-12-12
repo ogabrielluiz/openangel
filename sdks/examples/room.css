@@ -1,0 +1,19 @@
+:root { color: #203f36; background: #fbf9f1; font: 17px/1.5 system-ui, sans-serif; }
+body { max-width: 48rem; margin: 0 auto; padding: 0 6vw 2rem; }
+header, .brand { display: flex; align-items: center; }
+header { padding: 1.4rem 0; justify-content: space-between; border-bottom: 2px solid; }
+.brand { gap: .55rem; font: bold 1.4rem Georgia, serif; letter-spacing: -.04em; }
+.edition, footer { font-size: .82rem; color: #53675b; }
+article { padding: clamp(3rem, 9vh, 6rem) 0; }
+.kicker { color: #9e4226; text-transform: uppercase; font-weight: 700; letter-spacing: .12em; font-size: .8rem; }
+h1 { font: normal clamp(2.6rem, 7.5vw, 4.6rem)/1 Georgia, serif; margin: 1.1rem 0; letter-spacing: -.045em; max-width: 18ch; }
+p { margin: .6rem 0 0; max-width: 55ch; overflow-wrap: anywhere; }
+article p { font: 1.27rem/1.45 Georgia, serif; color: #4f5f55; }
+section { background: #e8eee4; padding: clamp(1.2rem, 4vw, 2.25rem); border-top: 1px solid #b4c2b6; }
+h2 { font-size: 1.15rem; letter-spacing: -.02em; margin: 0; }
+button { font: 600 .95rem system-ui; background: #134538; color: white; border: 0; border-radius: .4rem; padding: .85rem 1rem; margin-top: 1.3rem; cursor: pointer; }
+button span { margin-left: .6rem; }
+button:hover { background: #0e3328; }
+button:focus-visible { outline: 3px solid #b34925; outline-offset: 3px; }
+footer { margin-top: 1.25rem; }
+@media (max-width: 410px) { .edition { display: none; } }

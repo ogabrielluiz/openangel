@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reading Room</title>
+<link rel="stylesheet" href="/room.css">
+<header>
+  <span class="brand"><svg viewBox="0 0 34 26" width="34" height="26" aria-hidden="true">
+    <path d="M2 2Q11 1 16 5V24Q10 20 2 21ZM32 2Q23 1 18 5V24Q24 20 32 21Z" fill="currentColor"/>
+  </svg> Reading Room</span>
+  <span class="edition">Local edition</span>
+</header>
+<main>
+  <article>
+    <span class="kicker">Today’s pick</span>
+    <h1>{{headline}}</h1>
+    <p>{{description}}</p>
+  </article>
+  <section data-state="{{state}}">
+    <h2>{{heading}}</h2>
+    <p>{{detail}}</p>
+    <form method="post" action="/{{action}}">
+      <button type="submit">{{button}} <span aria-hidden="true">→</span></button>
+    </form>
+  </section>
+</main>
+<footer>Fictional account · reader@example.test</footer>
+</html>

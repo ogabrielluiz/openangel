@@ -4,7 +4,7 @@ This is the checklist to prepare a draft `v0.2.0-draft.N`. Publishing is the edi
 
 ## Before tagging
 
-1. Run the full bar from the repository root. Bento needs `pnpm install --frozen-lockfile` in `implementations/bento` first.
+1. Run the full bar from the repository root. First run `pnpm install --frozen-lockfile` in both `implementations/bento` and `sdks/typescript`. See [the SDK checks](../sdks/README.md#verification) for local prerequisites.
    - `make check` (includes `make deletion-check` for both recipients)
    - `make personal-check`
    - `make recipient-check-reference`
