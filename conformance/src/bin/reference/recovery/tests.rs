@@ -380,3 +380,78 @@ fn untrusted_or_linked_temporary_files_are_left_untouched() {
         fs::remove_file(&temporary).unwrap();
     }
 }
+
+#[test]
+#[cfg(unix)]
+fn blocked_facts_directory_keeps_the_receipt_when_recovery_loses_text() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state");
+    let root = dir.path().join("facts");
+    let facts = root.join("current");
+    let store = open(&path, Some(&facts));
+    let now = Utc::now();
+    let current = active(7, now);
+    let expired = Permission {
+        held: Held::Expired(Expiry::Clock),
+        ..current.clone()
+    };
+    for missing in [false, true] {
+        store.save(&current).unwrap();
+        if missing {
+            fs::remove_file(&path).unwrap();
+        } else {
+            fs::write(&path, active(3, now).encode().unwrap()).unwrap();
+        }
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o500)).unwrap();
+        let result = store.load(Some(now));
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(result.is_err());
+        assert!(!path.exists());
+        fs::write(&path, current.encode().unwrap()).unwrap();
+        let restored = open(&path, Some(&facts)).load(Some(now)).unwrap();
+        assert!(restored.0.as_ref() == Some(&expired));
+        assert_eq!(fs::read(&path).unwrap(), expired.encode().unwrap());
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn linked_temporary_blocks_startup_but_allows_independent_cleanup() {
+    use std::os::unix::fs::symlink;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state");
+    let facts = dir.path().join("facts/current");
+    let store = open(&path, Some(&facts));
+    let now = Utc::now();
+    let stale = active(7, now).encode().unwrap();
+    let revoked = Permission {
+        held: Held::Revoked,
+        ..active(7, now)
+    };
+    store.save(&revoked).unwrap();
+    let other = dir.path().join("other");
+    fs::write(&other, "keep").unwrap();
+    let linked = dir
+        .path()
+        .join(format!("{}ABC123abc456.tmp", store.state.temporary_prefix));
+    let owned = store
+        .facts
+        .directory()
+        .join(format!("{}ABC123abc456.tmp", store.facts.temporary_prefix));
+    for make_link in [fs::hard_link::<&Path, &Path>, symlink::<&Path, &Path>] {
+        fs::write(&path, &stale).unwrap();
+        fs::write(&owned, &stale).unwrap();
+        make_link(&other, &linked).unwrap();
+        assert!(store.load(Some(now)).is_err());
+        assert_eq!(fs::read(&path).unwrap(), revoked.encode().unwrap());
+        assert!(!owned.exists());
+        assert_eq!(fs::read_to_string(&linked).unwrap(), "keep");
+        assert_eq!(fs::read_to_string(&other).unwrap(), "keep");
+        fs::remove_file(&linked).unwrap();
+        let restored = open(&path, Some(&facts)).load(Some(now)).unwrap();
+        assert!(restored.0.as_ref() == Some(&revoked));
+    }
+}

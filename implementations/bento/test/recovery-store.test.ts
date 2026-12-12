@@ -219,3 +219,45 @@ test('untrusted recovery data and linked temporary files are left untouched', as
 		await rm(temporary);
 	}
 });
+
+test('a blocked facts directory keeps the receipt when recovery loses an answer', async (t) => {
+	const { statePath, factsPath, open } = await fixture(t);
+	const store = await open();
+	for (const damage of ['missing', 'changed']) {
+		await store.save(active, false);
+		if (damage === 'missing') await rm(statePath);
+		else await writeFile(statePath, `${serializePermission(active)} changed`);
+		await chmod(dirname(factsPath), 0o500);
+		try {
+			await assert.rejects((await open()).load(), /cannot recover recipient state/);
+		} finally {
+			await chmod(dirname(factsPath), 0o700);
+		}
+		await assert.rejects(readFile(statePath), { code: 'ENOENT' });
+		await writeFile(statePath, serializePermission(active));
+		assert.deepEqual(await (await open()).load(), localExpiry);
+		assert.equal(await readFile(statePath, 'utf8'), serializePermission(localExpiry));
+	}
+});
+
+test('a linked temporary file blocks startup without blocking independent cleanup', async (t) => {
+	const { dir, statePath, factsPath, open, temporary } = await fixture(t);
+	const store = await open();
+	const other = join(dir, 'other');
+	const owned = join(dirname(factsPath), 'current.12345678-1234-1234-1234-123456789abc.tmp');
+	const revoked: Permission = { ...active, held: { kind: 'revoked' } };
+	await store.save(revoked, false);
+	await writeFile(other, 'keep');
+	for (const makeLink of [link, symlink]) {
+		await writeFile(statePath, serializePermission(active));
+		await writeFile(owned, serializePermission(active));
+		await makeLink(other, temporary);
+		await assert.rejects((await open()).load(), /cannot recover recipient state/);
+		assert.equal(await readFile(statePath, 'utf8'), serializePermission(revoked));
+		await assert.rejects(readFile(owned), { code: 'ENOENT' });
+		assert.equal(await readFile(temporary, 'utf8'), 'keep');
+		assert.equal(await readFile(other, 'utf8'), 'keep');
+		await rm(temporary);
+		assert.deepEqual(await (await open()).load(), revoked);
+	}
+});
