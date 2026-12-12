@@ -2,7 +2,7 @@
 
 OpenAngel lets a company's agent ask a person's own agent one question, for a stated purpose. If the person says yes, the company gets one short text that answers it. That text is the only personal content that reaches the company.
 
-OpenAngel 0.2 is a draft. The latest tagged draft is `v0.2.0-draft.5`. [CHANGELOG.md](CHANGELOG.md) says what each draft changed. [INTEROPERABILITY.md](INTEROPERABILITY.md) has test results by draft.
+OpenAngel 0.2 is a draft. The latest published draft is [`v0.2.0-draft.6`](https://github.com/ogabrielluiz/openangel/releases/tag/v0.2.0-draft.6). [CHANGELOG.md](CHANGELOG.md) says what each draft changed. [INTEROPERABILITY.md](INTEROPERABILITY.md) has test results by draft.
 
 ## Start here
 

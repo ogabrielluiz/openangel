@@ -5,9 +5,9 @@ The repository contains a Rust personal agent and two company agents, Bento (Typ
 - **Go personal agent.** An independent AI implementer used the 0.2 specification, the recorded examples and a description of the test controls. The implementer had no access to the Rust personal agent or the recipient check's source. The person entered the text directly.
 - **Python personal agent and Node.js lunch app.** The draft 5 follow-up paired these two new implementations with each other and with each earlier implementation of the opposite role.
 
-## Working draft after draft 5 (2026-12-12 UTC)
+## `v0.2.0-draft.6` (2026-12-12 UTC)
 
-We tested `90338ac` on loopback with fictional answers. The [deletion and recovery check](conformance/README.md#deletion-and-recovery-check) restored an old answer file while keeping a separate current record. Each pair passed all five cases, covering replacement, clearing, revocation, permission expiry and local `useBy` expiry.
+We tested the draft 6 code at `90338ac` on loopback with fictional answers. Only documentation changed between this run and the release candidate. The [deletion and recovery check](conformance/README.md#deletion-and-recovery-check) restored an old answer file while keeping a separate current record. Each pair passed all five cases, covering replacement, clearing, revocation, permission expiry and local `useBy` expiry.
 
 | Personal agent | Rust reference recipient | Bento |
 | --- | --- | --- |

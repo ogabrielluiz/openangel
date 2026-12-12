@@ -13,6 +13,10 @@ Each entry says who has to act on it:
 
 ## Unreleased
 
+## v0.2.0-draft.6 (2026-12-12 UTC)
+
+This is the first public release since draft 3. It includes the changes recorded below for the two local drafts, 4 and 5. If you are upgrading from draft 3, review the fresh storage requirements for both agents before starting either one.
+
 - **Company and company agent.** [Proposal 0010](proposals/0010-copies-of-a-deleted-answer.md) defines which copies to delete on replacement, clearing, revocation and expiry. Section 4 covers operational storage, isolated backups with a finite lifetime and recovery without reviving old answers. No message changes. The personal agent’s history stays with the person.
 - **Company agent.** The sample recipients now use a separate current record. An older state file alone cannot be used to upgrade. Use [fresh storage and new consent](docs/deletion.md#run-the-local-checks) if a trusted current record is unavailable.
 - **No action.** `make check` now runs [five deletion and recovery cases](conformance/README.md#deletion-and-recovery-check) against each sample recipient. Use `make deletion-check` to run them separately.
