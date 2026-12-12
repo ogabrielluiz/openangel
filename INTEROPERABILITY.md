@@ -7,7 +7,7 @@ The repository contains a Rust personal agent and two company agents, Bento (Typ
 
 ## Working draft after draft 5 (2026-12-12 UTC)
 
-We tested `5bd3f8a` on loopback with fictional answers. The [deletion and recovery check](conformance/README.md#deletion-and-recovery-check) restored an old answer file while keeping a separate current record. Each pair passed all five cases, covering replacement, clearing, revocation, permission expiry and local `useBy` expiry.
+We tested `90338ac` on loopback with fictional answers. The [deletion and recovery check](conformance/README.md#deletion-and-recovery-check) restored an old answer file while keeping a separate current record. Each pair passed all five cases, covering replacement, clearing, revocation, permission expiry and local `useBy` expiry.
 
 | Personal agent | Rust reference recipient | Bento |
 | --- | --- | --- |
@@ -19,7 +19,9 @@ The ordinary [recipient check](conformance/README.md#recipient-check) ran separa
 
 In Chrome 159.0.8154.59, Bento received the text approved on the Rust personal agent's screen and then the updated text. On the first read after **Stop sharing**, the personal agent returned no answer and Bento cleared the text it held.
 
-**Storage limit.** In a separate test we restored both files from before revocation while the old `useBy` was still in the future. Both recipients served the old answer. Keep the current record outside the storage that can roll back. If its history is uncertain, [discard the old connection before resuming service](docs/deletion.md#when-startup-fails). These checks cannot establish a provider's backup isolation or retention period.
+**Volume restores.** We tested each recipient on one Mac with two disposable APFS disk images. One held the answer and the other held the current record. We copied both images while unmounted, restarted the recipient and revoked the permission. Restoring only the answer volume left both recipients revoked. Neither contacted the personal agent on restart or manual sync. Restoring both volumes brought back the old answer in both recipients before its `useBy`.
+
+**Failed writes.** A read-only record could still match a backup after the recipient removed a stale answer. Restoring that backup before completing repair brought the answer back in both recipients. After recovery recorded local expiry, both rejected it. Follow the [startup recovery steps](docs/deletion.md#when-startup-fails) before restoring another file. These checks cannot establish a provider's backup isolation or retention period.
 
 ## Draft 5 follow-up (2026-12-11)
 

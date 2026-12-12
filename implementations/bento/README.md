@@ -18,7 +18,7 @@ Before a later read, Bento records that the outcome is unknown. A crash before i
 
 **Upgrading from a single file.** Bento refuses a state file with a missing or unreadable current record. Take the old files out of service. When a trusted current record is unavailable, discard the old data under the deletion rule. Start with two unused paths and connect again. Never create a current record from the old snapshot.
 
-**Failed writes.** Keep the files offline until you know which record is current. If the write could have left both files unchanged, a matching pair cannot establish that a deletion took effect. Follow the [startup recovery steps](../../docs/deletion.md#when-startup-fails).
+**Failed writes.** Keep the files offline until you know which record is current. If the record could not be updated, even a matching answer file can be stale. Follow the [startup recovery steps](../../docs/deletion.md#when-startup-fails) before restoring another file.
 
 ## The app
 
