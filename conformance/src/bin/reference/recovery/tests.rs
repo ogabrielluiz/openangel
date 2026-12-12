@@ -310,6 +310,28 @@ fn blocked_repair_redacts_writable_files_and_retries_from_current_facts() {
 }
 
 #[test]
+fn a_legacy_file_blocks_startup_but_not_removal_of_a_known_revoked_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state");
+    let store = open(&path, None);
+    let now = Utc::now();
+    let mut permission = active(3, now);
+    store.save(&permission).unwrap();
+    let old = fs::read(&path).unwrap();
+    permission.held = Held::Revoked;
+    store.save(&permission).unwrap();
+    fs::write(&path, old).unwrap();
+    let legacy = dir.path().join(".oa-state-G7c90Z");
+    fs::write(&legacy, "unrelated").unwrap();
+
+    assert!(store.load(Some(now)).is_err());
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), "unrelated");
+    assert!(!fs::read_to_string(&path).unwrap().contains(TEXT));
+    fs::remove_file(&legacy).unwrap();
+    assert!(store.load(Some(now)).unwrap().0 == Some(permission));
+}
+
+#[test]
 fn legacy_temporary_names_block_readiness_without_adopting_or_deleting_files() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("state");

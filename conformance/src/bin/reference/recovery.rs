@@ -260,9 +260,6 @@ impl RecoveryStore {
         let facts_entries = self.facts.entries();
         let state_paths = state_entries.as_deref().unwrap_or_default();
         let facts_paths = facts_entries.as_deref().unwrap_or_default();
-        if state_paths.iter().any(|path| legacy_temporary(path)) {
-            return Err(RECOVERY_ERROR.into());
-        }
         let temporaries = state_paths
             .iter()
             .filter(|path| self.state.owns_temporary(path))
@@ -271,24 +268,28 @@ impl RecoveryStore {
                     .iter()
                     .filter(|path| self.facts.owns_temporary(path)),
             );
-        let Some(current) = current else {
-            return if temporaries.count() == 0 {
-                state_entries?;
-                facts_entries?;
-                Ok(Saved::default())
-            } else {
-                Err(RECOVERY_ERROR.into())
-            };
-        };
-        for path in temporaries.clone() {
-            let entry = file_metadata(path)?;
-            if same_file(&state, &entry) || same_file(&facts, &entry) {
-                return Err(RECOVERY_ERROR.into());
+        let result = if let Some(current) = current {
+            for path in temporaries.clone() {
+                let entry = file_metadata(path)?;
+                if same_file(&state, &entry) || same_file(&facts, &entry) {
+                    return Err(RECOVERY_ERROR.into());
+                }
             }
+            let mut recovered = self.recover_state(current, state.is_some(), now);
+            for path in temporaries {
+                if let Err(error) = discard_text(path) {
+                    recovered = Err(error);
+                }
+            }
+            recovered
+        } else if temporaries.count() == 0 {
+            Ok(Saved::default())
+        } else {
+            Err(RECOVERY_ERROR.into())
+        };
+        if state_paths.iter().any(|path| legacy_temporary(path)) {
+            return Err(RECOVERY_ERROR.into());
         }
-        let result = self.recover_state(current, state.is_some(), now);
-        let cleanup = temporaries.fold(Ok(()), |result, path| result.and(discard_text(path)));
-        cleanup?;
         state_entries?;
         facts_entries?;
         result
