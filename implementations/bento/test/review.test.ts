@@ -1,13 +1,8 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { parseOrigin } from '../src/config.ts';
 import { createClient } from '../src/client.ts';
 import { isLine, parseAnswer } from '../src/parse.ts';
-import { createStore } from '../src/store.ts';
-import type { Permission } from '../src/model.ts';
 import { parseInstant } from '../src/time.ts';
 import { FIRST_TEXT, SECOND_TEXT, world } from '../support/world.ts';
 import type { World } from '../support/world.ts';
@@ -85,58 +80,6 @@ describe('review 2: nothing is sent after decideBy', () => {
 		assert.equal((await w.agent.sync()).outcome, 'unreachable');
 		assert.equal(w.stub.count('read'), 2);
 		assert.equal(w.stub.count('token'), tokens);
-	});
-});
-
-describe('review 3: a failed save keeps the facts and loses the text', () => {
-	let dir = '';
-	const TEXT = 'I like Thai curries and noodle soups for lunch.';
-	const active: Permission = {
-		id: 'p_1',
-		held: { kind: 'active', text: TEXT, version: 2, useBy: Date.parse('2026-12-02T12:00:00Z') },
-		received: 2,
-	};
-
-	beforeEach(() => {
-		dir = mkdtempSync(join(tmpdir(), 'oa-failed-save-'));
-	});
-
-	afterEach(() => {
-		chmodSync(dir, 0o700);
-		rmSync(dir, { recursive: true, force: true });
-	});
-
-	const path = () => join(dir, 'state.json');
-	const warn = () => undefined;
-
-	test('a restart knows the id, that the permission is over, and the highest version, and holds no text', async () => {
-		const store = createStore(path(), warn);
-		await store.save(active);
-		chmodSync(dir, 0o500);
-		const revoked: Permission = { id: 'p_1', held: { kind: 'revoked' }, received: 7 };
-		await assert.rejects(store.save(revoked));
-		chmodSync(dir, 0o700);
-		assert.equal(readFileSync(path(), 'utf8').includes(TEXT), false);
-		assert.deepEqual(await createStore(path(), warn).load(), revoked);
-	});
-
-	test('a text that could not be saved leaves neither itself nor the text it replaced in the file', async () => {
-		const store = createStore(path(), warn);
-		await store.save(active);
-		chmodSync(dir, 0o500);
-		const next: Permission = {
-			...active,
-			held: { kind: 'active', text: 'A different text.', version: 3, useBy: Date.parse('2026-12-02T12:00:00Z') },
-			received: 3,
-		};
-		await assert.rejects(store.save(next));
-		chmodSync(dir, 0o700);
-		const left = existsSync(path()) ? readFileSync(path(), 'utf8') : '';
-		assert.equal(left.includes(TEXT) || left.includes('A different text.'), false);
-		const loaded = await createStore(path(), warn).load();
-		assert.equal(loaded?.id, 'p_1');
-		assert.equal(loaded?.received, 3);
-		assert.deepEqual(loaded?.held, { kind: 'expired', over: false });
 	});
 });
 

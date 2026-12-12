@@ -6,7 +6,7 @@ import type { Agent } from '../src/agent.ts';
 import { createClient } from '../src/client.ts';
 import { parseOrigin } from '../src/config.ts';
 import type { PersonalAgentClient } from '../src/client.ts';
-import { createStore } from '../src/store.ts';
+import { createRecoveryStore } from '../src/recovery-store.ts';
 import { testClock } from './clock.ts';
 import type { TestClock } from './clock.ts';
 import { startStub } from './stub.ts';
@@ -49,6 +49,12 @@ export async function world(options: WorldOptions = {}): Promise<World> {
 	const dir = mkdtempSync(join(tmpdir(), 'oa-world-'));
 	const statePath = join(dir, 'state.json');
 	const credentials = recordedCredentials('bento');
+	const registration = {
+		origin: parseOrigin(stub.origin),
+		clientId: credentials.id,
+		account: ASK.account,
+		asking: { question: ASK.question, purpose: ASK.purpose },
+	};
 	const pauses = clock.pauses;
 	const warnings: string[] = [];
 	const agents: Agent[] = [];
@@ -56,21 +62,19 @@ export async function world(options: WorldOptions = {}): Promise<World> {
 
 	async function build(): Promise<{ agent: Agent; client: PersonalAgentClient }> {
 		const client = createClient({
-			origin: parseOrigin(stub.origin),
-			clientId: credentials.id,
+			...registration,
 			clientSecret: credentials.secret,
-			account: ASK.account,
 			lastsSeconds: options.lastsSeconds ?? ASK.lastsSeconds,
 			stopWithinSeconds: options.stopWithinSeconds ?? ASK.stopWithinSeconds,
-			asking: { question: ASK.question, purpose: ASK.purpose },
 			timeoutMs: options.timeoutMs ?? 400,
 			clock,
 		});
-		const store = createStore(statePath, (message) => warnings.push(message));
+		const store = await createRecoveryStore({ ...registration, statePath, factsPath: `${statePath}.facts` }, clock);
 		const agent = createAgent({
 			initial: await store.load(),
 			client,
-			save: (permission) => store.save(permission),
+			save: store.save,
+			beginRead: store.beginRead,
 			clock,
 			newSession: () => `session-${(sessions += 1)}`,
 			warn: (message) => warnings.push(message),

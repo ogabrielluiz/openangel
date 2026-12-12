@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { chmod, link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { parseOrigin } from '../src/config.ts';
@@ -30,16 +30,67 @@ async function fixture(t: TestContext) {
 	});
 	const config = {
 		origin: parseOrigin('http://127.0.0.1:8000'),
-		clientId: 'company', clientSecret: 'secret', account: 'owner',
+		clientId: 'company', account: 'owner',
 		asking: { question: 'What should we serve?', purpose: 'Plan lunch' },
-		lastsSeconds: 3600, stopWithinSeconds: 60,
-		listenHost: '127.0.0.1', listenName: '127.0.0.1', listenPort: 0,
-		statePath, factsPath, scheduler: false, pauseSeconds: 60, clockOffsetFile: undefined,
+		statePath, factsPath,
 	};
 	const open = () => createRecoveryStore(config, clock);
 	const temporary = join(stateDir, 'current.12345678-1234-1234-1234-123456789abc.tmp');
 	return { dir, stateDir, statePath, factsPath, open, temporary };
 }
+
+test('saving an answer keeps its text only in state and leaves no temporary files', async (t) => {
+	const { stateDir, statePath, factsPath, open } = await fixture(t);
+	const store = await open();
+	assert.equal(await store.load(), null);
+	await store.save(active, false);
+	assert.ok((await readFile(statePath, 'utf8')).includes(TEXT));
+	assert.equal((await readFile(factsPath, 'utf8')).includes(TEXT), false);
+	assert.deepEqual(await readdir(stateDir), ['current']);
+	assert.deepEqual(await readdir(dirname(factsPath)), ['current']);
+	assert.deepEqual(await (await open()).load(), active);
+});
+
+for (const held of [
+	{ kind: 'revoked' },
+	{ ...active.held, version: 3, text: 'A different text.' },
+] satisfies Permission['held'][]) {
+	test(`a blocked ${held.kind} save keeps the receipt and loses both answers`, async (t) => {
+		const { stateDir, statePath, factsPath, open } = await fixture(t);
+		const store = await open();
+		await store.save(active, false);
+		const next: Permission = { ...active, received: 3, held };
+		await chmod(stateDir, 0o500);
+		try {
+			await assert.rejects(store.save(next, false), /cannot persist recipient state/);
+			const state = await readFile(statePath, 'utf8');
+			assert.equal(state.includes(TEXT) || state.includes('A different text.'), false);
+			assert.deepEqual(await readdir(stateDir), ['current']);
+			assert.deepEqual(await readdir(dirname(factsPath)), ['current']);
+		} finally {
+			await chmod(stateDir, 0o700);
+		}
+		const expected = held.kind === 'active' ? { ...next, held: { kind: 'expired', over: false } } : next;
+		assert.deepEqual(await (await open()).load(), expected);
+	});
+}
+
+test('a partial state record is repaired from facts and refused if those facts are missing', async (t) => {
+	const { statePath, factsPath, open } = await fixture(t);
+	const store = await open();
+	await store.save(active, false);
+	const cleared: Permission = { ...active, held: { kind: 'cleared' } };
+	await store.save(cleared, false);
+	const partial = serializePermission(active).slice(0, -7);
+	await writeFile(statePath, partial);
+	assert.deepEqual(await (await open()).load(), cleared);
+	assert.equal(await readFile(statePath, 'utf8'), serializePermission(cleared));
+
+	await rm(factsPath);
+	await writeFile(statePath, partial);
+	await assert.rejects((await open()).load(), /cannot recover recipient state/);
+	assert.equal(await readFile(statePath, 'utf8'), partial);
+});
 
 const cases: { name: string; expected: Permission | null }[] = [
 	{ name: 'revoked', expected: { ...active, held: { kind: 'revoked' } } },

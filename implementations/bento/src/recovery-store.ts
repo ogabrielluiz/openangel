@@ -7,7 +7,7 @@ import type { Config } from './config.ts';
 import type { Permission } from './model.ts';
 import { isRecord } from './parse.ts';
 import { parseStateFile, serializePermission } from './state-file.ts';
-import { discard, diskFile, ownedMetadata, withoutText } from './store.ts';
+import { discard, diskFile, ownedMetadata } from './store.ts';
 
 const RECOVERY_ERROR = 'cannot recover recipient state; check OA_STATE_PATH and OA_FACTS_PATH for a trusted pair or use a fresh pair';
 const SAVE_ERROR = 'cannot persist recipient state; restart with a trusted pair or use a fresh pair';
@@ -16,6 +16,8 @@ type Facts = {
 	readonly fallback: Permission | null;
 	readonly digest: string | null;
 };
+
+type RecoveryConfig = Pick<Config, 'origin' | 'clientId' | 'account' | 'asking' | 'statePath' | 'factsPath'>;
 
 type RecoveryStore = {
 	load(): Promise<Permission | null>;
@@ -56,7 +58,7 @@ function sameFile(state: Stats | undefined, facts: Stats | undefined): boolean {
 	return state !== undefined && facts !== undefined && state.dev === facts.dev && state.ino === facts.ino;
 }
 
-export async function createRecoveryStore(config: Config, clock: Clock): Promise<RecoveryStore> {
+export async function createRecoveryStore(config: RecoveryConfig, clock: Clock): Promise<RecoveryStore> {
 	const { question, purpose } = config.asking;
 	const registration = sha256(JSON.stringify([config.origin.given, config.clientId, config.account, question, purpose]));
 	const [statePath, factsPath] = await Promise.all([canonicalFile(config.statePath), canonicalFile(config.factsPath)]).catch(() => {
@@ -111,7 +113,9 @@ export async function createRecoveryStore(config: Config, clock: Clock): Promise
 
 	async function save(permission: Permission | null, reading: boolean): Promise<void> {
 		const payload = permission === null ? null : serializePermission(permission);
-		const fallback = permission === null ? null : withoutText(permission);
+		const fallback: Permission | null = permission?.held.kind === 'active'
+			? { ...permission, held: { kind: 'expired', over: false } }
+			: permission;
 		const digest = permission?.held.kind === 'active' && payload !== null ? sha256(payload) : null;
 		if (!reading) await saveFacts(fallback, digest);
 		if (sameFile(await ownedMetadata(statePath).catch(() => undefined), await ownedMetadata(factsPath).catch(() => undefined))) {

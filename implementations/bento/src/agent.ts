@@ -63,7 +63,7 @@ export type AgentOptions = {
 	readonly client: PersonalAgentClient;
 	/** Keeps what the agent holds. `null` is nothing held: the file goes. */
 	readonly save: (permission: Permission | null, reading: boolean) => Promise<void>;
-	readonly beginRead?: () => Promise<void>;
+	readonly beginRead: () => Promise<void>;
 	readonly clock: Clock;
 	readonly newSession: () => string;
 	readonly warn: (message: string) => void;
@@ -279,11 +279,9 @@ export function createAgent(options: AgentOptions): Agent {
 		const closedOutcome = overOutcome(permission);
 		if (closedOutcome !== undefined) return closedOutcome;
 		const { id, received } = permission;
-		if (beginRead !== undefined) {
-			reading = true;
-			await enqueueWrite(beginRead);
-			requireStore();
-		}
+		reading = true;
+		await enqueueWrite(beginRead);
+		requireStore();
 		const reply = await client.readPermission(id, { kind: 'received', version: received });
 		const endedAt = clock.now();
 		requireStore();
@@ -291,10 +289,8 @@ export function createAgent(options: AgentOptions): Agent {
 		if (current === null) return { outcome: 'not-connected' };
 		const applied = applyRead(current, reply, endedAt);
 		noteRead(endedAt, applied.outcome.outcome !== 'unreachable', reply.kind === 'not-found');
-		const mustSettle = reading;
 		reading = false;
-		if (mustSettle || applied.permission !== current) await commit(applied.permission);
-		else changed();
+		await commit(applied.permission);
 		if (applied.outcome.outcome === 'unreachable') warn(`read gave no usable response: ${applied.outcome.reason}`);
 		return applied.outcome;
 	}
