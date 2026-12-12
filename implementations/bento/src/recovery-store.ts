@@ -89,11 +89,16 @@ export async function createRecoveryStore(config: RecoveryConfig, clock: Clock):
 	}
 
 	async function saveFactsOrDiscardState(fallback: Permission | null, digest: string | null): Promise<void> {
+		const record = encodeFacts(fallback, digest);
 		try {
-			await facts.replace(encodeFacts(fallback, digest));
+			await facts.replace(record);
 			await facts.syncDirectory();
 		} catch {
-			await markReadUnresolved();
+			if (digest === null && fallback?.held.kind === 'expired' && !fallback.held.over) {
+				await facts.overwrite(record).catch(() => undefined);
+			} else {
+				await markReadUnresolved();
+			}
 			await state.discard().catch(() => undefined);
 			throw new Error(SAVE_ERROR);
 		}
@@ -138,16 +143,14 @@ export async function createRecoveryStore(config: RecoveryConfig, clock: Clock):
 				if (hasState || incomplete || temporaries.length > 0) throw new Error(RECOVERY_ERROR);
 				return null;
 			}
-			const temporaryEntries = await Promise.all(temporaries.map(ownedMetadata));
-			if (temporaryEntries.some((entry) => sameFile(stateEntry, entry) || sameFile(factsEntry, entry))) {
-				throw new Error(RECOVERY_ERROR);
-			}
-			try {
-				return await recoverState(current, hasState);
-			} finally {
-				const cleanup = await Promise.allSettled(temporaries.map(discard));
-				if (incomplete || cleanup.some((result) => result.status === 'rejected')) throw new Error(RECOVERY_ERROR);
-			}
+			const cleanup = await Promise.allSettled(temporaries.map(async (path) => {
+				const entry = await ownedMetadata(path);
+				if (sameFile(stateEntry, entry) || sameFile(factsEntry, entry)) throw new Error(RECOVERY_ERROR);
+				await discard(path);
+			}));
+			const restored = await recoverState(current, hasState);
+			if (incomplete || cleanup.some((result) => result.status === 'rejected')) throw new Error(RECOVERY_ERROR);
+			return restored;
 		} catch {
 			throw new Error(RECOVERY_ERROR);
 		}

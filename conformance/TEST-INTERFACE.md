@@ -125,7 +125,7 @@ A read that is answered 401 gets one new token and one more try in the same call
 | `permission-expired` | The permission has expired. The company agent learned it now or earlier. |
 | `unreachable` | The read gave no usable response, as section 4 of the contract defines it. A first read stays waiting, unless `decideBy` came while it was under way: then the attempt is over. A 404 to a read that is not the first counts here. |
 | `refused` | A first read was answered 404. The attempt is over, and the company agent dropped the id. |
-| `not-connected` | No attempt has ever succeeded, and none is waiting for its first read. The company agent sent nothing. |
+| `not-connected` | The company agent has no connection and no pending first read. This includes a connection abandoned during recovery. The agent sent nothing. |
 
 A first read that succeeds reports what any read would: `updated`, `cleared`, `revoked`, or `permission-expired`.
 

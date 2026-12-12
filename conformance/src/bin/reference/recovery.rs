@@ -269,19 +269,22 @@ impl RecoveryStore {
                     .filter(|path| self.facts.owns_temporary(path)),
             );
         let result = if let Some(current) = current {
-            for path in temporaries.clone() {
+            let discard_temporary = |path: &Path| -> Result<()> {
                 let entry = file_metadata(path)?;
                 if same_file(&state, &entry) || same_file(&facts, &entry) {
                     return Err(RECOVERY_ERROR.into());
                 }
-            }
-            let mut recovered = self.recover_state(current, state.is_some(), now);
+                discard_text(path)
+            };
+            let mut cleanup = Ok(());
             for path in temporaries {
-                if let Err(error) = discard_text(path) {
-                    recovered = Err(error);
+                if let Err(error) = discard_temporary(path) {
+                    cleanup = Err(error);
                 }
             }
-            recovered
+            let restored = self.recover_state(current, state.is_some(), now)?;
+            cleanup?;
+            Ok(restored)
         } else if temporaries.count() == 0 {
             Ok(Saved::default())
         } else {
@@ -357,8 +360,13 @@ impl RecoveryStore {
             received: permission.received,
             held,
         };
-        if self.facts.write(&serde_json::to_vec(&facts)?).is_err() {
-            self.mark_read_unresolved(facts);
+        let record = serde_json::to_vec(&facts)?;
+        if self.facts.write(&record).is_err() {
+            if matches!(facts.held, HeldFacts::Expired(Expiry::Clock)) {
+                let _ = overwrite(&self.facts.path, &record);
+            } else {
+                self.mark_read_unresolved(facts);
+            }
             let _ = discard_text(&self.state.path);
             return Err(SAVE_ERROR.into());
         }
