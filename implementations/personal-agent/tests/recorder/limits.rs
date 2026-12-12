@@ -10,19 +10,23 @@ use tokio::{
 
 use crate::support::*;
 
-#[tokio::test]
-async fn owner_requests_without_a_token_are_refused_before_sending_the_body() {
-    let server = Server::start().await;
-    let address = server.http.base.strip_prefix("http://").unwrap();
+pub(super) async fn expect_before_body(
+    http: &Http,
+    path: &str,
+    token: Option<&str>,
+    expected: u16,
+) {
+    let address = http.base.strip_prefix("http://").unwrap();
+    let auth = token
+        .map(|token| format!("Authorization: Bearer {token}\r\n"))
+        .unwrap_or_default();
     let mut connection = TcpStream::connect(address).await.unwrap();
-    connection
-        .write_all(
-            b"POST /owner/notes HTTP/1.1\r\nHost: localhost\r\n\
-              Content-Type: application/json\r\nContent-Length: 65537\r\n\
-              Expect: 100-continue\r\n\r\n",
-        )
-        .await
-        .unwrap();
+    let headers = format!(
+        "POST {path} HTTP/1.1\r\nHost: {address}\r\n{auth}\
+         Content-Type: application/json\r\nContent-Length: 65537\r\n\
+         Expect: 100-continue\r\n\r\n"
+    );
+    connection.write_all(headers.as_bytes()).await.unwrap();
     let mut status = String::new();
     timeout(
         Duration::from_secs(3),
@@ -31,7 +35,16 @@ async fn owner_requests_without_a_token_are_refused_before_sending_the_body() {
     .await
     .expect("the server must respond before the body is sent")
     .unwrap();
-    assert!(status.starts_with("HTTP/1.1 401 "), "{status:?}");
+    assert!(
+        status.starts_with(&format!("HTTP/1.1 {expected} ")),
+        "{path}: {status:?}"
+    );
+}
+
+#[tokio::test]
+async fn owner_requests_without_a_token_are_refused_before_sending_the_body() {
+    let server = Server::start().await;
+    expect_before_body(&server.http, "/owner/notes", None, 401).await;
 }
 
 #[tokio::test]

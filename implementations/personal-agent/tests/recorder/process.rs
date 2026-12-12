@@ -527,6 +527,15 @@ async fn scripted_decisions_require_startup_opt_in() {
     }
 }
 
+async fn unknown_owner_post(agent: &LoggedAgent, path: &str) {
+    super::limits::expect_before_body(&agent.http, path, Some(&agent.owner), 404).await;
+    agent
+        .http
+        .owner(Method::POST, path, Value::Null)
+        .await
+        .problem(404);
+}
+
 #[tokio::test]
 async fn only_the_scripted_decision_post_changes_with_test_actions() {
     for enabled in [true, false] {
@@ -542,16 +551,16 @@ async fn only_the_scripted_decision_post_changes_with_test_actions() {
             .owner(Method::GET, &path, Value::Null)
             .await
             .expect(200);
-        agent
-            .http
-            .owner(Method::POST, &path, oversized.clone())
-            .await
-            .problem(if enabled { 413 } else { 404 });
-        agent
-            .http
-            .owner(Method::POST, &format!("{path}/extra"), oversized.clone())
-            .await
-            .problem(404);
+        if enabled {
+            agent
+                .http
+                .owner(Method::POST, &path, oversized.clone())
+                .await
+                .problem(413);
+        } else {
+            unknown_owner_post(&agent, &path).await;
+        }
+        unknown_owner_post(&agent, &format!("{path}/extra")).await;
         agent
             .http
             .owner(Method::POST, "/owner/notes", oversized)
