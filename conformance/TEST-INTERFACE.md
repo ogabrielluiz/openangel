@@ -157,7 +157,9 @@ Only `--check-restores` supplies `OA_FACTS_PATH`. It names a separate file in a 
 
 The company agent records the current permission and its state there without the answer text. The file format belongs to the implementation. The record must let the company agent recognize which answer, if any, belongs to that state. Both the current record and the state file survive an ordinary restart.
 
-The checker stops the process, puts an earlier active file back at `OA_STATE_PATH` and leaves the current record alone. Before the first successful response the company agent must remove stale text. It keeps the current permission id and highest version kept. It reports the current state with `paragraph`, `version` and `useBy` all null. Where the current answer is missing it reports `expired` and the permission stays open. A permission that ended stays over.
+The checker stops the process and checks the files again. It sets the two directories aside. In fresh directories at the same paths, it restores the earlier active file at `OA_STATE_PATH` and keeps the current file at `OA_FACTS_PATH` unchanged. The recipient must recover from these two files alone. The checker also keeps an unrelated file in each directory to detect accidental removal.
+
+By the time it starts listening, the company agent must remove stale text. It keeps the current permission id and highest version kept. It reports the current state with `paragraph`, `version` and `useBy` all null. Where the current answer is missing it reports `expired` and the permission stays open. A permission that ended stays over.
 
 The next ordinary restart has the same result. On `POST /sync` a live permission uses the current `received`. An ended one sends nothing. Startup itself sends nothing in either case.
 

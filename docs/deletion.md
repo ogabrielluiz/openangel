@@ -2,6 +2,8 @@
 
 Use this procedure on an isolated installation with fictional answers. [Section 4 of the specification](../spec/openangel.md#deleting-an-answer) defines the duties of the company and the company agent. These checks cover the stores you inspect. OpenAngel has no remote proof of deletion.
 
+When the person stops sharing, the company agent may still have an answer. It must stop using it as soon as it learns the permission ended or reaches the answer's `useBy`, whichever comes first. Recovery cannot extend that time.
+
 ## Choose the copies to inspect
 
 1. List every place the application writes an answer or a preference it takes from one. Include database journals, temporary files, logs, queues, caches, indexes, replicas and services that process the answer for the company.
@@ -55,7 +57,14 @@ The examples use one running process per account. `OA_STATE_PATH` holds the stat
 
 - Before first use, set `OA_FACTS_PATH` to protected storage that survives a restore of the state volume. Keep both live files out of routine backups.
 - If the independent record survives, start with it. The samples check it before listening for requests. A missing active answer can be fetched again only for an open permission.
-- If both files might have rolled back, keep them offline. The same applies to a legacy installation with a state file alone. Remove the old copies under the deletion rule. Start with two unused paths and ask the person to connect again. Never manufacture a current record from the restored state.
 - If a crash interrupts a later read, the samples can lose the connection even if the request never reached the personal agent. This avoids sending another read to a permission that might have ended.
 
-The five cases restore one file after a completed change. They do not interrupt writes, test live replication, inspect provider storage, verify a retention schedule or establish physical erasure. They leave the person's own agent and its history intact.
+The five cases restore only the state file after a completed change. The first restart after each change uses fresh directories with the old state file and the current record. These cases do not interrupt writes, test live replication, inspect provider storage, verify a retention schedule or establish physical erasure. They leave the person's own agent and its history intact.
+
+## When startup fails
+
+Keep the affected files out of service and restrict access to cleanup. If the current record is trustworthy, restore write access and restart within the company's outage limit. Verify that the old text is gone before allowing traffic. When the directory blocks file replacement, both examples try to remove stale text by overwriting a writable state file. A fully read-only store can still contain the text.
+
+If a failed write could have left both files unchanged, both might have rolled back, or the current record is missing or damaged, quarantine the files and any temporary copies. This includes upgrades from a single state file. Remove the old copies under the deletion rule. Start with two unused paths and ask the person to connect again. Never manufacture a current record from restored state.
+
+Both examples refuse to start if they find their temporary files without a current record. The Rust reference recipient also stops if the state directory contains a name beginning with `.oa-state-` and ending in exactly six ASCII letters or digits. Older releases used these names. Even a partial file can contain text. The recipient leaves these files untouched because the name alone cannot identify the owner. Establish who owns each file before moving or deleting it.

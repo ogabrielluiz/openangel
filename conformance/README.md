@@ -82,15 +82,17 @@ make recipient-check-reference CHECK_ARGS='--check-restores --agent /path/to/per
 make recipient-check CHECK_ARGS=--check-restores CMD='./path/to/company-agent'
 ```
 
-This run is separate from the 71 steps. It requires the [additional file in the test interface](TEST-INTERFACE.md#restoring-an-older-state-file). It checks replacement, clearing, revocation, permission expiry and local `useBy` expiry. In each case the checker saves an older active file, observes the deletion, stops the recipient and restores just that file. It checks the first response, restarts again and asks for a sync. The highest version kept survives even when the text does not. An ended permission cannot be read again.
+This run is separate from the 71 steps. It requires the [additional file in the test interface](TEST-INTERFACE.md#restoring-an-older-state-file). It checks replacement, clearing, revocation, permission expiry and local `useBy` expiry. In each case the checker saves an active state file and observes the deletion. It inspects the files again after shutdown. Then it starts the recipient in fresh directories with the old state file and the current facts file. It checks the first response, restarts again and asks for a sync. The highest version kept survives even when the text does not. An ended permission cannot be read again.
 
 Each case starts a personal agent and connects through the local owner test controls. The `--agent` option selects that executable. Run this profile separately from `--steps`, `--cases` and `--list-steps`. Add `--binary-state` if the main file is binary.
 
-The checker searches both directory trees and captured output for the exact bytes of the fictional answers. It inspects the restored files when the recipient starts listening, then checks the first HTTP response. In the permission expiry case, the local use time runs out before the permission ends. The checker waits for the terminal read and verifies that the recipient stops reading. A copy outside the inspected paths or in a different representation can escape detection. The checker skips symbolic links while walking these directories. It leaves files outside the test directories alone.
+The checker searches both directory trees and captured output for the exact bytes of the fictional answers. It inspects the restored files when the recipient starts listening, before sending the first HTTP request. It skips symbolic links while walking these directories. Files elsewhere, encoded values and fragments can escape detection.
+
+In the permission expiry case the local use time runs out first. The checker waits for the terminal read and verifies that the recipient stops reading. The clock-only case restores an answer whose deadline has already passed. That case tests the deadline and the next read. On its own it cannot show that a separate record prevented reuse.
 
 The two directories on a test machine do not establish that a current record survives a real restore. If both files roll back, the samples can accept the old pair. Test the deployment separately with [the operator procedure](../docs/deletion.md).
 
-`make check` includes `make deletion-check`. The longer `make recipient-check-selftest` also exercises the checker with missing records, retained text and a recipient that reinstates an old pair. These cases are separate from the 194 fault assignments below.
+`make check` includes `make deletion-check`. The longer `make recipient-check-selftest` includes controls for a missing or unused current record, copies left on shutdown and a recipient that reinstates an old pair. It also stops the Rust reference recipient during a read and disconnects the caller during a separate read. These tests are separate from the 194 fault assignments.
 
 ## Real personal agent
 

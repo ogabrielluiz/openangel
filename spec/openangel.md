@@ -306,7 +306,7 @@ The deletion time for a held answer is the first of these events.
 
 A usable read of the same answer replaces its `useBy`. An unsuccessful read leaves that time unchanged. After deletion, a new usable read of a permission that still stands can supply the same version again.
 
-A copy is the answer or any part the company keeps from it, including a preference it extracts or a representation it can decode. Each copy belongs to the permission and version that supplied it. Even if the same words arrive again, the earlier copy is still due for deletion.
+A copy is the answer or any part the company keeps from it, including a preference it extracts or a representation it can decode. Each copy belongs to the permission and version that supplied it. Identical words in a later read or another permission do not excuse keeping a copy due for deletion.
 
 A copy held for the company by a service provider counts as the company's copy. The company MUST use only providers that let it meet the rules on deletion, backups and recovery.
 
@@ -322,7 +322,7 @@ Before using a store, the company MUST document a finite limit on that delay, me
 
 ### Backups and recovery
 
-The company MAY retain a copy made before deletion in an isolated backup solely for disaster recovery. The company MUST restrict access to people and processes authorized to restore the data or test recovery, and only for those tasks. A standby that can serve requests or run ordinary jobs is operational storage.
+Only a copy already in an isolated backup at deletion time qualifies for this exception. The company MAY retain it solely for disaster recovery. The company MUST restrict access to people and processes authorized to restore the data or test recovery, and only for those tasks. A standby that can serve requests or run ordinary jobs is operational storage.
 
 Before backing up an answer, the company MUST record a finite maximum retention period in its backup policy. The period starts when the copy first enters backup storage. By the end of that period the company MUST delete that copy and every copy made from it, including test restores. The company MUST NOT restart the period by copying, updating or restoring a backup.
 
