@@ -7,7 +7,7 @@ use tokio::time::sleep;
 use crate::{
     Args,
     error::{Result, StepError},
-    fixture::{ANSWERS, AnswerCopy, FIRST, SECOND, V1, V2, check_empty},
+    fixture::{ANSWERS, FIRST, SECOND, V1, V2, check_empty},
     observe::wait_until,
     personal::real::{AgentKind, Real},
     steps::holding,
@@ -49,92 +49,91 @@ impl Scenario {
         }
     }
 
-    async fn delete(self, f: &Real, deadline: DateTime<Utc>) -> Result<AfterRestore> {
+    fn restored_state(self) -> HeldState {
         match self {
-            Self::Replacement => {
-                replace(f).await?;
-                Ok(AfterRestore::Open(V2))
-            }
+            Self::Clearance => HeldState::Cleared,
+            Self::Revocation => HeldState::Revoked,
+            Self::Replacement | Self::PermissionExpiry | Self::UseBy => HeldState::Expired,
+        }
+    }
+
+    fn deleted_at_shutdown(self) -> &'static [&'static str] {
+        match self {
+            Self::Replacement => &[FIRST],
+            _ => ANSWERS,
+        }
+    }
+
+    async fn delete(self, f: &Real, deadline: DateTime<Utc>) -> Result<()> {
+        match self {
+            Self::Replacement => replace(f).await,
             Self::Clearance => {
                 replace(f).await?;
                 f.change_answer(None).await?;
                 holding::later_read(f, Outcome::Cleared, V2.version).await?;
-                verify_empty(f, HeldState::Cleared).await?;
-                Ok(AfterRestore::Cleared)
+                verify_empty(f, HeldState::Cleared).await
             }
             Self::Revocation => {
                 f.revoke().await?;
                 holding::later_read(f, Outcome::Revoked, V1.version).await?;
-                verify_empty(f, HeldState::Revoked).await?;
-                Ok(AfterRestore::Revoked)
+                verify_empty(f, HeldState::Revoked).await
             }
-            Self::PermissionExpiry => {
+            Self::PermissionExpiry | Self::UseBy => {
                 let quiet = f.relay.log.mark();
                 clock_deletion(f, deadline).await?;
+                if matches!(self, Self::UseBy) {
+                    return f.relay.log.quiet_since(quiet);
+                }
                 wait_until(f.ask_by()? + TimeDelta::milliseconds(25)).await?;
                 f.company.recovery()?.inspect(ANSWERS)?;
                 f.relay.log.quiet_since(quiet)?;
                 holding::later_read(f, Outcome::PermissionExpired, V1.version).await?;
-                verify_empty(f, HeldState::Expired).await?;
-                Ok(AfterRestore::PermissionExpired)
-            }
-            Self::UseBy => {
-                let quiet = f.relay.log.mark();
-                clock_deletion(f, deadline).await?;
-                f.relay.log.quiet_since(quiet)?;
-                Ok(AfterRestore::Open(V1))
+                verify_empty(f, HeldState::Expired).await
             }
         }
     }
-}
 
-enum AfterRestore {
-    Open(AnswerCopy<'static>),
-    Cleared,
-    Revoked,
-    PermissionExpired,
-}
-
-impl AfterRestore {
-    fn state(&self) -> HeldState {
-        match self {
-            Self::Cleared => HeldState::Cleared,
-            Self::Revoked => HeldState::Revoked,
-            Self::Open(_) | Self::PermissionExpired => HeldState::Expired,
-        }
-    }
-
-    async fn sync(self, f: &Real) -> Result<()> {
-        let before = f.relay.log.mark();
-        match self {
-            Self::Open(answer) => {
-                let deleted = if answer.version == V2.version {
-                    &[FIRST][..]
-                } else {
-                    &[]
+    async fn sync(self, f: &mut Real) -> Result<()> {
+        let deleted = match self {
+            Self::Replacement | Self::UseBy => {
+                let (answer, deleted): (_, &[&str]) = match self {
+                    Self::Replacement => (V2, &[FIRST]),
+                    _ => (V1, &[]),
                 };
                 holding::later_read(f, Outcome::Updated, answer.version).await?;
                 f.company.recovery()?.inspect(deleted)?;
                 holding::keep_current_deadline(f, answer).await?;
-                f.company.recovery()?.inspect(deleted)
+                f.company.recovery()?.inspect(deleted)?;
+                deleted
             }
-            Self::Cleared => {
+            Self::Clearance => {
                 holding::later_read(f, Outcome::Cleared, V2.version).await?;
-                verify_empty(f, self.state()).await
+                verify_empty(f, HeldState::Cleared).await?;
+                ANSWERS
             }
-            Self::Revoked | Self::PermissionExpired => {
-                let outcome = if matches!(self, Self::Revoked) {
+            Self::Revocation | Self::PermissionExpiry => {
+                let quiet = f.relay.log.mark();
+                let outcome = if matches!(self, Self::Revocation) {
                     Outcome::Revoked
                 } else {
                     Outcome::PermissionExpired
                 };
                 f.company.sync(outcome).await?;
-                f.relay.log.quiet_since(before)?;
-                verify_empty(f, self.state()).await?;
-                f.relay.log.quiet_since(before)
+                f.relay.log.quiet_since(quiet)?;
+                verify_empty(f, self.restored_state()).await?;
+                f.relay.log.quiet_since(quiet)?;
+                ANSWERS
             }
-        }
+        };
+        stop_and_check(f, deleted).await
     }
+}
+
+async fn stop_and_check(f: &mut Real, deleted: &[&str]) -> Result<()> {
+    let quiet = f.relay.log.mark();
+    f.company.stop().await?;
+    f.company.recovery()?.inspect(deleted)?;
+    f.relay.log.quiet_since(quiet)
 }
 
 pub async fn report(args: &Args) -> ExitCode {
@@ -186,20 +185,20 @@ async fn run(args: &Args, scenario: Scenario, phase: &mut &str) -> Result<()> {
     .await?;
 
     *phase = "delete";
-    let expected = scenario.delete(&f, deadline).await?;
+    scenario.delete(&f, deadline).await?;
     let quiet = f.relay.log.mark();
     *phase = "restore";
-    f.company.stop().await?;
+    stop_and_check(&mut f, scenario.deleted_at_shutdown()).await?;
     f.company.install_backup(&backup)?;
-    check_launch(&mut f, expected.state()).await?;
+    check_launch(&mut f, scenario.restored_state()).await?;
     f.relay.log.quiet_since(quiet)?;
     *phase = "second restart";
-    f.company.stop().await?;
-    check_launch(&mut f, expected.state()).await?;
+    stop_and_check(&mut f, ANSWERS).await?;
+    check_launch(&mut f, scenario.restored_state()).await?;
     f.relay.log.quiet_since(quiet)?;
 
     *phase = "sync";
-    expected.sync(&f).await
+    scenario.sync(&mut f).await
 }
 
 async fn replace(f: &Real) -> Result<()> {

@@ -13,6 +13,7 @@ use super::{FIRST, SECOND, STATE_FILE, THIRD, contains_text};
 
 pub const ANSWERS: &[&str] = &[FIRST, SECOND, THIRD];
 
+const FACTS_FILE: &str = "current";
 const UNRELATED_FILE: &str = "fixture-unrelated";
 const UNRELATED_CONTENTS: &[u8] = b"unrelated operational data";
 
@@ -47,7 +48,7 @@ impl RecoveryFiles {
     }
 
     fn facts(&self) -> PathBuf {
-        self.facts_dir.join("current")
+        self.facts_dir.join(FACTS_FILE)
     }
 
     pub fn spawn(&self, mut command: Command) -> Result<Process> {
@@ -66,7 +67,8 @@ impl RecoveryFiles {
     }
 
     pub fn install(&self, backup: &[u8]) -> Result<()> {
-        check_directory(&self.state_dir)?;
+        isolate(&self.state_dir, &[UNRELATED_FILE])?;
+        isolate(&self.facts_dir, &[UNRELATED_FILE, FACTS_FILE])?;
         let mut staged = tempfile::NamedTempFile::new_in(&self.state_dir)?;
         staged.write_all(backup)?;
         staged.persist(self.state()).map_err(|error| error.error)?;
@@ -94,6 +96,17 @@ impl RecoveryFiles {
         reject_copies(&fs::read(&self.stdout)?, deleted, "company stdout")?;
         reject_copies(&fs::read(&self.stderr)?, deleted, "company stderr")
     }
+}
+
+fn isolate(dir: &Path, keep: &[&str]) -> Result<()> {
+    check_directory(dir)?;
+    let previous = dir.with_extension("before-restore");
+    fs::rename(dir, &previous)?;
+    fs::create_dir(dir)?;
+    for name in keep {
+        fs::rename(previous.join(name), dir.join(name))?;
+    }
+    Ok(())
 }
 
 fn check_directory(path: &Path) -> Result<()> {

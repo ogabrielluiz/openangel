@@ -31,6 +31,57 @@ fn restore_checks_conflict_with_normal_step_selection() {
 
 #[test]
 #[ignore = "launches isolated personal and company agents"]
+fn restore_checks_inspect_shutdown_before_overwriting_the_state() {
+    let output = run(
+        r#"
+if [ ! -f "$OA_FACTS_PATH" ] || ! grep -q '"active"' "$OA_FACTS_PATH"; then
+    exec "$1"
+fi
+stop() {
+    kill -TERM "$child"
+    wait "$child" || :
+    if grep -q '"revoked"' "$OA_FACTS_PATH"; then
+        printf '%s' "$OA_FIXTURE_ANSWER" > "$OA_STATE_PATH"
+    fi
+    exit 0
+}
+"$1" &
+child=$!
+trap stop TERM
+wait "$child"
+"#,
+        false,
+    );
+    assert_eq!(output.status.code(), Some(1), "{}", report(&output));
+    assert!(
+        report(&output).contains("FAIL revocation | restore | found answer text in a state file"),
+        "{}",
+        report(&output),
+    );
+}
+
+#[test]
+#[ignore = "launches isolated personal and company agents"]
+fn restore_checks_cannot_rely_on_a_sidecar_on_the_old_volume() {
+    let output = run(
+        r#"
+printf '%s' "unused" > "$OA_FACTS_PATH"
+unset OA_FACTS_PATH
+exec "$1"
+"#,
+        false,
+    );
+    assert_eq!(output.status.code(), Some(1), "{}", report(&output));
+    assert!(
+        report(&output)
+            .contains("FAIL revocation | restore | the company agent did not become ready"),
+        "{}",
+        report(&output),
+    );
+}
+
+#[test]
+#[ignore = "launches isolated personal and company agents"]
 fn restore_checks_pass_the_reference_recipient() {
     let output = run(
         r#"
@@ -113,7 +164,7 @@ exec "$1"
     );
     assert_eq!(output.status.code(), Some(1), "{}", report(&output));
     assert!(
-        report(&output).contains("FAIL replacement | restore |"),
+        report(&output).contains("FAIL replacement | restore | found answer text in a state file"),
         "{}",
         report(&output),
     );
