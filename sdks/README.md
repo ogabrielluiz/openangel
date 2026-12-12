@@ -69,7 +69,7 @@ if (credentials) {
   // On the separate permission return
   const result = await reader.finish(sessionId, permissionReturn);
   const current = await reader.current();
-  if (current.state === 'active') chooseStory(current.paragraph);
+  if (current.paragraph !== null) chooseStory(current.paragraph);
 }
 ```
 
@@ -98,7 +98,7 @@ if credentials is not None:
     # On the separate permission return
     result = reader.finish(session_id, permission_return)
     current = reader.current()
-    if current.state == "active":
+    if current.paragraph is not None:
         choose_story(current.paragraph)
 ```
 
