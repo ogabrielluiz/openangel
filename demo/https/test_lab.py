@@ -87,13 +87,20 @@ class Proof(unittest.TestCase):
 
     def test_reject_corrupt_or_missing_observations(self):
         for message, mutate in (
+            ("TLS", lambda c, s: select(s, "discovery")[-1].update(tls="TLSv1")),
+            ("token", lambda c, s: s.remove(select(s, "token_issued")[0])),
+            ("initial", lambda c, s: c.remove(select(c, "view", app="meal", state="active")[0])),
+            ("initial", lambda c, s: c.remove(select(c, "view", app="cart", state="active")[1])),
             ("approved text", lambda c, s: select(s, "read", app="cart")[0].update(matches=False)),
             ("Wrong receipt", lambda c, s: select(s, "read", app="meal")[1].update(received=2)),
+            ("Wrong receipt", lambda c, s: select(s, "read", app="meal")[1].update(received=True)),
+            ("Unexpected read", lambda c, s: select(s, "read", app="meal")[0].update(version=True)),
             ("useBy", lambda c, s: select(s, "read")[0].update(use_by="2099-01-01T00:00:00Z")),
             ("consent|preview", lambda c, s: one(c, "preview", app="meal").update(exact=False)),
             ("view", lambda c, s: select(c, "view", app="meal")[-1].update(state="cleared")),
             ("restore", lambda c, s: c.remove(one(c, "restore", terminal=True))),
             ("after revocation", lambda c, s: s.remove(select(s, "read", app="meal")[-1])),
+            ("after revocation", lambda c, s: s.insert(s.index(one(s, "read", state="revoked")), one(s, "read", state="revoked"))),
             ("after revocation", lambda c, s: select(s, "read", app="meal")[-1].update(state="active")),
             ("passed", lambda c, s: c.pop()),
         ):

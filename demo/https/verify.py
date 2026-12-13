@@ -39,15 +39,17 @@ def one(rows, event, **where):
 def check_reads(reads, period, version, stopped, victim):
     require(len(reads) >= 3, "Too few reads.")
     previous = None
-    for row in reads:
+    for index, row in enumerate(reads):
         require(row["matches"] is True, "The answer differed from the approved text.")
-        require(row["received"] == previous, "Wrong receipt on the wire.")
+        receipt = row["received"]
+        require(receipt == previous and (receipt is None or type(receipt) is int), "Wrong receipt on the wire.")
         terminal = victim and at(row) >= stopped
         if terminal:
-            require(row == reads[-1] and row["state"] == "revoked" and row["version"] is None
+            require(index == len(reads) - 1 and row["state"] == "revoked" and row["version"] is None
                     and row["use_by"] is None, "Unexpected read after revocation.")
         else:
-            require(row["state"] == "active" and row["version"] in (1, 2), "Unexpected read.")
+            require(row["state"] == "active" and type(row["version"]) is int
+                    and row["version"] in (1, 2), "Unexpected read.")
             require((previous or 1) <= row["version"] <= version, "Answer version went backwards.")
             require(period - 6 <= seconds(row["use_by"]) - at(row) <= period + 0.002,
                     "Wrong useBy relative to the gateway's observation.")
@@ -137,7 +139,11 @@ def check_views(client, reads, app, version, victim):
             require(v["version"] is None and v["use_by"] is None, "Empty view retained answer metadata.")
     preview = one(client, "preview", app=app)
     require(preview["exact"] is True and preview["separate_consent"] is True
-            and any(v["version"] == 1 and at(v) > at(preview) for v in views), "Incomplete preview.")
+            and at(views[0]) < at(preview), "Incomplete preview.")
+    require(len(views) >= 3 and at(preview) < at(views[1])
+            and all(view["version"] == 1 and view["use_by"] == read["use_by"]
+                    for view, read in zip(views[1:3], reads[:2], strict=True)),
+            "Missing initial answer or acknowledgement in the app.")
     restored = one(client, "restore", app=app, terminal=False, receipt=version)
     prior = [v for v in views if at(v) < at(restored)]
     require(len(prior) > 2 and prior[-2]["state"] == "expired" and prior[-1]["version"] == version,
@@ -165,10 +171,12 @@ def verify(name, client, server, hours=0):
     require(one(server, "started") == server[0] and one(client, "browser")["version"], "Missing startup.")
     require(all(r["event"] not in {"gateway_error", "unexpected_read", "cache_error"} for r in server),
             "A gateway check failed.")
-    require(one(client, "transport")["tls"] in ("TLSv1.2", "TLSv1.3")
-            and len(select(server, "discovery")) >= 3, "Missing TLS discovery checks.")
-    require(len(select(server, "registered")) == 2 and len(select(server, "token_issued")) >= 2,
-            "Missing registrations or tokens.")
+    discovery = select(server, "discovery")
+    require(len(discovery) >= 3 and all(row["tls"] in ("TLSv1.2", "TLSv1.3")
+            for row in [one(client, "transport"), *discovery]), "Missing TLS discovery checks.")
+    registrations = select(server, "registered")
+    tokens = select(server, "token_issued")
+    require(len(registrations) == 2, "Missing registrations.")
     require(len(select(client, "edit")) == len(select(server, "new_note")) == int(timed), "Wrong edit count.")
     require(len(select(server, "draft")) == 2 * version and len(select(server, "check")) == 2 * int(timed)
             and all(c["clear"] is True for c in select(server, "check")), "Unexpected drafts or verdicts.")
@@ -190,11 +198,14 @@ def verify(name, client, server, hours=0):
         require(not any(r["event"] in {"offline", "disconnected", "restarted", "unavailable"} for r in server),
                 "Unexpected outage.")
     report = {"scenario": name, "idle_renewals": check_idle(client, server, hours)}
-    for app in ("meal", "cart"):
-        require(one(server, "draft", app=app, changed=False)["excluded_input"] is True,
-                "Initial draft did not include the fact to remove.")
+    for app, registration in zip(("meal", "cart"), registrations, strict=True):
+        initial = one(server, "draft", app=app, changed=False)
+        require(initial["excluded_input"] is True, "Initial draft did not include the fact to remove.")
+        require(any(at(registration) < at(token) < at(initial) for token in tokens),
+                "Missing token between registration and first draft.")
         reads = select(server, "read", app=app)
         check_reads(reads, period, version, stopped, app == victim)
+        require(at(initial) < at(reads[0]), "Read before initial draft.")
         check_views(client, reads, app, version, app == victim)
         if app == victim:
             report["stop_to_revoked_read_s"] = round(at(reads[-1]) - stopped, 3)
