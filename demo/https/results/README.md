@@ -11,7 +11,7 @@ The driver approved a different pair of sentences for each app. The drafter work
 | Lunch Club, TypeScript | Wraps and risotto | Twenty minutes to cook | A spinach hummus wrap and mushroom risotto appear in a 20-minute menu. |
 | Market Day, Python | Wraps and risotto | A taste for frittata | The list includes tortillas, rice and eggs. |
 
-A registration lets an app ask a question. The owner still has to approve sharing. In separate refusal checks the driver declined Lunch Club's registration and declined sharing after registering Market Day. Neither app got a permission.
+A registration lets an app ask a question. The owner still has to approve sharing. In a separate run the driver [declined registration in Lunch Club and declined sharing in Market Day](declined-apps.jsonl). The [personal agent](declined-issuer.jsonl) registered only Market Day and prepared a preview for it. Neither app read an answer. Run `make https-lab-test` from the repository root to check that record too.
 
 ## Check the observations
 

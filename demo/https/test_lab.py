@@ -80,6 +80,21 @@ class Inputs(unittest.TestCase):
 
 
 class Proof(unittest.TestCase):
+    def test_registration_and_permission_can_be_declined_separately(self):
+        apps, issuer = traces("declined")
+        for app in ("meal", "cart"):
+            self.assertIs(one(apps, "declined", app=app)["registered"], app == "cart")
+            views = select(apps, "view", app=app)
+            self.assertEqual(len(views), 2)
+            for view in views:
+                self.assertEqual(view["state"], "none")
+                self.assertIsNone(view["version"])
+                self.assertIsNone(view["use_by"])
+                self.assertIs(view["matched"], True)
+        self.assertEqual([r["event"] for r in issuer if r["event"] != "discovery"],
+                         ["started", "registered", "token_issued", "draft"])
+        self.assertEqual(one(issuer, "draft")["app"], "cart")
+
     def test_two_separate_connections_and_recovery(self):
         result = verify("smoke", *traces("smoke"))
         self.assertEqual(result["meal"]["successful_reads"], 4)

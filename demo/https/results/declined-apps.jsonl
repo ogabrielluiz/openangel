@@ -1,0 +1,6 @@
+{"at": "2026-12-13T18:04:29.215908+00:00", "event": "view", "app": "meal", "state": "none", "version": null, "use_by": null, "matched": true}
+{"at": "2026-12-13T18:04:29.523649+00:00", "event": "view", "app": "cart", "state": "none", "version": null, "use_by": null, "matched": true}
+{"at": "2026-12-13T18:04:30.011193+00:00", "event": "view", "app": "meal", "state": "none", "version": null, "use_by": null, "matched": true}
+{"at": "2026-12-13T18:04:30.011428+00:00", "event": "declined", "app": "meal", "registered": false}
+{"at": "2026-12-13T18:04:30.975462+00:00", "event": "view", "app": "cart", "state": "none", "version": null, "use_by": null, "matched": true}
+{"at": "2026-12-13T18:04:30.975657+00:00", "event": "declined", "app": "cart", "registered": true}
