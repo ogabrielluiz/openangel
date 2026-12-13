@@ -5,6 +5,14 @@ The repository contains a Rust personal agent and two company agents, Bento (Typ
 - **Go personal agent.** An independent AI implementer used the 0.2 specification, the recorded examples and a description of the test controls. The implementer had no access to the Rust personal agent or the recipient check's source. The person entered the text directly.
 - **Python personal agent and Node.js lunch app.** The draft 5 follow-up paired these two new implementations with each other and with each earlier implementation of the opposite role.
 
+## Working tree after draft 6
+
+On 13 December 2026 we ran a Rust personal agent on one machine and two apps on another over private HTTPS. Lunch Club used the installed TypeScript SDK and Market Day used the installed Python SDK. The browser driver approved a different answer for each. One edit at the personal agent changed both apps on their own schedules, about 61 minutes after their first reads.
+
+During a separate outage, both apps fell back to standard lists at expiry and recovered when the personal agent returned. In each timed run we revoked one permission and restored old app credentials. The revoked app stayed stopped and the other kept reading. The current receipts stayed outside the restore. A stop just after a successful read took about 30 minutes to reach Lunch Club on its schedule.
+
+The [observations and reproduction steps](demo/https/results/README.md) cover project-maintained apps, fixed fictional sentences and experimental registration. The SDKs and registration came after the draft 6 tag.
+
 ## `v0.2.0-draft.6` (2026-12-12 UTC)
 
 We tested the draft 6 code at `90338ac` on loopback with fictional answers. Only documentation changed between this run and the release candidate. The [deletion and recovery check](conformance/README.md#deletion-and-recovery-check) restored an old answer file while keeping a separate current record. Each pair passed all five cases, covering replacement, clearing, revocation, permission expiry and local `useBy` expiry.

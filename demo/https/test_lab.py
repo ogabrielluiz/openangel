@@ -148,6 +148,19 @@ class Proof(unittest.TestCase):
             ("automatic_update", lambda c, s: c.remove(one(c, "automatic_update", app="meal"))),
         ))
 
+    def test_scheduled_renewal_replacement_and_revocation(self):
+        result = verify("steady", *traces("steady"))
+        self.assertLess(result["stop_to_revoked_read_s"], 3660)
+        for app in QUESTIONS:
+            self.assertGreaterEqual(result[app]["first_to_second_s"], 3600)
+        self.assert_rejected("steady", (
+            ("renewed", lambda c, s: c.remove(one(c, "renewed", app="cart"))),
+            ("renewal", lambda c, s: one(c, "renewed", app="meal").update(use_by=None)),
+            ("Automatic delivery", lambda c, s: one(c, "automatic_update", app="cart").update(use_by=None)),
+            ("automatic_stop", lambda c, s: c.remove(one(c, "automatic_stop"))),
+            ("revocation", lambda c, s: one(c, "stop").update(automatic=False)),
+        ))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,6 +17,8 @@ Each entry says who has to act on it:
 
 - **No action.** [Company SDKs for TypeScript and Python](sdks/README.md) add two local Reading Room examples. The SDKs can resume each other's connection from a private record without storing the answer. Bento now imports the shared TypeScript code from `sdks/typescript/src/core/`. Keep both directories in the checkout.
 
+- **No action.** A [private HTTPS exercise](demo/https/README.md) connects two apps to a personal agent on another machine. The [recorded runs](demo/https/results/README.md) cover separate consents, a shared edit, an outage, revocation and restart. Run `make https-lab-test` to check the records offline.
+
 ## v0.2.0-draft.6 (2026-12-12 UTC)
 
 This is the first public release since draft 3. It includes the changes recorded below for the two local drafts, 4 and 5. If you are upgrading from draft 3, review the fresh storage requirements for both agents before starting either one.

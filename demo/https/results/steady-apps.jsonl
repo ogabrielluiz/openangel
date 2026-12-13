@@ -1,0 +1,37 @@
+{"at": "2026-12-13T17:58:27.582614+00:00", "event": "transport", "tls": "TLSv1.3"}
+{"at": "2026-12-13T17:58:28.847270+00:00", "event": "browser", "version": "159.0"}
+{"at": "2026-12-13T17:58:29.302662+00:00", "event": "view", "app": "meal", "state": "none", "version": null, "use_by": null, "matched": true}
+{"at": "2026-12-13T17:58:30.419216+00:00", "event": "preview", "app": "meal", "separate_consent": true, "exact": true}
+{"at": "2026-12-13T17:58:30.670715+00:00", "event": "view", "app": "meal", "state": "active", "version": 1, "use_by": "2026-12-13T18:59:30.598Z", "matched": true}
+{"at": "2026-12-13T17:58:30.796009+00:00", "event": "view", "app": "meal", "state": "active", "version": 1, "use_by": "2026-12-13T18:59:30.744Z", "matched": true}
+{"at": "2026-12-13T17:58:31.135529+00:00", "event": "view", "app": "cart", "state": "none", "version": null, "use_by": null, "matched": true}
+{"at": "2026-12-13T17:58:31.902396+00:00", "event": "preview", "app": "cart", "separate_consent": true, "exact": true}
+{"at": "2026-12-13T17:58:32.145188+00:00", "event": "view", "app": "cart", "state": "active", "version": 1, "use_by": "2026-12-13T18:59:32.070Z", "matched": true}
+{"at": "2026-12-13T17:58:32.256994+00:00", "event": "view", "app": "cart", "state": "active", "version": 1, "use_by": "2026-12-13T18:59:32.209Z", "matched": true}
+{"at": "2026-12-13T17:58:32.659405+00:00", "event": "edit"}
+{"at": "2026-12-13T18:08:32.805262+00:00", "event": "observing", "remaining_s": 3750}
+{"at": "2026-12-13T18:18:33.085237+00:00", "event": "observing", "remaining_s": 3150}
+{"at": "2026-12-13T18:28:33.342880+00:00", "event": "observing", "remaining_s": 2549}
+{"at": "2026-12-13T18:29:01.522834+00:00", "event": "renewed", "app": "meal", "use_by": "2026-12-13T19:30:00.835Z"}
+{"at": "2026-12-13T18:29:05.567087+00:00", "event": "renewed", "app": "cart", "use_by": "2026-12-13T19:30:02.278Z"}
+{"at": "2026-12-13T18:38:33.612337+00:00", "event": "observing", "remaining_s": 1949}
+{"at": "2026-12-13T18:48:33.945739+00:00", "event": "observing", "remaining_s": 1349}
+{"at": "2026-12-13T18:58:34.230017+00:00", "event": "observing", "remaining_s": 748}
+{"at": "2026-12-13T18:59:31.031377+00:00", "event": "automatic_update", "app": "meal", "version": 2, "use_by": "2026-12-13T20:00:30.969Z"}
+{"at": "2026-12-13T18:59:32.621948+00:00", "event": "automatic_update", "app": "cart", "version": 2, "use_by": "2026-12-13T20:00:32.445Z"}
+{"at": "2026-12-13T18:59:35.996441+00:00", "event": "view", "app": "meal", "state": "active", "version": 2, "use_by": "2026-12-13T20:00:30.969Z", "matched": true}
+{"at": "2026-12-13T18:59:37.573084+00:00", "event": "view", "app": "cart", "state": "active", "version": 2, "use_by": "2026-12-13T20:00:32.445Z", "matched": true}
+{"at": "2026-12-13T18:59:38.103060+00:00", "event": "view", "app": "meal", "state": "expired", "version": null, "use_by": null, "matched": true}
+{"at": "2026-12-13T18:59:38.299111+00:00", "event": "view", "app": "meal", "state": "active", "version": 2, "use_by": "2026-12-13T20:00:38.242Z", "matched": true}
+{"at": "2026-12-13T18:59:38.299242+00:00", "event": "restore", "app": "meal", "terminal": false, "receipt": 2}
+{"at": "2026-12-13T18:59:38.621342+00:00", "event": "view", "app": "cart", "state": "expired", "version": null, "use_by": null, "matched": true}
+{"at": "2026-12-13T18:59:38.769199+00:00", "event": "view", "app": "cart", "state": "active", "version": 2, "use_by": "2026-12-13T20:00:38.718Z", "matched": true}
+{"at": "2026-12-13T18:59:38.769314+00:00", "event": "restore", "app": "cart", "terminal": false, "receipt": 2}
+{"at": "2026-12-13T18:59:39.173752+00:00", "event": "stop", "app": "meal", "automatic": true}
+{"at": "2026-12-13T19:30:08.407221+00:00", "event": "automatic_stop", "app": "meal"}
+{"at": "2026-12-13T19:30:13.867006+00:00", "event": "view", "app": "meal", "state": "revoked", "version": null, "use_by": null, "matched": true}
+{"at": "2026-12-13T19:30:14.045524+00:00", "event": "view", "app": "cart", "state": "active", "version": 2, "use_by": "2026-12-13T20:31:13.954Z", "matched": true}
+{"at": "2026-12-13T19:30:14.430672+00:00", "event": "view", "app": "meal", "state": "revoked", "version": null, "use_by": null, "matched": true}
+{"at": "2026-12-13T19:30:14.430965+00:00", "event": "restore", "app": "meal", "terminal": true, "receipt": 2}
+{"at": "2026-12-13T19:30:14.556326+00:00", "event": "view", "app": "cart", "state": "active", "version": 2, "use_by": "2026-12-13T20:31:14.489Z", "matched": true}
+{"at": "2026-12-13T19:30:14.644643+00:00", "event": "passed"}

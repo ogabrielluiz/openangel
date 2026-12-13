@@ -19,6 +19,12 @@ The short run stopped sharing with Lunch Club. Its next read reported revocation
 
 In the timed runs the owner added one note to replace wraps with curries and keep risotto. Lunch Club changed Monday's meal to coconut chickpea curry. Market Day replaced the tortillas with coconut milk. The time limit still applied only to the menu and the list still included eggs.
 
+### Scheduled reads
+
+Both [apps](steady-apps.jsonl) renewed version 1 before receiving version 2. The [gateway](steady-issuer.jsonl) observed 3,660.372 seconds between the first reads of each version for Lunch Club and 3,660.376 seconds for Market Day. The person made no second edit. Each app acknowledged version 2 before restart and read it again after restart.
+
+The owner stopped Lunch Club just after a successful read. Lunch Club learned of the stop 1,829.238 seconds later on its next scheduled read. The stop did not interrupt Market Day. These settings give the app 61 minutes to use an answer, and the two SDKs normally check halfway through that window. The delay depends on when the person stops sharing.
+
 ### Service outage
 
 After the edit, the [personal agent](outage-issuer.jsonl) stopped for 3,640 seconds. The gateway returned HTTP 503 for the first twelve seconds, then its HTTPS listener closed. The [apps](outage-apps.jsonl) retained the original deadlines through both failures. The last active samples came 1.936 seconds and 1.790 seconds before those deadlines. Both pages showed their standard selections while the agent was still down.
@@ -37,6 +43,7 @@ From the repository root, run the following with Python 3.11 or newer.
 ```sh
 cd demo/https
 python3 -B verify.py smoke results/smoke-apps.jsonl results/smoke-issuer.jsonl
+python3 -B verify.py steady results/steady-apps.jsonl results/steady-issuer.jsonl
 python3 -B verify.py outage results/outage-apps.jsonl results/outage-issuer.jsonl
 ```
 
