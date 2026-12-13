@@ -1,0 +1,42 @@
+# Private HTTPS observations
+
+On 13 December 2026 the [two-app exercise](../README.md) ran with a Rust personal agent on a Mac mini and two apps on a MacBook. The personal agent accepted HTTPS from the app machine over a private network. The apps each used an HTTPS loopback origin on the MacBook. Firefox followed the normal sign-in, registration and consent pages.
+
+## What the person shared
+
+The driver approved a different pair of sentences for each app. The drafter works from [fixed sentences](../scenario.py). It also sees a note about a neighbour's order that neither app should receive.
+
+| App | Shared preference | Extra fact approved only for this app | Visible effect |
+| --- | --- | --- | --- |
+| Lunch Club, TypeScript | Wraps and risotto | Twenty minutes to cook | A spinach hummus wrap and mushroom risotto appear in a 20-minute menu. |
+| Market Day, Python | Wraps and risotto | A taste for frittata | The list includes tortillas, rice and eggs. |
+
+A registration lets an app ask a question. The owner still has to approve sharing. In separate refusal checks the driver declined Lunch Club's registration and declined sharing after registering Market Day. Neither app got a permission.
+
+## Check the observations
+
+The short run stopped sharing with Lunch Club. Its next read reported revocation, and restoring its old credentials left it revoked. Market Day continued to show the approved shopping list. This run used the **Check for updates** button.
+
+From the repository root, run the following with Python 3.11 or newer.
+
+```sh
+cd demo/https
+python3 -B verify.py smoke results/smoke-apps.jsonl results/smoke-issuer.jsonl
+```
+
+Each JSON line describes one observation in UTC. The two clocks are separate. For timing within an agent, the checker uses that agent's own record.
+
+- [Browser and app observations](smoke-apps.jsonl) include the selected preview, list checks, restart state and stop action. A `matched` view means the driver checked the returned rows against the expected selection and the rendered list against those rows. The driver also scanned the app's credentials, receipt and saved copy for the exercise's food and time terms.
+- [Issuer observations](smoke-issuer.jsonl) include discovery, registrations, token issuance, draft inputs by category and successful reads. Each `matches` value records the gateway's exact comparison against the expected answer for that app and version, or the expected absence of an answer on revocation. `received` is the version the app acknowledged. `successful_reads` counts HTTP 200 replies including terminal replies.
+- The [checker](../verify.py) reconciles the records. The records contain comparisons in place of answer text. They omit login codes, identifiers for connections, tokens, host addresses and screenshots. They support replaying the checks. They cannot independently reconstruct what the gateway saw.
+
+## Reproduce the setup
+
+The live programs came from [`734a56c`](https://github.com/ogabrielluiz/openangel/commit/734a56cdddb6b6d00f0a3a002c9ba57c4f92db8c). The MacBook ran Node.js 25.2.1, Python 3.12.12, Playwright 1.65.3 and Firefox 159.0. The SDKs came from the `openangel-sdks` artifact of [build 48922765204](https://github.com/ogabrielluiz/openangel/actions/runs/48922765204) at `cb2bae6`. If the artifact has expired, use `make sdk-build` as described in the [setup instructions](../README.md). A rebuild may produce different package bytes.
+
+| Installed package | SHA-256 |
+| --- | --- |
+| `openangel-sdk-0.1.0-alpha.1.tgz` | `367eb05ebe97c9bfab31971fd395c16b9d0b5b172ff7571d25a98444e812e46d` |
+| `openangel_sdk-0.1.0a1-py3-none-any.whl` | `f16cb6344cb328758c12fa92d31cb325091d4565fc86583b9691e6dcf036890f` |
+
+These are two apps maintained in this project. Registration and the SDKs came after the draft 6 tag. Both SDKs keep the answer in memory. Restart restores an old copy of app credentials while the receipt stays current in a different directory. Rolling back both directories together is outside this exercise. The [deletion checks](../../../conformance/README.md#deletion-and-recovery-check) cover the separate recipients that persist answer text.
