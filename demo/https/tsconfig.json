@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "es2024",
+    "module": "nodenext",
+    "lib": ["esnext"],
+    "types": ["node"],
+    "typeRoots": ["../../sdks/typescript/node_modules/@types"],
+    "rootDirs": [".", "../../implementations/bento/src"],
+    "paths": { "@openangel/sdk": ["../../sdks/typescript/dist/index.d.ts"] },
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true
+  },
+  "include": ["meal.mts"]
+}

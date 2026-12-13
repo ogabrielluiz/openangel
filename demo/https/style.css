@@ -1,0 +1,40 @@
+:root {
+    color-scheme: light;
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: #222820;
+    background: #f9f7ef;
+}
+.meal { --ink: #234e3b; --muted: #e5ecdf; }
+.cart { --ink: #873514; --muted: #f4e5d5; }
+[hidden] { display: none; }
+body { max-width: 920px; margin: auto; padding: 0 6vw; }
+header, header span, aside, li { display: flex; align-items: center; gap: 1rem; }
+header, aside { justify-content: space-between; }
+header { border-bottom: 1px solid var(--ink); padding: 20px 0; color: var(--ink); }
+header span { font: bold 22px Georgia, serif; gap: 10px; }
+i { font: normal 32px Georgia, serif; }
+small { color: var(--ink); text-transform: uppercase; letter-spacing: .1em; font-weight: 650; font-size: .74rem; }
+h1 { font: 500 clamp(36px, 6vw, 68px)/1.05 Georgia, serif; letter-spacing: -.04em; margin: 8vh 0 4vh; }
+ol { margin: 0; padding: 0; }
+li { border-top: 1px solid #d1d3c9; padding: 24px 0; }
+li small { width: 6rem; }
+li div { flex: 1; }
+li span { font-weight: 600; white-space: nowrap; }
+strong { font: bold 23px/1.2 Georgia, serif; }
+p { margin: 4px 0 0; color: #555d50; }
+aside { background: var(--muted); padding: 1.6rem; margin: 2.5rem 0; border-radius: 12px; }
+h2 { font-size: 1.1rem; margin: 0; }
+button, input { padding: .83rem 1.2rem; font: inherit; border-radius: 7px; }
+label, input { display: block; }
+input { margin: 8px 0 1.25rem; max-width: 85%; border: 1px solid var(--ink); }
+button { color: white; background: var(--ink); border: none; cursor: pointer; font-weight: 550; }
+button:hover { filter: brightness(1.22); }
+button:focus-visible { outline: 3px solid #2365ad; outline-offset: 3px; }
+@media (max-width: 620px) {
+    header span { font-size: 19px; }
+    small { font-size: .656rem; }
+    li { display: grid; grid-template-columns: 1fr auto; gap: 5px; }
+    li div { grid-column: 1/-1; grid-row: 2; }
+    aside { align-items: start; flex-direction: column; }
+    aside form, button { width: 100%; }
+}

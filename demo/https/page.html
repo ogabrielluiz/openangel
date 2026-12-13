@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRODUCT</title>
+<link rel="stylesheet" href="/style.css">
+<body class="THEME">
+<header><span><i aria-hidden="true">✳</i> PRODUCT</span><small>Private edition</small></header>
+<main>
+<form id="login" hidden>
+  <h1>Welcome back</h1>
+  <label>App sign-in code <input name="code" type="password" autocomplete="off" required></label>
+  <button>Sign in</button><p role="alert"></p>
+</form>
+<section hidden>
+  <h1 id="title"></h1>
+  <ol></ol>
+  <aside>
+    <div><h2 id="status"></h2><p id="detail"></p></div>
+    <form method="post"><button></button></form>
+  </aside>
+</section>
+<p id="notice" role="status">Checking your session…</p>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
