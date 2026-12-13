@@ -1,6 +1,7 @@
 """Serve OpenAngel's drafting requests through an authenticated Claude Code CLI."""
 
 import argparse
+from contextlib import closing
 from dataclasses import dataclass
 import hmac
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -9,6 +10,7 @@ import math
 import os
 from pathlib import Path
 import secrets
+import select
 import selectors
 import shutil
 import signal
@@ -142,7 +144,12 @@ class DraftRequest:
 
 def has_exited(child):
     # Keep the process group ID reserved until group cleanup.
-    return os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
+    if hasattr(os, "waitid"):
+        return os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
+    with closing(select.kqueue()) as events:
+        watch = select.kevent(child.pid, filter=select.KQ_FILTER_PROC,
+                              flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT, fflags=select.KQ_NOTE_EXIT)
+        return any(event.fflags & select.KQ_NOTE_EXIT for event in events.control([watch], 1, 0))
 
 
 def collect_output(child, user, deadline, server):

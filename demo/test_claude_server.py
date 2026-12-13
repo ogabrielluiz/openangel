@@ -68,6 +68,11 @@ elif mode == "invalid-json":
     print("private malformed reply")
     sys.exit(0)
 print(json.dumps(reply))
+if mode == "early-eof":
+    sys.stdout.flush()
+    os.close(sys.stdout.fileno())
+    time.sleep(0.2)
+    os._exit(0)
 if mode == "exit-error":
     sys.exit(1)
 '''
@@ -252,6 +257,11 @@ class AdapterTest(unittest.TestCase):
                 except BlockingIOError:
                     self.assertLess(time.monotonic(), deadline, "descendant still holds its lock")
                     time.sleep(0.01)
+
+    def test_closed_stdout_does_not_end_a_live_call(self):
+        self.start()
+        self.mode("early-eof")
+        self.assertEqual(self.http(request_body())[0], 200)
 
     def test_timeout_kills_group_even_with_unread_stdin(self):
         self.start(timeout=1)
