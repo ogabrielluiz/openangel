@@ -10,7 +10,7 @@ import time
 
 def check():
     samples = []
-    for site in ("https://www.google.com/generate_204", "https://api.github.com/zen"):
+    for site in ("https://www.google.com/generate_204", "https://www.apple.com/library/test/success.html"):
         start = time.time()
         headers = subprocess.check_output(
             ["curl", "-q", "-fsSI", "--max-time", "6", "-H", "Cache-Control: no-cache",
