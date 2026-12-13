@@ -58,7 +58,7 @@ endif
 test-personal-check:
 	python3 -B -m unittest discover -s conformance -p test_personal_check.py -v
 
-.PHONY: sdk-build sdk-check sdk-demo sdk-browser-check
+.PHONY: sdk-build sdk-check sdk-demo sdk-browser-check https-lab-test
 
 sdk-build:
 	@test -d sdks/typescript/node_modules || { echo 'Run pnpm install --frozen-lockfile in sdks/typescript first.' >&2; exit 1; }
@@ -70,8 +70,12 @@ sdk-build:
 sdk-check: sdk-build
 	"$(CARGO)" build --bin openangel-agent
 	pnpm --dir sdks/typescript test
+	pnpm --dir sdks/typescript exec tsc -p ../../demo/https/tsconfig.json
 	PYTHONPATH=sdks/python/src python3 -B -m unittest discover -s sdks/python/tests -v
 	python3 -B conformance/sdk_check.py
+
+https-lab-test:
+	python3 -B -m unittest discover -s demo/https -p 'test_*.py' -v
 
 sdk-browser-check: sdk-build
 	"$(CARGO)" build --bin openangel-agent
@@ -170,5 +174,6 @@ check:
 	$(MAKE) test-personal-check
 	$(MAKE) registration-check
 	$(MAKE) sdk-check
+	$(MAKE) https-lab-test
 	$(MAKE) check-docs
 	$(MAKE) check-schemas

@@ -31,6 +31,8 @@ make recipient-check-selftest
 make demo-check
 ```
 
+`make check` includes the offline [HTTPS exercise checks](demo/https/README.md). If you run a live trial, record the revision, the two machines' roles, the chosen scenario and the result of checking both traces. Keep all login files and keys out of the repository.
+
 `make browser-check` needs Chrome. Run it when a change touches the screens or the browser steps. Run `make sdk-browser-check` for changes to registration or the SDK examples. The pull request template asks which checks you ran.
 
 Do not run `make examples` unless your change records a different exchange on purpose. Say so in the pull request.

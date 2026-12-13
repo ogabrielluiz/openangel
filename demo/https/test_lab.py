@@ -1,0 +1,108 @@
+"""Offline checks for the lab fixture, transport boundaries and recorded runs."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from gateway import AGENT, BROWSER, observation
+from probe import address
+from scenario import CHANGE, EXTRA, FIRST, NEVER, QUESTIONS, SECOND, TIME, check, compose, permitted
+from stage import NODE, PYTHON, copy_packages
+from verify import EvidenceError, load, one, select, verify
+
+RESULTS = Path(__file__).with_name("results")
+
+
+def traces(label):
+    return [load(RESULTS / f"{label}-{side}.jsonl") for side in ("apps", "issuer")]
+
+
+class Inputs(unittest.TestCase):
+    def test_only_private_ipv4_and_explicit_https_port(self):
+        self.assertEqual(address("https://192.168.1.5:8443"), ("192.168.1.5", 8443))
+        for origin in ("http://10.0.0.1:80", "https://8.8.8.8:443", "https://127.0.0.1:443",
+                       "https://169.254.1.2:123", "https://10.0.0.1", "https://other@10.0.0.1:443",
+                       "https://10.0.0.1:443/", "https://10.0.0.1:443?extra"):
+            with self.subTest(origin=origin), self.assertRaises(ValueError):
+                address(origin)
+
+    def test_only_owner_pages_and_public_agent_routes(self):
+        for path in ("/owner/notes", "/owner/clients", "/owner/", "/owner/history",
+                     "/openangel/../owner/notes", "/notes/../owner/notes", "/%6fwner/notes"):
+            self.assertFalse(AGENT.fullmatch(path) or BROWSER.fullmatch(path))
+        self.assertTrue(BROWSER.fullmatch("/permissions/p_demo/stop"))
+        self.assertTrue(AGENT.fullmatch("/openangel/permissions/p_demo"))
+
+    def test_packages_must_match_the_manifest_before_installation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = root / "SHA256SUMS"
+            for package in NODE, PYTHON:
+                (root / package).write_bytes(b"test")
+            lines = [f"{sha256(b'test').hexdigest()}  {n}\n" for n in (NODE, PYTHON)]
+            manifest.write_text("".join(lines))
+            copy_packages(root, root / "ok")
+            (root / PYTHON).write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "mismatch"):
+                copy_packages(root, root / "changed")
+            for text in (lines[0], lines[0] * 2, "".join(lines).replace(NODE, "../" + NODE)):
+                manifest.write_text(text)
+                with self.assertRaises(ValueError):
+                    copy_packages(root, root / "bad")
+
+    def test_known_facts_are_separate_sources(self):
+        for app, allowed, removed in (("meal", TIME, EXTRA), ("cart", EXTRA, TIME)):
+            question = "The company's question: " + QUESTIONS[app]
+            draft, fields = compose(f"{question}\n1. {FIRST}\n4. {NEVER}\n6. {allowed}\n7. {CHANGE}")
+            self.assertEqual(fields, {"app": app, "excluded_input": False, "changed": True})
+            self.assertEqual(draft["sentences"], [{"text": SECOND, "notes": [1, 7]},
+                                                  {"text": allowed, "notes": [6]}])
+            prompt = f"Removed:\n- {removed}\nNew sentences:\n1. {SECOND}\n2. {allowed}\n3. {removed}\n4. {NEVER}"
+            self.assertEqual([v["tells"] for v in check(prompt)["verdicts"]], [False, False, True, True])
+
+    def test_check_exact_answers_without_logging_them(self):
+        for app in QUESTIONS:
+            for version in (1, 2):
+                answer = {"version": version, "text": permitted(app, version), "useBy": "2026-12-14T01:00:00Z"}
+                data = {"question": QUESTIONS[app], "answer": answer, "status": "active"}
+                for suffix in ("", " " + NEVER, " " + EXTRA, " " + TIME):
+                    answer["text"] = permitted(app, version) + suffix
+                    result = observation("received=1", json.dumps(data))
+                    self.assertEqual(result["matches"], not suffix)
+                    self.assertNotIn(answer["text"], json.dumps(result))
+                data["answer"] = None
+                data["status"] = "revoked"
+                self.assertTrue(observation("", json.dumps(data))["matches"])
+                data["answer"] = {}
+                self.assertFalse(observation("", json.dumps(data))["matches"])
+
+
+class Proof(unittest.TestCase):
+    def test_two_separate_connections_and_recovery(self):
+        result = verify("smoke", *traces("smoke"))
+        self.assertEqual(result["meal"]["successful_reads"], 4)
+        self.assertEqual(result["cart"]["successful_reads"], 5)
+
+    def test_reject_corrupt_or_missing_observations(self):
+        for message, mutate in (
+            ("approved text", lambda c, s: select(s, "read", app="cart")[0].update(matches=False)),
+            ("Wrong receipt", lambda c, s: select(s, "read", app="meal")[1].update(received=2)),
+            ("useBy", lambda c, s: select(s, "read")[0].update(use_by="2099-01-01T00:00:00Z")),
+            ("consent|preview", lambda c, s: one(c, "preview", app="meal").update(exact=False)),
+            ("view", lambda c, s: select(c, "view", app="meal")[-1].update(state="cleared")),
+            ("restore", lambda c, s: c.remove(one(c, "restore", terminal=True))),
+            ("after revocation", lambda c, s: s.remove(select(s, "read", app="meal")[-1])),
+            ("after revocation", lambda c, s: select(s, "read", app="meal")[-1].update(state="active")),
+            ("passed", lambda c, s: c.pop()),
+        ):
+            with self.subTest(message=message):
+                apps, issuer = traces("smoke")
+                mutate(apps, issuer)
+                with self.assertRaisesRegex(EvidenceError, message):
+                    verify("smoke", apps, issuer)
+
+
+if __name__ == "__main__":
+    unittest.main()

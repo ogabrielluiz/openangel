@@ -24,6 +24,8 @@ For the [Python app](examples/reading_room.py), use `make sdk-demo SDK=python`. 
 
 Stop with Ctrl+C. The launcher removes the demo's temporary files. The examples bind to loopback and store a credential in a private temporary file to exercise restarts. Use your app's real authentication, a secret store and protected persistent storage for an integration.
 
+The [private HTTPS exercise](../demo/https/README.md) pairs both packages with a single personal agent on another machine. It covers different consents, scheduled updates, a service outage and recovery from an earlier app backup.
+
 ## Install a package
 
 Use the `openangel-sdks` artifact from a successful [main branch check](https://github.com/ogabrielluiz/openangel/actions/workflows/check.yml?query=branch%3Amain), or build the same files from source. The package names below refer to local files. Neither package needs runtime dependencies from a registry.

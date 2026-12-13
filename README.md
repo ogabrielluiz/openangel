@@ -10,6 +10,8 @@ Read [how it works](docs/overview.md), with the flow and the lunch example, then
 
 Building an app? Try the [TypeScript and Python SDKs](sdks/README.md) in the working tree. Both examples show **Connect with OpenAngel**, let the owner register the app, then ask separately about reading preferences. The SDKs also accept credentials provisioned by an operator. The [registration experiment](docs/registration.md) is optional and came after Draft 6.
 
+To try two apps with one personal agent, run the [private HTTPS exercise](demo/https/README.md). A meal planner and a shopping assistant get different answers. One new note changes both, and the owner can stop either connection separately.
+
 ## Documents
 
 | Path | What it is | Status |

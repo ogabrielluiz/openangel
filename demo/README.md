@@ -1,6 +1,8 @@
 # Demo
 
-This folder holds scripts that walk through OpenAngel 0.2 on one machine. They are not part of the protocol. Run them from the repository root, through the Makefile. Rust, Node.js 25 or newer, Python 3 and `make` are needed.
+The [private HTTPS exercise](https/README.md) runs one personal agent and two apps across machines. It includes separate approvals, a real outage and an unattended test. Run `make https-lab-test` for the offline checks.
+
+The scripts below walk through OpenAngel 0.2 on one machine. Run them from the repository root through the Makefile. Rust, Node.js 25 or newer, Python 3 and `make` are needed.
 
 ## Files
 
