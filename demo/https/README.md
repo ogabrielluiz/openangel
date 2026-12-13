@@ -121,6 +121,8 @@ Use a fresh `manual` trial and transfer the two files as above. Run the followin
 4. Choose **Stop sharing** on one permission. In that app choose **Check for updates** to see the standard selection. The other app should still be connected.
 5. Press Return in the terminal to close the browser and the two apps.
 
+**When does sharing stop?** The personal agent stops returning the answer when the owner revokes permission. An app can still have the previous answer until it learns about the stop or reaches `useBy`. The apps in this exercise normally check halfway through a 61-minute window. A stop just after a read can take about half an hour to reach the app. **Check for updates** asks the app to read now. If the personal agent is offline, a failed read cannot extend the deadline.
+
 To run just the refusals in a fresh manual trial, add `--check-refusals`. This declines registration for Lunch Club and declines sharing after registering Market Day. It checks that neither app has a permission.
 
 ## 4. Inspect and clean up

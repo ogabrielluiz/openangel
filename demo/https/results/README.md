@@ -13,15 +13,31 @@ The driver approved a different pair of sentences for each app. The drafter work
 
 A registration lets an app ask a question. The owner still has to approve sharing. In a separate run the driver [declined registration in Lunch Club and declined sharing in Market Day](declined-apps.jsonl). The [personal agent](declined-issuer.jsonl) registered only Market Day and prepared a preview for it. Neither app read an answer. Run `make https-lab-test` from the repository root to check that record too.
 
-## Check the observations
+## Two machines on a private network
 
 The short run stopped sharing with Lunch Club. Its next read reported revocation, and restoring its old credentials left it revoked. Market Day continued to show the approved shopping list. This run used the **Check for updates** button.
+
+In the timed runs the owner added one note to replace wraps with curries and keep risotto. Lunch Club changed Monday's meal to coconut chickpea curry. Market Day replaced the tortillas with coconut milk. The time limit still applied only to the menu and the list still included eggs.
+
+### Service outage
+
+After the edit, the [personal agent](outage-issuer.jsonl) stopped for 3,640 seconds. The gateway returned HTTP 503 for the first twelve seconds, then its HTTPS listener closed. The [apps](outage-apps.jsonl) retained the original deadlines through both failures. The last active samples came 1.936 seconds and 1.790 seconds before those deadlines. Both pages showed their standard selections while the agent was still down.
+
+| App | First observation of local expiry after `useBy` | First read of version 1 to first read of version 2 |
+| --- | --- | --- |
+| Lunch Club | 94 ms | 3,661.474 s |
+| Market Day | 35 ms | 3,661.260 s |
+
+The expiry figures measure when the driver observed the empty answer. They cannot pinpoint when the app discarded it. After restart, both apps obtained the replacement on their own schedules. The owner then stopped sharing with Market Day. A manual check delivered the revocation. Restoring the app's earlier credentials left it revoked. Lunch Club continued to read version 2.
+
+## Check the observations
 
 From the repository root, run the following with Python 3.11 or newer.
 
 ```sh
 cd demo/https
 python3 -B verify.py smoke results/smoke-apps.jsonl results/smoke-issuer.jsonl
+python3 -B verify.py outage results/outage-apps.jsonl results/outage-issuer.jsonl
 ```
 
 Each JSON line describes one observation in UTC. The two clocks are separate. For timing within an agent, the checker uses that agent's own record.

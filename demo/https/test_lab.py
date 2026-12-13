@@ -100,8 +100,16 @@ class Proof(unittest.TestCase):
         self.assertEqual(result["meal"]["successful_reads"], 4)
         self.assertEqual(result["cart"]["successful_reads"], 5)
 
+    def assert_rejected(self, scenario, changes):
+        for message, mutate in changes:
+            with self.subTest(scenario=scenario, message=message):
+                apps, issuer = traces(scenario)
+                mutate(apps, issuer)
+                with self.assertRaisesRegex(EvidenceError, message):
+                    verify(scenario, apps, issuer)
+
     def test_reject_corrupt_or_missing_observations(self):
-        for message, mutate in (
+        self.assert_rejected("smoke", (
             ("TLS", lambda c, s: select(s, "discovery")[-1].update(tls="TLSv1")),
             ("token", lambda c, s: s.remove(select(s, "token_issued")[0])),
             ("initial", lambda c, s: c.remove(select(c, "view", app="meal", state="active")[0])),
@@ -118,12 +126,27 @@ class Proof(unittest.TestCase):
             ("after revocation", lambda c, s: s.insert(s.index(one(s, "read", state="revoked")), one(s, "read", state="revoked"))),
             ("after revocation", lambda c, s: select(s, "read", app="meal")[-1].update(state="active")),
             ("passed", lambda c, s: c.pop()),
-        ):
-            with self.subTest(message=message):
-                apps, issuer = traces("smoke")
-                mutate(apps, issuer)
-                with self.assertRaisesRegex(EvidenceError, message):
-                    verify("smoke", apps, issuer)
+        ))
+
+    def test_offline_deadlines_and_recovery(self):
+        result = verify("outage", *traces("outage"))
+        for app in QUESTIONS:
+            self.assertLessEqual(result[app]["expiry_observed_after_s"], 2)
+            self.assertGreaterEqual(result[app]["first_to_second_s"], 3600)
+
+    def test_reject_unproven_recovery(self):
+        self.assert_rejected("outage", (
+            ("initial", lambda c, s: c.remove(select(c, "view", app="meal", version=1)[1])),
+            ("acknowledgement", lambda c, s: s.remove(select(s, "read", app="cart", received=2)[0])),
+            ("edit count", lambda c, s: s.insert(s.index(one(s, "new_note")), one(s, "new_note"))),
+            ("input", lambda c, s: one(s, "draft", app="cart", changed=True).update(excluded_input=True)),
+            ("verdicts", lambda c, s: select(s, "check")[0].update(clear=False)),
+            ("disconnected", lambda c, s: s.remove(one(s, "disconnected"))),
+            ("before_expiry", lambda c, s: c.remove(one(c, "before_expiry", app="cart"))),
+            ("expiry", lambda c, s: one(c, "before_expiry", app="meal").update(remaining_s=100)),
+            ("expiry", lambda c, s: one(c, "expired", app="cart").update(delta_s=3)),
+            ("automatic_update", lambda c, s: c.remove(one(c, "automatic_update", app="meal"))),
+        ))
 
 
 if __name__ == "__main__":

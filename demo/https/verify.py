@@ -76,7 +76,8 @@ def check_idle(client, server, hours):
     for app in ("meal", "cart"):
         reads = select(server, "read", app=app)
         prior = [r for r in reads if at(r) <= start]
-        require(prior and prior[-1]["version"] == 2, "No current answer at close.")
+        require(prior and prior[-1]["version"] == prior[-1]["received"] == 2,
+                "Missing acknowledgement at close.")
         until = seconds(prior[-1]["use_by"])
         count = 0
         for row in (r for r in reads if start < at(r) < end):
@@ -90,8 +91,10 @@ def check_idle(client, server, hours):
 
 
 def check_update(name, client, server, reads, app):
+    note = at(one(server, "new_note"))
+    require(at(reads[1]) < note, "Missing initial acknowledgement before the edit.")
     refreshed = one(server, "draft", app=app, changed=True)
-    require(refreshed["excluded_input"] is False and at(refreshed) > at(one(server, "new_note")),
+    require(refreshed["excluded_input"] is False and at(refreshed) > note,
             "Unexpected input to a new draft.")
     delivered = next((r for r in reads if r["version"] == 2), None)
     require(delivered and at(delivered) > at(refreshed), "Missing replacement.")
@@ -106,7 +109,7 @@ def check_update(name, client, server, reads, app):
     if name == "steady":
         renewal = one(client, "renewed", app=app)
         require(at(renewal) < at(updated) and any(r["version"] == r["received"] == 1
-                and r["use_by"] == renewal["use_by"] and at(r) > at(one(server, "new_note")) for r in reads),
+                and r["use_by"] == renewal["use_by"] and at(r) > note for r in reads),
                 "Missing scheduled version 1 renewal.")
         require(not select(client, "expired", app=app), "Unexpected local expiry.")
         return result
@@ -118,7 +121,8 @@ def check_update(name, client, server, reads, app):
     kept = [v for v in select(client, "view", app=app, state="active", version=1) if at(v) > offline]
     require(len(kept) == 2 and at(kept[0]) < down < at(kept[1]) < at(before)
             and all(seconds(v["use_by"]) == deadline for v in kept), "A failed read moved the deadline.")
-    require(0 <= deadline - at(before) <= 2 and 0 <= at(expired) - deadline <= 2, "Missed expiry.")
+    require(0 < before["remaining_s"] <= 2 and 0 <= deadline - at(before) <= 2
+            and 0 <= at(expired) - deadline <= 2, "Missed expiry.")
     require(abs(at(expired) - deadline - expired["delta_s"]) < 0.02, "Wrong expiry observation time.")
     fallback = select(client, "view", app=app, state="expired")[0]
     require(at(expired) <= at(fallback) < at(one(server, "restarted")) and at(fallback) < at(updated),
@@ -141,6 +145,7 @@ def check_views(client, reads, app, version, victim):
     require(preview["exact"] is True and preview["separate_consent"] is True
             and at(views[0]) < at(preview), "Incomplete preview.")
     require(len(views) >= 3 and at(preview) < at(views[1])
+            and (version == 1 or at(views[2]) < at(one(client, "edit")))
             and all(view["version"] == 1 and view["use_by"] == read["use_by"]
                     for view, read in zip(views[1:3], reads[:2], strict=True)),
             "Missing initial answer or acknowledgement in the app.")
@@ -148,6 +153,9 @@ def check_views(client, reads, app, version, victim):
     prior = [v for v in views if at(v) < at(restored)]
     require(len(prior) > 2 and prior[-2]["state"] == "expired" and prior[-1]["version"] == version,
             "No restart fallback and reread.")
+    reread = next(i for i, row in enumerate(reads) if row["use_by"] == prior[-1]["use_by"])
+    require(any(row["received"] == version for row in reads[:reread]),
+            "Missing acknowledgement before restart.")
     stopped = at(one(client, "stop"))
     require(at(restored) < stopped, "Missing recovery before revocation.")
     after = [v for v in views if at(v) > stopped]
