@@ -437,7 +437,6 @@ def both(trial, browser):
             revoke(browser, trial, apps[0], apps[1], 1)
         else:
             timed(trial, browser, apps)
-    trial.record("passed")
 
 
 def main():
@@ -458,6 +457,8 @@ def main():
         with firefox(ca) as browser:
             trial.record("browser", version=browser.browser.version)
             both(trial, browser)
+            trial.stage = "browser_cleanup"
+        trial.record("passed")
     except Exception as error:
         trial.record("failed", stage=trial.stage, kind=type(error).__name__)
         if isinstance(error, ExerciseError):

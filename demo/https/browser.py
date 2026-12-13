@@ -13,7 +13,7 @@ def firefox(ca, *, headless=True):
     with tempfile.TemporaryDirectory(prefix="openangel-https-") as temp, sync_playwright() as driver:
         home = Path(temp).resolve()
         for folder in ("Library/Application Support/Firefox/Profiles", "Library/Caches/Firefox/Profiles",
-                       "Library/Preferences", "Downloads", "profile"):
+                       "Library/Preferences", "Documents", "Downloads", "profile"):
             (home / folder).mkdir(parents=True)
         profile = str(home / "profile")
         for name in ("cert9.db", "key4.db"):
