@@ -10,7 +10,7 @@ To check the saved results without a network, run `make https-lab-test` from the
 
 | Trial | What to look for | Allow |
 | --- | --- | --- |
-| `smoke` | Register, share, restore both apps, revoke Lunch Club, restore it again and read Market Day. | A minute |
+| `smoke` | Register, share, restore both apps and sign out. Sign back in, revoke Lunch Club, restore it again and read Market Day. | A minute |
 | `steady` | Both apps renew and then use curry automatically. After the restarts, Lunch Club notices revocation on its own schedule. | Two hours |
 | `outage` | The agent stops. Each app sees HTTP 503, then loses the connection, returns to its standard selection at expiry and recovers on its own. Revoke Market Day this time. | 75 minutes |
 | `manual` | Make each decision in your own test browser. | Up to the configured lifetime |
@@ -106,6 +106,8 @@ scp "$AGENT_SSH:$AGENT_WORK/$TRIAL/events.jsonl" "$WORK/$TRIAL/issuer.jsonl"
 ```
 
 For the unattended test, set `TRIAL=steady` and `IDLE_HOURS=15` on both sides before starting. After version 2 arrives, both app tabs close. The processes must renew while the tabs stay closed. The checker requires reads with advancing deadlines and no gap in coverage. For a single-machine endurance check, set the peer and host to that machine's same private IPv4 address and use different work directories. Label such a run separately.
+
+The personal agent's [owner session](../../implementations/personal-agent/src/store/session.rs) lasts 12 hours. The apps can still renew their permissions after the owner signs out. When the browser asks the owner to sign in again, the driver uses the test login code and follows the link for the original permission before choosing **Stop sharing**. The short run forces sign-out to exercise that path without the wait.
 
 ### Try the decisions yourself
 

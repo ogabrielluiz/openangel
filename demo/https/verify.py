@@ -166,6 +166,23 @@ def check_views(client, reads, app, version, victim):
         require(at(final) > at(after[-1]), "No terminal restart.")
 
 
+def check_owner_return(client, name, hours, victim):
+    restored = [at(one(client, "restore", app=app, terminal=False)) for app in ("meal", "cart")]
+    if hours:
+        require(at(one(client, "reopening")) < min(restored), "Expected both restores after reopening.")
+    ready = max(restored)
+    if name == "smoke":
+        signed_out = at(one(client, "signed_out"))
+        require(ready < signed_out, "Expected sign-out after both restores.")
+        ready = signed_out
+    else:
+        require(not select(client, "signed_out"), "Unexpected sign-out in a timed test.")
+    if name == "smoke" or hours >= 12 or select(client, "signed_in_again"):
+        returned = one(client, "signed_in_again")
+        require(returned["app"] == victim, "Returned to the wrong permission.")
+        require(ready < at(returned) < at(one(client, "stop")), "Expected sign-in before stopping sharing.")
+
+
 def verify(name, client, server, hours=0):
     timed = name != "smoke"
     version = 2 if timed else 1
@@ -206,6 +223,7 @@ def verify(name, client, server, hours=0):
         require(not any(r["event"] in {"offline", "disconnected", "restarted", "unavailable"} for r in server),
                 "Unexpected outage.")
     report = {"scenario": name, "idle_renewals": check_idle(client, server, hours)}
+    check_owner_return(client, name, hours, victim)
     for app, registration in zip(("meal", "cart"), registrations, strict=True):
         initial = one(server, "draft", app=app, changed=False)
         require(initial["excluded_input"] is True, "Initial draft did not include the fact to remove.")

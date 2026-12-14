@@ -122,6 +122,11 @@ class Proof(unittest.TestCase):
             ("consent|preview", lambda c, s: one(c, "preview", app="meal").update(exact=False)),
             ("view", lambda c, s: select(c, "view", app="meal")[-1].update(state="cleared")),
             ("restore", lambda c, s: c.remove(one(c, "restore", terminal=True))),
+            ("signed_out", lambda c, s: c.remove(one(c, "signed_out"))),
+            ("signed_in_again", lambda c, s: c.remove(one(c, "signed_in_again"))),
+            ("permission", lambda c, s: one(c, "signed_in_again").update(app="cart")),
+            ("sign-in", lambda c, s: one(c, "signed_in_again").update(at=one(c, "stop")["at"])),
+            ("sign-out", lambda c, s: one(c, "signed_out").update(at=one(c, "restore", app="cart")["at"])),
             ("after revocation", lambda c, s: s.remove(select(s, "read", app="meal")[-1])),
             ("after revocation", lambda c, s: s.insert(s.index(one(s, "read", state="revoked")), one(s, "read", state="revoked"))),
             ("after revocation", lambda c, s: select(s, "read", app="meal")[-1].update(state="active")),
@@ -154,6 +159,7 @@ class Proof(unittest.TestCase):
         for app in QUESTIONS:
             self.assertGreaterEqual(result[app]["first_to_second_s"], 3600)
         self.assert_rejected("steady", (
+            ("sign-out", lambda c, s: c.insert(-1, dict(event="signed_out", at=c[-1]["at"]))),
             ("renewed", lambda c, s: c.remove(one(c, "renewed", app="cart"))),
             ("renewal", lambda c, s: one(c, "renewed", app="meal").update(use_by=None)),
             ("Automatic delivery", lambda c, s: one(c, "automatic_update", app="cart").update(use_by=None)),

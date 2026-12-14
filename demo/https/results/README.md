@@ -1,6 +1,6 @@
 # Private HTTPS observations
 
-On 13 December 2026 the [two-app exercise](../README.md) ran with a Rust personal agent on a Mac mini and two apps on a MacBook. The personal agent accepted HTTPS from the app machine over a private network. The apps each used an HTTPS loopback origin on the MacBook. Firefox followed the normal sign-in, registration and consent pages.
+On 13 and 14 December 2026 the [two-app exercise](../README.md) ran with a Rust personal agent on a Mac mini and two apps on a MacBook. The personal agent accepted HTTPS from the app machine over a private network. The apps each used an HTTPS loopback origin on the MacBook. Firefox followed the normal sign-in, registration and consent pages.
 
 ## What the person shared
 
@@ -15,7 +15,7 @@ A registration lets an app ask a question. The owner still has to approve sharin
 
 ## Two machines on a private network
 
-The short run stopped sharing with Lunch Club. Its next read reported revocation, and restoring its old credentials left it revoked. Market Day continued to show the approved shopping list. This run used the **Check for updates** button.
+In the short run the owner signed out after both apps restarted. On signing back in, the browser landed on the owner's home page. The driver followed the link to Lunch Club's permission and stopped sharing. Lunch Club's next read reported revocation, and restoring its old credentials left it revoked. Market Day continued to show the approved shopping list. This run used the **Check for updates** button.
 
 In the timed runs the owner added one note to replace wraps with curries and keep risotto. Lunch Club changed Monday's meal to coconut chickpea curry. Market Day replaced the tortillas with coconut milk. The time limit still applied only to the menu and the list still included eggs.
 
@@ -55,7 +55,9 @@ Each JSON line describes one observation in UTC. The two clocks are separate. Fo
 
 ## Reproduce the setup
 
-The live programs came from [`734a56c`](https://github.com/ogabrielluiz/openangel/commit/734a56cdddb6b6d00f0a3a002c9ba57c4f92db8c). The MacBook ran Node.js 25.2.1, Python 3.12.12, Playwright 1.65.3 and Firefox 159.0. The SDKs came from the `openangel-sdks` artifact of [build 48922765204](https://github.com/ogabrielluiz/openangel/actions/runs/48922765204) at `cb2bae6`. If the artifact has expired, use `make sdk-build` as described in the [setup instructions](../README.md). A rebuild may produce different package bytes.
+The two-machine timed runs and refusal checks used [`734a56c`](https://github.com/ogabrielluiz/openangel/commit/734a56cdddb6b6d00f0a3a002c9ba57c4f92db8c). The short run used [`f3488db`](https://github.com/ogabrielluiz/openangel/commit/f3488dbbdef5558246a723fe5b497b065b5c188d). It exercises a correction to the driver. An earlier attempt with the tabs closed for 15 hours timed out looking for **Stop sharing** on the home page after sign-in. The agent never received that stop. We excluded the incomplete run.
+
+The MacBook ran Node.js 25.2.1, Python 3.12.12, Playwright 1.65.3 and Firefox 159.0. The SDKs came from the `openangel-sdks` artifact of [build 48922765204](https://github.com/ogabrielluiz/openangel/actions/runs/48922765204) at `cb2bae6`. If the artifact has expired, use `make sdk-build` as described in the [setup instructions](../README.md). A rebuild may produce different package bytes.
 
 | Installed package | SHA-256 |
 | --- | --- |
