@@ -259,9 +259,16 @@ class App:
 def revoke(browser, trial, victim, survivor, version, automatic=False):
     trial.stage = "owner_revoke"
     page = browser.new_page()
-    page.goto(trial.origin + "/permissions/" + victim.permission)
+    permission = "/permissions/" + victim.permission
+    page.goto(trial.origin + permission)
     if urlsplit(page.url).path == "/sign-in":
+        trial.stage = "owner_sign_in"
         trial.owner_login(page)
+        if page.url == trial.origin + "/":
+            page.locator(f'a[href="{permission}"]').click()
+        expect(page).to_have_url(trial.origin + permission)
+        trial.record("signed_in_again", app=victim.name)
+        trial.stage = "owner_revoke"
     submit(page, "Stop sharing")
     trial.record("stop", app=victim.name, automatic=automatic)
     if automatic:
@@ -434,6 +441,12 @@ def both(trial, browser):
         if trial.name == "smoke":
             for app in apps:
                 app.restore(False, 1)
+            owner = browser.new_page()
+            owner.goto(trial.origin + "/")
+            submit(owner, "Sign out")
+            expect(owner.locator("input[name=code]")).to_be_visible()
+            owner.close()
+            trial.record("signed_out")
             revoke(browser, trial, apps[0], apps[1], 1)
         else:
             timed(trial, browser, apps)
