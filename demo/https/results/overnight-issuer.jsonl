@@ -1,0 +1,122 @@
+{"at": "2026-12-14T22:22:58.537864+00:00", "event": "started"}
+{"at": "2026-12-14T22:22:58.933070+00:00", "event": "discovery", "tls": "TLSv1.3"}
+{"at": "2026-12-14T22:23:04.184614+00:00", "event": "discovery", "tls": "TLSv1.3"}
+{"at": "2026-12-14T22:23:04.405127+00:00", "event": "registered"}
+{"at": "2026-12-14T22:23:04.410313+00:00", "event": "token_issued"}
+{"at": "2026-12-14T22:23:04.422006+00:00", "event": "draft", "app": "meal", "changed": false, "excluded_input": true}
+{"at": "2026-12-14T22:23:04.618031+00:00", "event": "read", "app": "meal", "state": "active", "version": 1, "received": null, "use_by": "2026-12-14T23:24:04.617Z", "matches": true}
+{"at": "2026-12-14T22:23:04.726227+00:00", "event": "read", "app": "meal", "state": "active", "version": 1, "received": 1, "use_by": "2026-12-14T23:24:04.725Z", "matches": true}
+{"at": "2026-12-14T22:23:05.151783+00:00", "event": "discovery", "tls": "TLSv1.3"}
+{"at": "2026-12-14T22:23:05.254619+00:00", "event": "registered"}
+{"at": "2026-12-14T22:23:05.256842+00:00", "event": "token_issued"}
+{"at": "2026-12-14T22:23:05.264792+00:00", "event": "draft", "app": "cart", "changed": false, "excluded_input": true}
+{"at": "2026-12-14T22:23:05.462934+00:00", "event": "read", "app": "cart", "state": "active", "version": 1, "received": null, "use_by": "2026-12-14T23:24:05.461Z", "matches": true}
+{"at": "2026-12-14T22:23:05.570209+00:00", "event": "read", "app": "cart", "state": "active", "version": 1, "received": 1, "use_by": "2026-12-14T23:24:05.569Z", "matches": true}
+{"at": "2026-12-14T22:23:05.855045+00:00", "event": "new_note"}
+{"at": "2026-12-14T22:53:34.803129+00:00", "event": "read", "app": "meal", "state": "active", "version": 1, "received": 1, "use_by": "2026-12-14T23:54:34.799Z", "matches": true}
+{"at": "2026-12-14T22:53:35.589774+00:00", "event": "read", "app": "cart", "state": "active", "version": 1, "received": 1, "use_by": "2026-12-14T23:54:35.588Z", "matches": true}
+{"at": "2026-12-14T23:23:04.623833+00:00", "event": "draft", "app": "meal", "changed": true, "excluded_input": false}
+{"at": "2026-12-14T23:23:04.626920+00:00", "event": "check", "clear": true}
+{"at": "2026-12-14T23:23:05.439991+00:00", "event": "draft", "app": "cart", "changed": true, "excluded_input": false}
+{"at": "2026-12-14T23:23:05.442571+00:00", "event": "check", "clear": true}
+{"at": "2026-12-14T23:24:04.836906+00:00", "event": "token_issued"}
+{"at": "2026-12-14T23:24:04.845034+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 1, "use_by": "2026-12-15T00:25:04.842Z", "matches": true}
+{"at": "2026-12-14T23:24:05.619284+00:00", "event": "token_issued"}
+{"at": "2026-12-14T23:24:05.627364+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 1, "use_by": "2026-12-15T00:25:05.624Z", "matches": true}
+{"at": "2026-12-14T23:24:05.799939+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T00:25:05.799Z", "matches": true}
+{"at": "2026-12-14T23:24:05.904438+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T00:25:05.903Z", "matches": true}
+{"at": "2026-12-14T23:54:35.830821+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T00:55:35.828Z", "matches": true}
+{"at": "2026-12-14T23:54:35.925244+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T00:55:35.922Z", "matches": true}
+{"at": "2026-12-15T00:25:05.864829+00:00", "event": "token_issued"}
+{"at": "2026-12-15T00:25:05.872343+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T01:26:05.870Z", "matches": true}
+{"at": "2026-12-15T00:25:05.956691+00:00", "event": "token_issued"}
+{"at": "2026-12-15T00:25:05.962478+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T01:26:05.960Z", "matches": true}
+{"at": "2026-12-15T00:55:35.900023+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T01:56:35.897Z", "matches": true}
+{"at": "2026-12-15T00:55:35.985109+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T01:56:35.982Z", "matches": true}
+{"at": "2026-12-15T01:26:05.925212+00:00", "event": "token_issued"}
+{"at": "2026-12-15T01:26:05.932583+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T02:27:05.930Z", "matches": true}
+{"at": "2026-12-15T01:26:06.011205+00:00", "event": "token_issued"}
+{"at": "2026-12-15T01:26:06.017318+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T02:27:06.015Z", "matches": true}
+{"at": "2026-12-15T01:56:35.959197+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T02:57:35.956Z", "matches": true}
+{"at": "2026-12-15T01:56:36.045631+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T02:57:36.042Z", "matches": true}
+{"at": "2026-12-15T02:27:05.987864+00:00", "event": "token_issued"}
+{"at": "2026-12-15T02:27:05.995959+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T03:28:05.993Z", "matches": true}
+{"at": "2026-12-15T02:27:06.069054+00:00", "event": "token_issued"}
+{"at": "2026-12-15T02:27:06.073641+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T03:28:06.072Z", "matches": true}
+{"at": "2026-12-15T02:57:36.025963+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T03:58:36.023Z", "matches": true}
+{"at": "2026-12-15T02:57:36.104901+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T03:58:36.102Z", "matches": true}
+{"at": "2026-12-15T03:28:06.054284+00:00", "event": "token_issued"}
+{"at": "2026-12-15T03:28:06.061151+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T04:29:06.059Z", "matches": true}
+{"at": "2026-12-15T03:28:06.127102+00:00", "event": "token_issued"}
+{"at": "2026-12-15T03:28:06.133591+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T04:29:06.131Z", "matches": true}
+{"at": "2026-12-15T03:58:36.086278+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T04:59:36.083Z", "matches": true}
+{"at": "2026-12-15T03:58:36.155682+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T04:59:36.152Z", "matches": true}
+{"at": "2026-12-15T04:29:06.113708+00:00", "event": "token_issued"}
+{"at": "2026-12-15T04:29:06.122369+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T05:30:06.120Z", "matches": true}
+{"at": "2026-12-15T04:29:06.176977+00:00", "event": "token_issued"}
+{"at": "2026-12-15T04:29:06.182431+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T05:30:06.180Z", "matches": true}
+{"at": "2026-12-15T04:59:36.150394+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T06:00:36.147Z", "matches": true}
+{"at": "2026-12-15T04:59:36.205644+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T06:00:36.202Z", "matches": true}
+{"at": "2026-12-15T05:30:06.175414+00:00", "event": "token_issued"}
+{"at": "2026-12-15T05:30:06.182929+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T06:31:06.181Z", "matches": true}
+{"at": "2026-12-15T05:30:06.220890+00:00", "event": "token_issued"}
+{"at": "2026-12-15T05:30:06.225664+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T06:31:06.224Z", "matches": true}
+{"at": "2026-12-15T06:00:36.213887+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T07:01:36.210Z", "matches": true}
+{"at": "2026-12-15T06:00:36.255026+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T07:01:36.252Z", "matches": true}
+{"at": "2026-12-15T06:31:06.242891+00:00", "event": "token_issued"}
+{"at": "2026-12-15T06:31:06.250778+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T07:32:06.248Z", "matches": true}
+{"at": "2026-12-15T06:31:06.269241+00:00", "event": "token_issued"}
+{"at": "2026-12-15T06:31:06.273442+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T07:32:06.272Z", "matches": true}
+{"at": "2026-12-15T07:01:36.281540+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T08:02:36.278Z", "matches": true}
+{"at": "2026-12-15T07:01:36.297259+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T08:02:36.295Z", "matches": true}
+{"at": "2026-12-15T07:32:06.307987+00:00", "event": "token_issued"}
+{"at": "2026-12-15T07:32:06.316074+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T08:33:06.314Z", "matches": true}
+{"at": "2026-12-15T07:32:06.321796+00:00", "event": "token_issued"}
+{"at": "2026-12-15T07:32:06.328508+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T08:33:06.326Z", "matches": true}
+{"at": "2026-12-15T08:02:36.343855+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T09:03:36.341Z", "matches": true}
+{"at": "2026-12-15T08:02:36.356926+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T09:03:36.354Z", "matches": true}
+{"at": "2026-12-15T08:33:06.371435+00:00", "event": "token_issued"}
+{"at": "2026-12-15T08:33:06.378922+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T09:34:06.376Z", "matches": true}
+{"at": "2026-12-15T08:33:06.385413+00:00", "event": "token_issued"}
+{"at": "2026-12-15T08:33:06.390462+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T09:34:06.389Z", "matches": true}
+{"at": "2026-12-15T09:03:36.406242+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T10:04:36.403Z", "matches": true}
+{"at": "2026-12-15T09:03:36.413609+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T10:04:36.409Z", "matches": true}
+{"at": "2026-12-15T09:34:06.435293+00:00", "event": "token_issued"}
+{"at": "2026-12-15T09:34:06.436273+00:00", "event": "token_issued"}
+{"at": "2026-12-15T09:34:06.442759+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T10:35:06.441Z", "matches": true}
+{"at": "2026-12-15T09:34:06.443946+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T10:35:06.442Z", "matches": true}
+{"at": "2026-12-15T10:04:36.471063+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T11:05:36.468Z", "matches": true}
+{"at": "2026-12-15T10:04:36.472576+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T11:05:36.470Z", "matches": true}
+{"at": "2026-12-15T10:35:06.495845+00:00", "event": "token_issued"}
+{"at": "2026-12-15T10:35:06.501128+00:00", "event": "token_issued"}
+{"at": "2026-12-15T10:35:06.503265+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T11:36:06.501Z", "matches": true}
+{"at": "2026-12-15T10:35:06.508571+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T11:36:06.507Z", "matches": true}
+{"at": "2026-12-15T11:05:36.530093+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T12:06:36.527Z", "matches": true}
+{"at": "2026-12-15T11:05:36.530991+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T12:06:36.529Z", "matches": true}
+{"at": "2026-12-15T11:36:06.560563+00:00", "event": "token_issued"}
+{"at": "2026-12-15T11:36:06.562249+00:00", "event": "token_issued"}
+{"at": "2026-12-15T11:36:06.569013+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T12:37:06.567Z", "matches": true}
+{"at": "2026-12-15T11:36:06.572484+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T12:37:06.570Z", "matches": true}
+{"at": "2026-12-15T12:06:36.592916+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T13:07:36.590Z", "matches": true}
+{"at": "2026-12-15T12:06:36.599049+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T13:07:36.597Z", "matches": true}
+{"at": "2026-12-15T12:37:06.626812+00:00", "event": "token_issued"}
+{"at": "2026-12-15T12:37:06.631986+00:00", "event": "token_issued"}
+{"at": "2026-12-15T12:37:06.635557+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T13:38:06.633Z", "matches": true}
+{"at": "2026-12-15T12:37:06.639388+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T13:38:06.638Z", "matches": true}
+{"at": "2026-12-15T13:07:36.678496+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T14:08:36.676Z", "matches": true}
+{"at": "2026-12-15T13:07:36.686741+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T14:08:36.685Z", "matches": true}
+{"at": "2026-12-15T13:38:06.699400+00:00", "event": "token_issued"}
+{"at": "2026-12-15T13:38:06.706659+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T14:39:06.704Z", "matches": true}
+{"at": "2026-12-15T13:38:06.708791+00:00", "event": "token_issued"}
+{"at": "2026-12-15T13:38:06.716320+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T14:39:06.714Z", "matches": true}
+{"at": "2026-12-15T14:08:36.737254+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T15:09:36.734Z", "matches": true}
+{"at": "2026-12-15T14:08:36.742105+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T15:09:36.740Z", "matches": true}
+{"at": "2026-12-15T14:24:07.483795+00:00", "event": "token_issued"}
+{"at": "2026-12-15T14:24:07.490167+00:00", "event": "read", "app": "meal", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T15:25:07.489Z", "matches": true}
+{"at": "2026-12-15T14:24:07.874016+00:00", "event": "token_issued"}
+{"at": "2026-12-15T14:24:07.876146+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T15:25:07.875Z", "matches": true}
+{"at": "2026-12-15T14:24:08.223275+00:00", "event": "revoked"}
+{"at": "2026-12-15T14:54:37.519418+00:00", "event": "read", "app": "meal", "state": "revoked", "version": null, "received": 2, "use_by": null, "matches": true}
+{"at": "2026-12-15T14:54:37.897454+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T15:55:37.895Z", "matches": true}
+{"at": "2026-12-15T14:54:38.314588+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T15:55:38.313Z", "matches": true}
+{"at": "2026-12-15T14:54:38.713003+00:00", "event": "read", "app": "cart", "state": "active", "version": 2, "received": 2, "use_by": "2026-12-15T15:55:38.712Z", "matches": true}

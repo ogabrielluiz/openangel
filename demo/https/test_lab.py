@@ -10,7 +10,7 @@ from gateway import AGENT, BROWSER, observation
 from probe import address
 from scenario import CHANGE, EXTRA, FIRST, NEVER, QUESTIONS, SECOND, TIME, check, compose, permitted
 from stage import NODE, PYTHON, copy_packages
-from verify import EvidenceError, load, one, select, verify
+from verify import EvidenceError, at, load, one, select, verify
 
 RESULTS = Path(__file__).with_name("results")
 
@@ -152,6 +152,32 @@ class Proof(unittest.TestCase):
             ("expiry", lambda c, s: one(c, "expired", app="cart").update(delta_s=3)),
             ("automatic_update", lambda c, s: c.remove(one(c, "automatic_update", app="meal"))),
         ))
+
+    def test_renewals_with_both_tabs_closed(self):
+        apps, issuer = traces("overnight")
+        result = verify("steady", apps, issuer, hours=15)
+        for app in QUESTIONS:
+            self.assertGreaterEqual(result["idle_renewals"][app], 15)
+        with self.assertRaisesRegex(EvidenceError, "idle test"):
+            verify("steady", apps, issuer)
+        closed = one(apps, "tabs_closed")
+        reopening = one(apps, "reopening")
+        unattended = [r for r in select(issuer, "read", app="meal")
+                      if at(closed) < at(r) < at(reopening)]
+        missing = [r for r in issuer if r not in unattended[1:3]]
+        with self.assertRaisesRegex(EvidenceError, "Gap in automatic renewal"):
+            verify("steady", apps, missing, hours=15)
+        with self.assertRaisesRegex(EvidenceError, "signed_in_again"):
+            verify("steady", [v for v in apps if v["event"] != "signed_in_again"], issuer, hours=15)
+        viewed = next(v for v in select(apps, "view", app="meal") if at(v) > at(reopening))
+        with self.assertRaisesRegex(EvidenceError, "on reopening"):
+            verify("steady", [v for v in apps if v is not viewed], issuer, hours=15)
+        stale = [dict(v, use_by=unattended[-2]["use_by"]) if v is viewed else v for v in apps]
+        with self.assertRaisesRegex(EvidenceError, "on reopening"):
+            verify("steady", stale, issuer, hours=15)
+        apps.insert(apps.index(reopening), {"event": "view", "at": unattended[0]["at"], "app": "meal"})
+        with self.assertRaisesRegex(EvidenceError, "App interaction"):
+            verify("steady", apps, issuer, hours=15)
 
     def test_scheduled_renewal_replacement_and_revocation(self):
         result = verify("steady", *traces("steady"))

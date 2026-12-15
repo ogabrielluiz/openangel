@@ -11,6 +11,8 @@ On 13 December 2026 we ran a Rust personal agent on one machine and two apps on 
 
 During a separate outage, both apps fell back to standard lists at expiry and recovered when the personal agent returned. In each timed run we revoked one permission and restored old app credentials. The revoked app stayed stopped and the other kept reading. The current receipts stayed outside the restore. A stop just after a successful read took about 30 minutes to reach Lunch Club on its schedule.
 
+In a [single-machine run on 14 and 15 December](demo/https/results/README.md#fifteen-hours-with-the-app-tabs-closed), each app renewed 29 times during 15 hours with both app tabs closed. Both showed version 2 on reopening. After the owner's browser session expired, the driver signed back in and stopped just the meal planner.
+
 The [observations and reproduction steps](demo/https/results/README.md) cover project-maintained apps, fixed fictional sentences and experimental registration. The SDKs and registration came after the draft 6 tag.
 
 ## `v0.2.0-draft.6` (2026-12-12 UTC)

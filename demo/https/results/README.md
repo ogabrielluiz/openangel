@@ -36,6 +36,16 @@ After the edit, the [personal agent](outage-issuer.jsonl) stopped for 3,640 seco
 
 The expiry figures measure when the driver observed the empty answer. They cannot pinpoint when the app discarded it. After restart, both apps obtained the replacement on their own schedules. The owner then stopped sharing with Market Day. A manual check delivered the revocation. Restoring the app's earlier credentials left it revoked. Lunch Club continued to read version 2.
 
+## Fifteen hours with the app tabs closed
+
+On 14 and 15 December we ran all three services on one Mac mini using [`58e7e33`](https://github.com/ogabrielluiz/openangel/commit/58e7e338291f901bf00aaf531a0222e299aa2b46). This run used Node.js 26.14.0, Python 3.12.16, Playwright 1.65.3 and Firefox 159.0. The SDK packages were the same ones used on the two machines.
+
+After both apps acknowledged version 2, the [browser driver](overnight-apps.jsonl) closed the two app tabs at 23:24:06 UTC and reopened them at 14:24:06 UTC the next day. The app processes kept running. The [personal agent](overnight-issuer.jsonl) recorded 29 renewals of version 2 for each app during those 15 hours. Every renewal arrived before the previous deadline. Both apps showed the current selection on the first view after reopening.
+
+The owner's 12-hour sign-in had expired. After restarting both apps, the driver signed back in, opened the original Lunch Club permission and stopped sharing. Lunch Club learned about the stop on its next scheduled read, 1,829.296 seconds later. It stayed revoked through another restart. Market Day continued to receive version 2.
+
+Two earlier attempts ended when the host restarted. The 15 hours here come from one uninterrupted run with fresh credentials and permissions.
+
 ## Check the observations
 
 From the repository root, run the following with Python 3.11 or newer.
@@ -45,9 +55,10 @@ cd demo/https
 python3 -B verify.py smoke results/smoke-apps.jsonl results/smoke-issuer.jsonl
 python3 -B verify.py steady results/steady-apps.jsonl results/steady-issuer.jsonl
 python3 -B verify.py outage results/outage-apps.jsonl results/outage-issuer.jsonl
+python3 -B verify.py steady results/overnight-apps.jsonl results/overnight-issuer.jsonl --idle-hours 15
 ```
 
-Each JSON line describes one observation in UTC. The two clocks are separate. For timing within an agent, the checker uses that agent's own record.
+Each JSON line describes one observation in UTC. The two-machine runs used separate clocks. For timing within an agent, the checker uses that agent's own record.
 
 - [Browser and app observations](smoke-apps.jsonl) include the selected preview, list checks, restart state and stop action. A `matched` view means the driver checked the returned rows against the expected selection and the rendered list against those rows. The driver also scanned the app's credentials, receipt and saved copy for the exercise's food and time terms.
 - [Issuer observations](smoke-issuer.jsonl) include discovery, registrations, token issuance, draft inputs by category and successful reads. Each `matches` value records the gateway's exact comparison against the expected answer for that app and version, or the expected absence of an answer on revocation. `received` is the version the app acknowledged. `successful_reads` counts HTTP 200 replies including terminal replies.

@@ -86,6 +86,9 @@ def check_idle(client, server, hours):
             until = seconds(row["use_by"])
             count += 1
         require(count >= hours and until > end, "Missing unattended renewals.")
+        reopened = next((v for v in select(client, "view", app=app) if at(v) >= end), None)
+        require(reopened and reopened["state"] == "active" and reopened["version"] == 2
+                and seconds(reopened["use_by"]) >= until, "Missing renewed answer on reopening.")
         counts[app] = count
     return counts
 
