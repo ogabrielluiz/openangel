@@ -1,23 +1,17 @@
-## What changes
+## Change
 
-<!-- One or two sentences. -->
+<!-- What problem did you find? What will a reader or implementer see change? Link an issue or spec section if relevant. -->
 
-## Does it change what any party must do, or any message?
+## Effect on the protocol
 
-- [ ] No. This is an editorial change (see CONTRIBUTING.md).
-- [ ] Yes. The accepted proposal is: <!-- link -->
+<!-- Keep the applicable line. -->
 
-## Sections and files
+- Documentation, tooling or implementation of an existing rule. No change to the protocol.
+- Open proposal for discussion. No change to the specification in this pull request.
+- Change to the specification under an accepted proposal. Link the decision and explain which parties need to act.
 
-<!-- Which spec sections (for example, section 5, rule 4) and which files. -->
+## Verification
 
-## Checks run
+<!-- Give the commands and results, including checks you skipped and why. See CONTRIBUTING.md for checks by area. If you regenerated exchanges, explain the difference. -->
 
-- [ ] `make check` (includes `make deletion-check`)
-- [ ] `make personal-check` (if `implementations/`, `sdks/`, `conformance/` or `demo/` changed)
-- [ ] `make recipient-check-reference`, `make recipient-check-bento`, `make recipient-check-selftest` (same)
-- [ ] `make demo-check` (same)
-- [ ] `make browser-check` (if screens or browser steps changed)
-- [ ] `make sdk-browser-check` (if registration or SDK examples changed)
-
-<!-- Say what you did not run, and why. -->
+<!-- Use fictional data. Omit login links, credentials, private notes and raw traces. Send vulnerabilities to the private channel in SECURITY.md. -->

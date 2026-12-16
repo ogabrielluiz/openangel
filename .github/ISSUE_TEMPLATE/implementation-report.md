@@ -6,7 +6,9 @@ labels: ""
 assignees: ""
 ---
 
-**What did your app want to do with an approved preference?** Include the OpenAngel draft tag, app and personal-agent versions, and browser.
+<!-- Report security flaws privately at https://github.com/ogabrielluiz/openangel/security/advisories/new. -->
+
+**What did your app want to do with an approved preference?** Include the OpenAngel draft tag or commit, app and personal-agent versions, and browser.
 
 **Where did you first need help?** Name the page or requirement and what you expected to happen. A partial attempt is welcome.
 

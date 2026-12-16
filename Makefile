@@ -1,10 +1,18 @@
 export PATH := $(HOME)/.cargo/bin:$(PATH)
 CARGO ?= cargo
 
-.PHONY: test fmt lint examples
+.PHONY: test fmt lint examples setup check-tools
 
 test:
 	"$(CARGO)" test --workspace
+
+check-tools:
+	@python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "OpenAngel checks need Python 3.11 or newer. Try: uv run --no-project --python 3.12 make setup check demo-check")'
+	@node -e 'if (parseInt(process.versions.node, 10) < 25) { console.error("OpenAngel checks need Node.js 25 or newer."); process.exit(1) }'
+
+setup: check-tools
+	pnpm --dir implementations/bento install --frozen-lockfile
+	pnpm --dir sdks/typescript install --frozen-lockfile
 
 fmt:
 	"$(CARGO)" fmt --all
@@ -61,7 +69,7 @@ test-personal-check:
 .PHONY: sdk-build sdk-check sdk-demo sdk-browser-check https-lab-test
 
 sdk-build:
-	@test -d sdks/typescript/node_modules || { echo 'Run pnpm install --frozen-lockfile in sdks/typescript first.' >&2; exit 1; }
+	@test -d sdks/typescript/node_modules || { echo 'Run make setup from the repository root first.' >&2; exit 1; }
 	mkdir -p target/sdks
 	pnpm --dir sdks/typescript pack --pack-destination "$(CURDIR)/target/sdks"
 	uv build --wheel sdks/python --out-dir target/sdks
@@ -156,7 +164,7 @@ browser-check:
 .PHONY: bento-check check-docs check-schemas check
 
 bento-check:
-	@test -d implementations/bento/node_modules || { echo 'Run pnpm install --frozen-lockfile in implementations/bento first.' >&2; exit 1; }
+	@test -d implementations/bento/node_modules || { echo 'Run make setup from the repository root first.' >&2; exit 1; }
 	cd implementations/bento && pnpm exec tsc --noEmit && node --test
 
 check-docs:
@@ -165,7 +173,7 @@ check-docs:
 check-schemas:
 	PYTHONDONTWRITEBYTECODE=1 uv run --no-project --script scripts/check-schemas.py
 
-check:
+check: check-tools
 	$(MAKE) lint
 	$(MAKE) test
 	$(MAKE) bento-check

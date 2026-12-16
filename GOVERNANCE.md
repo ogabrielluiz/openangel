@@ -2,7 +2,7 @@
 
 ## The editor
 
-OpenAngel has one editor: the owner of the GitHub repository ogabrielluiz/openangel. The editor decides what goes into the specification. Anyone can propose a change. The editor accepts or declines it.
+The owner of [ogabrielluiz/openangel](https://github.com/ogabrielluiz/openangel) is the sole editor. The editor decides what goes into the specification. Anyone can propose a change, review it or publish an implementation report. Repository write access gives a collaborator permission to push a working branch. Only the editor decides proposals and publishes drafts.
 
 How the editor might hand the work over or add editors is not decided.
 
@@ -17,11 +17,15 @@ A proposal is a file in [proposals/](proposals/README.md). It has one of four st
 
 The editor's decision is written in the proposal itself. An accepted proposal does not set a date for the change.
 
-Editorial fixes ([CONTRIBUTING.md](CONTRIBUTING.md)) do not need a proposal.
+Merging an open proposal puts it on the record for discussion. Its status stays open until the editor records a decision. [Editorial fixes and changes that implement an existing rule](CONTRIBUTING.md#which-change-are-you-making) do not need a proposal.
+
+## How changes land
+
+Use a pull request to change `main`. Anyone can comment or suggest revisions. The branch must be up to date, the `check` job must pass and review conversations must be resolved. The editor reviews contributions as [code owner](.github/CODEOWNERS). The editor can merge their own pull requests without a second reviewer. The same checks apply.
 
 ## How a draft is published
 
-The editor publishes a draft by following [docs/releasing.md](docs/releasing.md). A draft is an annotated tag named `v0.2.0-draft.N`. Publishing the branch, the tag and a GitHub release is the editor's step.
+The editor follows [the release checklist](docs/releasing.md), tags a reviewed commit on `main` with an annotated tag named `v0.2.0-draft.N`, and publishes the GitHub release.
 
 ## What a draft means today
 

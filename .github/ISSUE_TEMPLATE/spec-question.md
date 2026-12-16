@@ -2,11 +2,13 @@
 name: Spec question
 about: Report a rule that is unclear or that conflicts with another.
 title: ""
-labels: ""
+labels: question
 assignees: ""
 ---
 
-**Which draft?** The tag, for example `v0.2.0-draft.4`.
+<!-- Report security flaws privately at https://github.com/ogabrielluiz/openangel/security/advisories/new. -->
+
+**Which draft?** Give the tag or commit you read.
 
 **Where?** The section, and the exact sentence, copied from `spec/openangel.md`.
 

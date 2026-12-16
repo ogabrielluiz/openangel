@@ -1,22 +1,20 @@
 # Security
 
-## What counts
+## Report privately
 
-- A flaw in the protocol that lets a party learn or do what [the specification](spec/openangel.md) forbids. For example, a company agent that can read an answer the person did not approve.
-- A flaw in the reference personal agent, the recipient check or Bento that breaks a rule of the specification.
+[Report a vulnerability to the repository owner](https://github.com/ogabrielluiz/openangel/security/advisories/new) using GitHub's private vulnerability reporting. You can also open the repository's Security tab and choose **Report a vulnerability**. Keep the details out of public issues, commits and pull requests.
 
-## What does not count
+Give the affected tag or commit, the component, a short reproduction with fictional data, and what an unauthorized party could read or do. If a protocol rule is involved, link the section. When possible, include the expected behavior and the observed result.
 
-- The scripts in [demo/](demo/README.md). They are local tools for walkthroughs.
-- A hosted drafting model. It is outside the protocol. [docs/overview.md](docs/overview.md) says what a hosted model sees.
+Never include real notes, keys, sign-in links, tokens, private addresses or unredacted traces. If you accidentally exposed a credential, revoke it at its source.
 
-## How to report
+## Scope
 
-Use GitHub's private vulnerability reporting for this repository. On the repository page, open the Security tab and choose "Report a vulnerability".
+- Protocol flaws, such as a company agent reading an answer the person did not approve.
+- Security problems in the personal agent, company agents, SDKs, conformance tools or scripts maintained in this repository. Include the command or deployment assumptions needed to reproduce the problem.
+- A problem in how OpenAngel handles data sent to a hosted model. Report flaws in the provider's own service directly to the provider.
 
-Do not put details of a vulnerability in a public issue.
-
-Please use fictional data in anything you send.
+The [demo tools](demo/README.md) are for walkthroughs. A successful local demonstration does not establish that a deployment is secure. [The overview](docs/overview.md) explains what a hosted model sees.
 
 ## Bounty
 

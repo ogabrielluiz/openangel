@@ -17,10 +17,10 @@ Each proposal has a status line.
 
 ## How to write one
 
-1. Copy [TEMPLATE.md](TEMPLATE.md) to a new file in this folder. Name it with the next free four-digit number and a short name, such as `0009-short-name.md`.
-2. Fill in each heading. Quote the specification sentence you are writing about and give its section. Leave the Decision heading empty.
-3. Add a row to the table below.
-4. Open a pull request.
+1. Check the table and [open pull requests](https://github.com/ogabrielluiz/openangel/pulls) for related work. Copy [TEMPLATE.md](TEMPLATE.md) to a new file in this folder using the next free four-digit number and a short name.
+2. Set the status to `open`. Quote the specification sentence you are writing about and give its section. Fill in the template and leave the Decision heading empty.
+3. Add an `open` row to the table below. If another proposal takes the same number first, renumber yours before merging.
+4. [Open a pull request](../CONTRIBUTING.md#open-a-pull-request) with just the proposal and its row. Save changes to the protocol for a separate pull request after acceptance.
 
 Describe the problem before the answer. Give two or three options and what each costs each party. A proposal may say which option its author prefers, but the editor decides.
 

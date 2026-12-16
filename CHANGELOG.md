@@ -13,6 +13,8 @@ Each entry says who has to act on it:
 
 ## Unreleased
 
+- **No action.** The [contribution guide](CONTRIBUTING.md) now covers a first change from a fork and a separate path for protocol proposals. `make setup` installs the Node dependencies used by CI.
+
 - **No action.** The sample personal agent advertises its endpoints and offers [opt-in app registration](docs/registration.md). [Proposal 0011](proposals/0011-owner-approved-registration.md) remains open. Draft 6 credentials and permission messages are unchanged.
 
 - **No action.** [Company SDKs for TypeScript and Python](sdks/README.md) add two local Reading Room examples. The SDKs can resume each other's connection from a private record without storing the answer. Bento now imports the shared TypeScript code from `sdks/typescript/src/core/`. Keep both directories in the checkout.

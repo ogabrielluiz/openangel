@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/ogabrielluiz/openangel/security/advisories/new
+    about: Send sensitive findings directly to the repository owner.
+  - name: Propose a change to the protocol
+    url: https://github.com/ogabrielluiz/openangel/blob/main/proposals/README.md#how-to-write-one
+    about: Read existing proposals and submit an open proposal for discussion.
