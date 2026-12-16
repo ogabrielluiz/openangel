@@ -1,0 +1,41 @@
+name: Spec question
+description: Explain two possible readings or identify a missing rule.
+labels: [question, specification, needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Use fictional data. Remove credentials, sign-in links, personal notes, private addresses and raw traces.
+        [Report a vulnerability privately](https://github.com/ogabrielluiz/openangel/security/advisories/new).
+  - type: input
+    id: revision
+    attributes:
+      label: Draft tag or commit
+      placeholder: v0.2.0-draft.6
+    validations:
+      required: true
+  - type: textarea
+    id: rule
+    attributes:
+      label: Where did the question arise?
+      description: Give the section and the sentence you read. For a gap, say where you expected a rule.
+    validations:
+      required: true
+  - type: textarea
+    id: readings
+    attributes:
+      label: What could an implementer reasonably do?
+      description: Describe competing readings, a conflict or the choice the draft leaves open.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What would change for the two agents or the person?
+      description: A small fictional exchange can show where the readings diverge.
+    validations:
+      required: true
+  - type: textarea
+    id: preference
+    attributes:
+      label: Which reading did you expect and why?

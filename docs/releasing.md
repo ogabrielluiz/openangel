@@ -6,12 +6,10 @@ This is the checklist to prepare a draft `v0.2.0-draft.N`. Publishing is the edi
 
 1. Run `make setup` from the repository root, then run the following checks. See [the SDK checks](../sdks/README.md#verification) for local prerequisites.
    - `make check` (includes `make deletion-check` for both recipients)
-   - `make personal-check`
-   - `make recipient-check-reference`
-   - `make recipient-check-bento`
-   - `make recipient-check-selftest`
+   - `make interop-check` (personal agent, both recipients and the checker self-test)
    - `make demo-check`
    - `make browser-check` (needs Chrome)
+   - `make sdk-browser-check` when registration or the SDK examples changed (needs Chrome)
 2. Check that the recorded examples did not change:
 
    ```sh

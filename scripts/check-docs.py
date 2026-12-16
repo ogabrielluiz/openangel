@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["markdown-it-py==4.3.0", "mdurl==0.1.2"]
 # ///
-"""Check local links, images and reference definitions in tracked Markdown files.
+"""Check local links, images, reference definitions and proposal records in tracked Markdown files.
 
 Parse CommonMark with raw HTML, tables and strikethrough. Bare-URL autolinking
 is unnecessary because a bare URL is never a local path. Check HTML <a href>
@@ -33,6 +33,8 @@ from urllib.parse import unquote, urlsplit
 
 from markdown_it import MarkdownIt
 import mdurl
+
+from proposal_checks import proposal_errors
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -155,6 +157,10 @@ def main():
                 print(f"{path}:{line}: {target}: {problem}", file=sys.stderr)
                 failures += 1
     print(f"Checked {len(markdown)} tracked Markdown files and found {failures} broken links.")
+
+    for problem in proposal_errors(markdown):
+        print(problem, file=sys.stderr)
+        failures += 1
 
     print(f"Lowercase protocol keywords in {SPEC}:")
     for line, text in enumerate(markdown[SPEC].splitlines(), 1):

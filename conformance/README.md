@@ -1,5 +1,7 @@
 # OpenAngel 0.2 checks
 
+After [setup](../CONTRIBUTING.md#run-the-checks), run `make interop-check` to exercise the personal agent, both sample company agents and the recipient checker's deliberate faults. It runs those four checks in order and stops on the first failing command. CI also runs `make check` for the unit, recovery, registration and SDK checks and `make demo-check` for the scripted walkthrough.
+
 ## Personal agent check
 
 ```sh

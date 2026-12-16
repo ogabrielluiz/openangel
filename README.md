@@ -51,9 +51,9 @@ The walkthrough starts the Rust personal agent and Bento on loopback with a scri
 
 ## Contribute
 
-Start with [a first contribution](CONTRIBUTING.md#a-first-contribution) or [set up a development checkout](CONTRIBUTING.md#run-the-checks). You can send fixes from a fork.
+Start with a [good first issue](https://github.com/ogabrielluiz/openangel/labels/good%20first%20issue) or [set up a development checkout](CONTRIBUTING.md#run-the-checks). You can send fixes from a fork. The [design principles](docs/design-principles.md) explain how we evaluate changes. Join the [roadmap discussion](https://github.com/ogabrielluiz/openangel/issues/2) to suggest priorities.
 
-- Trying OpenAngel in an app? [Report what worked and where you got stuck](https://github.com/ogabrielluiz/openangel/issues/new?template=implementation-report.md). Partial attempts are welcome.
+- Trying OpenAngel in an app? [Report what worked and where you got stuck](https://github.com/ogabrielluiz/openangel/issues/new?template=implementation-report.yml). Partial attempts are welcome.
 - Found an ambiguity or a bug? [Open an issue](https://github.com/ogabrielluiz/openangel/issues/new/choose). [Report security problems privately](SECURITY.md).
 - Want to change a rule? [Read the open proposals or submit one](proposals/README.md). [Governance](GOVERNANCE.md) explains who decides.
 
