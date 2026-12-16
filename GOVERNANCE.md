@@ -11,11 +11,13 @@ How the editor might hand the work over or add editors is not decided.
 A proposal is a file in [proposals/](proposals/README.md). It has one of four states.
 
 1. **Open.** Someone has written the proposal and it is under discussion.
-2. **Accepted.** The editor has decided that the rule should change. The proposal records the decision and the reason.
+2. **Accepted.** The editor has reviewed the [implementation and interoperability evidence](proposals/README.md#evidence-before-acceptance) and decided that the rule should change. The proposal records the decision and the reason.
 3. **In the specification.** The change is in [spec/openangel.md](spec/openangel.md), with the overview, schemas, examples and [CHANGELOG.md](CHANGELOG.md) changed to match.
 4. **Declined.** The editor has decided not to make the change. The proposal records the decision and the reason.
 
 The editor's decision is written in the proposal itself. An accepted proposal does not set a date for the change.
+
+The [roadmap discussion](https://github.com/ogabrielluiz/openangel/issues/2) collects possible priorities and release criteria. A comment, label or checklist there cannot change the specification or commit the project to a release.
 
 Merging an open proposal puts it on the record for discussion. Its status stays open until the editor records a decision. [Editorial fixes and changes that implement an existing rule](CONTRIBUTING.md#which-change-are-you-making) do not need a proposal.
 

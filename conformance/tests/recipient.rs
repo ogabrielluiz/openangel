@@ -98,18 +98,11 @@ fn reference_keeps_every_rule() {
 #[test]
 #[ignore = "launches one isolated company agent per case"]
 fn rejects_every_case_with_its_fault() {
-    // A few concurrent check processes keep the suite quick while limiting contention.
     let cases: Vec<_> = Case::all().collect();
-    let mut failures = Vec::new();
-    for batch in cases.chunks(8) {
-        std::thread::scope(|scope| {
-            let runs: Vec<_> = batch
-                .iter()
-                .map(|&case| scope.spawn(move || reject(case)))
-                .collect();
-            failures.extend(runs.into_iter().filter_map(|run| run.join().unwrap().err()));
-        });
-    }
+    let failures: Vec<_> = cases
+        .iter()
+        .filter_map(|&case| reject(case).err())
+        .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     println!("PASS {} cases", cases.len());
 }

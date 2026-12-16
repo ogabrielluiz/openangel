@@ -17,12 +17,24 @@ Each proposal has a status line.
 
 ## How to write one
 
-1. Check the table and [open pull requests](https://github.com/ogabrielluiz/openangel/pulls) for related work. Copy [TEMPLATE.md](TEMPLATE.md) to a new file in this folder using the next free four-digit number and a short name.
+1. Check the table and [open pull requests](https://github.com/ogabrielluiz/openangel/pulls) for related work. Copy [TEMPLATE.md](TEMPLATE.md) to a new file in this folder using the next free four-digit number and a short name in lowercase letters, digits and hyphens, like `0001-short-name.md`.
 2. Set the status to `open`. Quote the specification sentence you are writing about and give its section. Fill in the template and leave the Decision heading empty.
 3. Add an `open` row to the table below. If another proposal takes the same number first, renumber yours before merging.
-4. [Open a pull request](../CONTRIBUTING.md#open-a-pull-request) with just the proposal and its row. Save changes to the protocol for a separate pull request after acceptance.
+4. [Open a pull request](../CONTRIBUTING.md#open-a-pull-request) with just the proposal and its row. You can start with an idea and a test plan. Keep prototypes on a branch, in a separate repository or in a clearly marked experiment. Save changes to the protocol for a separate pull request after acceptance.
 
 Describe the problem before the answer. Give two or three options and what each costs each party. A proposal may say which option its author prefers, but the editor decides.
+
+## Evidence before acceptance
+
+An open proposal is a place to discuss a problem. To move a rule to `accepted`, the editor first reviews the evidence below. Keep it in the proposal when the rule moves to `in the specification`.
+
+1. Under **Implementation evidence**, link runnable code and identify the revision, setup and fictional inputs. A small prototype is enough if it demonstrates the change.
+2. Under **Interoperability results**, link a reproducible report. Name the implementations on both sides, give the commands, and compare the expected and observed behavior. Exercise the changed path and a failure or refusal. Identify simulated steps and missing coverage. See [reporting a result](../INTEROPERABILITY.md#reporting-a-result).
+3. Explain what an older peer in each role observes, any migration and the effect on privacy. For operator duties that a wire test cannot show, describe the separate operational check and its limits.
+
+The editor records the decision and its rationale, including unresolved objections. A decline needs a reason and can happen before there is code. The records for [expiry](0009-expired-answer.md) and [deletion](0010-copies-of-a-deleted-answer.md) link earlier results retrospectively.
+
+Run `make check-docs` after staging the proposal. It checks the index, status and decision, and looks for Markdown links under the two evidence headings for adopted rules. Reviewers still need to assess the evidence, including external links.
 
 ## Who decides
 

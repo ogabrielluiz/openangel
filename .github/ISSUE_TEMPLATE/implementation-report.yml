@@ -1,0 +1,44 @@
+name: Implementation report
+description: Share what happened when you tried to connect an app. Partial attempts are welcome.
+labels: [implementation report, needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Use fictional data. Remove credentials, sign-in links, personal notes, private addresses and raw traces.
+        [Report a vulnerability privately](https://github.com/ogabrielluiz/openangel/security/advisories/new).
+  - type: input
+    id: revision
+    attributes:
+      label: Draft tag or commit
+      description: If unknown, link the guide you followed.
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What did you try to build?
+      description: Include the app, agent or SDK versions and browser where relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: progress
+    attributes:
+      label: How far did you get?
+      description: Where did you first need help? Describe what you expected and what happened. Mark untried steps explicitly.
+    validations:
+      required: true
+  - type: textarea
+    id: consent
+    attributes:
+      label: What did the person approve, and what did the app receive?
+      description: If tested, compare the preview with the first read and an update. Describe what the app held after the first read following Stop sharing.
+  - type: textarea
+    id: checks
+    attributes:
+      label: Automated checks and limits
+      description: Give commands and results separately from what you observed in the browser. Identify any scripted peers.
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Would you keep the integration? What would make it more useful?

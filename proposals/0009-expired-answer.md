@@ -35,6 +35,14 @@ The recorded example already follows the rule. An older company agent following 
 
 None for this change.
 
+## Implementation evidence
+
+Added after adoption. The [Rust personal agent](../implementations/personal-agent/src/store/company.rs) loads an answer only while the permission is active. The [recorded expired reply](../examples/lunch-paragraph/wire/tiffin-reads-expired.json) keeps `askBy` and sends `"answer": null`.
+
+## Interoperability results
+
+The [Draft 5 follow-up](../INTEROPERABILITY.md#draft-5-follow-up-2026-12-11) records three personal agents returning an explicit null answer on expiry, including a first read after `askBy`. An elapsed `useBy` alone left the permission active. Reproduce the sender checks with [`make personal-check`](../conformance/README.md#personal-agent-check).
+
 ## Decision
 
 Require a null answer. Once the permission ends, a read can tell the company that it expired without disclosing the text again.

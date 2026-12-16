@@ -7,7 +7,7 @@ test:
 	"$(CARGO)" test --workspace
 
 check-tools:
-	@python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "OpenAngel checks need Python 3.11 or newer. Try: uv run --no-project --python 3.12 make setup check demo-check")'
+	@python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "OpenAngel checks need Python 3.11 or newer. Try: uv run --no-project --python 3.12 make setup check demo-check interop-check")'
 	@node -e 'if (parseInt(process.versions.node, 10) < 25) { console.error("OpenAngel checks need Node.js 25 or newer."); process.exit(1) }'
 
 setup: check-tools
@@ -24,7 +24,13 @@ lint:
 examples:
 	UPDATE_EXAMPLES=1 "$(CARGO)" test --test recorder lunch_examples_match_real_exchanges
 
-.PHONY: recipient-check recipient-check-reference recipient-check-bento recipient-check-selftest deletion-check
+.PHONY: interop-check recipient-check recipient-check-reference recipient-check-bento recipient-check-selftest deletion-check
+
+interop-check: check-tools
+	$(MAKE) personal-check
+	$(MAKE) recipient-check-reference
+	$(MAKE) recipient-check-bento
+	$(MAKE) recipient-check-selftest
 
 recipient-check:
 	"$(CARGO)" build --workspace --bins
@@ -46,7 +52,7 @@ recipient-check-selftest:
 	"$(CARGO)" build --workspace --bins
 	OA_TEST_AGENT="$(CURDIR)/target/debug/openangel-agent" \
 	OA_TEST_REFERENCE="$(CURDIR)/target/debug/openangel-reference-recipient" \
-	"$(CARGO)" test -p openangel-conformance --bin openangel-recipient-check --test recipient --test restores -- --include-ignored --show-output --test-threads=8
+	"$(CARGO)" test -p openangel-conformance --bin openangel-recipient-check --test recipient --test restores -- --include-ignored --show-output --test-threads=1
 
 .PHONY: personal-check test-personal-check registration-check
 
@@ -168,6 +174,7 @@ bento-check:
 	cd implementations/bento && pnpm exec tsc --noEmit && node --test
 
 check-docs:
+	PYTHONDONTWRITEBYTECODE=1 uv run --no-project --script scripts/test_proposal_checks.py
 	PYTHONDONTWRITEBYTECODE=1 uv run --no-project --script scripts/check-docs.py
 
 check-schemas:

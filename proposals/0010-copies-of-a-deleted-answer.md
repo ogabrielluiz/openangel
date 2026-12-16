@@ -43,6 +43,14 @@ All three leave the personal agent's duties unchanged.
 - If two permissions carry the same words, how should a test distinguish the deleted copy from one the company can still use?
 - When a version changes but some sentences stay, what should the test look for?
 
+## Implementation evidence
+
+Added after adoption. [Bento](../implementations/bento/src/recovery-store.ts) and the [Rust reference recipient](../conformance/src/bin/reference/recovery.rs) consult a separate record before serving a recovered answer.
+
+## Interoperability results
+
+The [Draft 6 results](../INTEROPERABILITY.md#v020-draft6-2026-12-12-utc) record five recovery scenarios per company agent with the Rust personal agent. Run [`make deletion-check`](../conformance/README.md#deletion-and-recovery-check) to restore old state while keeping the current record. This does not cover rolling both files back together or a provider's backups. The [operator checks](../docs/deletion.md) describe the additional evidence needed.
+
 ## Decision
 
 The editor chose the following rule, which combines options 2 and 3.

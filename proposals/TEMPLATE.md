@@ -4,7 +4,7 @@
 
 open
 
-One of: open, accepted, in the specification, declined. Only the editor changes this line.
+<!-- Keep the status open. Only the editor records a decision. -->
 
 ## Summary
 
@@ -24,7 +24,11 @@ The same, for a personal agent.
 
 ## Compatibility with earlier drafts
 
-What happens when an agent that follows an earlier draft meets one that follows the changed text.
+Describe a new company agent with an older personal agent and the reverse. State how each handles an unsupported feature, a retry or a refusal, where relevant. Identify any migration.
+
+## Privacy and recovery
+
+What can each party learn, use or retain? Cover the person's decision, expiry, stopping and recovery where they change. State what remains outside the reach of a protocol test.
 
 ## Options considered
 
@@ -32,8 +36,16 @@ Two or three options. For each, say what it costs the company agent, what it cos
 
 ## Open questions
 
-What the author could not settle from the text.
+What remains unresolved? Summarize objections and which observations could change the recommendation.
+
+## Implementation evidence
+
+An open proposal can start with a plan. Before acceptance, link a runnable implementation or prototype at a named revision. Explain how to reproduce the changed behavior with fictional inputs.
+
+## Interoperability results
+
+Before acceptance, link the report or test run. Name the peers and revisions, what passed and failed, which parts were simulated, and what remains untested. Include an older peer or explain how compatibility was assessed.
 
 ## Decision
 
-Filled in by the editor. Leave this empty when you write a proposal.
+<!-- The editor records the choice, reasons, limitations and unresolved objections here. -->

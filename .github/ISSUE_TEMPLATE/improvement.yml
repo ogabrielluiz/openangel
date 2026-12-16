@@ -1,0 +1,31 @@
+name: Suggest an improvement
+description: Suggest a change to an SDK, the tools, an example or the contributor experience.
+labels: [enhancement, needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Use fictional data. Remove credentials, sign-in links, personal notes, private addresses and raw traces.
+        [Report a vulnerability privately](https://github.com/ogabrielluiz/openangel/security/advisories/new).
+  - type: markdown
+    attributes:
+      value: |
+        Changes to messages or the duties of either party follow the [proposal process](https://github.com/ogabrielluiz/openangel/blob/main/proposals/README.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do, and where is the friction?
+      description: Name the page, tool or workflow. Include a draft or commit if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a better result look like?
+      description: Give a concrete example or a way to check the improvement.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What have you tried already?

@@ -1,0 +1,58 @@
+name: Bug report
+description: Reproduce a problem in the software, examples, checks or documentation.
+labels: [bug, needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Use fictional data. Remove credentials, sign-in links, personal notes, private addresses and raw traces.
+        [Report a vulnerability privately](https://github.com/ogabrielluiz/openangel/security/advisories/new).
+  - type: dropdown
+    id: component
+    attributes:
+      label: Where did the problem occur?
+      options:
+        - Personal agent
+        - Company agent or Bento
+        - TypeScript SDK
+        - Python SDK
+        - Conformance checks
+        - Documentation or schema
+        - Demo or examples
+        - Build or CI
+        - Other or unsure
+    validations:
+      required: true
+  - type: input
+    id: revision
+    attributes:
+      label: Draft tag or commit
+      description: Use the tag or the output of `git rev-parse --short HEAD`. If unknown, link the page you used.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and relevant tool versions
+      placeholder: Linux, Node.js 25, pnpm 10.32.1
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Give the smallest sequence of commands or actions that shows the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: Link the rule or example you followed, if applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened instead?
+      description: A short, redacted error or a fictional exchange helps.
+    validations:
+      required: true

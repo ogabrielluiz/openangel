@@ -1,5 +1,5 @@
 use std::{
-    net::{SocketAddr, TcpListener},
+    net::TcpListener,
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
@@ -109,6 +109,6 @@ impl Drop for Process {
     }
 }
 
-pub fn free_address() -> Result<SocketAddr> {
-    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?)
+pub fn reserve_address() -> std::io::Result<TcpListener> {
+    TcpListener::bind("127.0.0.1:0")
 }

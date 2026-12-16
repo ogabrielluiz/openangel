@@ -1,4 +1,4 @@
-use std::{fs, process::Command};
+use std::{fs, net::TcpListener, process::Command};
 
 use crate::error::{FixtureError, Result, field};
 use chrono::{DateTime, TimeDelta, Utc};
@@ -11,7 +11,7 @@ use crate::{
     Args,
     fixture::{Company, FIRST, Terms, expect_json, http},
     personal::relay::Relay,
-    process::{Process, free_address},
+    process::{Process, reserve_address},
 };
 
 const ID: &str = "recipient-check";
@@ -59,7 +59,8 @@ impl Real {
             AgentKind::ShareOnce => Terms { lasts: 5, stop: 2 },
         };
         let directory = tempfile::tempdir_in(&args.work_dir)?;
-        let listen = free_address()?;
+        let personal_address = reserve_address()?;
+        let listen = personal_address.local_addr()?;
         let origin = format!("http://{listen}");
         let mut command = Command::new(&args.agent);
         command
@@ -69,6 +70,7 @@ impl Real {
             .arg(listen.to_string())
             .arg("--data-dir")
             .arg(directory.path().join("personal"));
+        drop(personal_address);
         let mut personal = Process::start(command)?;
         let http = http()?;
         personal
@@ -78,24 +80,23 @@ impl Real {
         let owner = fs::read_to_string(directory.path().join("personal/owner-token"))?
             .trim()
             .to_owned();
-        let company_listen = free_address()?;
-        let (id, secret) = register(&http, &origin, &owner, company_listen).await?;
+        let (company_address, secret) = register(&http, &origin, &owner).await?;
         let relay = Relay::start(http.clone(), origin.clone()).await?;
         let company_origin = match company_origin {
             Origin::Loopback => relay.origin.clone(),
             Origin::Named => relay.origin.replace("127.0.0.1", "localhost"),
             Origin::Unspecified => relay.origin.replace("127.0.0.1", "0.0.0.0"),
         };
-        let mut company = Company::new(
+        let company = Company::start(
             args,
             &directory,
-            company_listen,
+            company_address,
             &company_origin,
-            &id,
+            ID,
             &secret,
             terms,
-        )?;
-        company.launch().await?;
+        )
+        .await?;
         Ok(Self {
             company,
             relay,
@@ -257,16 +258,49 @@ impl Real {
     }
 }
 
-async fn register(
-    http: &Client,
-    origin: &str,
-    owner: &str,
-    listen: std::net::SocketAddr,
-) -> Result<(String, String)> {
+async fn register(http: &Client, origin: &str, owner: &str) -> Result<(TcpListener, String)> {
+    let reservation = reserve_address()?;
+    let listen = reservation.local_addr()?;
     let response = http.post(format!("{origin}/owner/clients"))
         .bearer_auth(owner)
         .json(&json!({"clientId":ID,"name":"Recipient check","returnAddress":format!("http://{listen}/return")}))
         .send().await?;
     let registered = expect_json(response, 201).await?;
-    Ok((ID.into(), field(&registered, "clientSecret")?.into()))
+    Ok((reservation, field(&registered, "clientSecret")?.into()))
+}
+
+#[tokio::test]
+async fn registration_reserves_the_company_return_address() -> Result<()> {
+    use axum::{Json, Router, http::StatusCode, routing::post};
+    use std::io::ErrorKind;
+
+    async fn compete(Json(request): Json<Value>) -> (StatusCode, Json<Value>) {
+        let url = Url::parse(request["returnAddress"].as_str().unwrap()).unwrap();
+        let address = url.socket_addrs(|| None).unwrap()[0];
+        let occupied =
+            TcpListener::bind(address).is_err_and(|error| error.kind() == ErrorKind::AddrInUse);
+        if occupied {
+            (StatusCode::CREATED, Json(json!({"clientSecret":"fixture"})))
+        } else {
+            (
+                StatusCode::CONFLICT,
+                Json(json!({"error":"unreserved port"})),
+            )
+        }
+    }
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let origin = format!("http://{}", listener.local_addr()?);
+    let app = Router::new().route("/owner/clients", post(compete));
+    let server = tokio::spawn(async move { axum::serve(listener, app).await });
+    let registered = register(&http()?, &origin, "owner").await;
+    server.abort();
+    let (reservation, _) = registered?;
+    assert_eq!(
+        TcpListener::bind(reservation.local_addr()?)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::AddrInUse
+    );
+    Ok(())
 }
