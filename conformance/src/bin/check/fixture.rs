@@ -22,13 +22,10 @@ use openangel_conformance::{
 };
 use reqwest::{Client, Response, Url, header};
 use serde_json::Value;
-use std::net::SocketAddr;
+use std::net::{SocketAddr, TcpListener};
 use tempfile::TempDir;
 
-use super::{
-    Args,
-    process::{Process, free_address},
-};
+use super::{Args, process::Process};
 
 pub use openangel_conformance::{FIRST, SECOND, THIRD};
 
@@ -77,7 +74,7 @@ pub struct Company {
 }
 
 impl Company {
-    pub fn new(
+    fn new(
         args: &Args,
         directory: &TempDir,
         listen: SocketAddr,
@@ -113,12 +110,15 @@ impl Company {
     pub async fn start(
         args: &Args,
         directory: &TempDir,
+        reservation: TcpListener,
         origin: &str,
         id: &str,
         secret: &str,
         terms: Terms,
     ) -> Result<Self> {
-        let mut company = Self::new(args, directory, free_address()?, origin, id, secret, terms)?;
+        let listen = reservation.local_addr()?;
+        let mut company = Self::new(args, directory, listen, origin, id, secret, terms)?;
+        drop(reservation);
         company.launch().await?;
         Ok(company)
     }

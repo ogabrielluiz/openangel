@@ -10,6 +10,7 @@ use crate::{
     fixture::{AnswerCopy, Company, Terms},
     observe::{Mark, RequestRecord},
     personal::script::{ID, PERMISSION, REQUEST, Reply, SECRET, Script},
+    process::reserve_address,
 };
 
 pub struct Fixture {
@@ -29,6 +30,7 @@ impl Fixture {
         let company = Company::start(
             args,
             &directory,
+            reserve_address()?,
             &script.origin,
             ID,
             SECRET,
