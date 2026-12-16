@@ -52,7 +52,7 @@ recipient-check-selftest:
 	"$(CARGO)" build --workspace --bins
 	OA_TEST_AGENT="$(CURDIR)/target/debug/openangel-agent" \
 	OA_TEST_REFERENCE="$(CURDIR)/target/debug/openangel-reference-recipient" \
-	"$(CARGO)" test -p openangel-conformance --bin openangel-recipient-check --test recipient --test restores -- --include-ignored --show-output --test-threads=8
+	"$(CARGO)" test -p openangel-conformance --bin openangel-recipient-check --test recipient --test restores -- --include-ignored --show-output --test-threads=1
 
 .PHONY: personal-check test-personal-check registration-check
 

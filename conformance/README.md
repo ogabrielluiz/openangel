@@ -204,6 +204,12 @@ requires exit 1 with the exact typed finding. The 85 faults can be shared by
 many cases. Separate tests require an assignment for every case, at least one
 case for every fault, and a full pass from the reference with no fault set.
 
+Run one copy of `make recipient-check-selftest` at a time on a host. The
+checker registers a loopback address before a child process can bind it.
+During that handoff another fixture could take the address and receive a
+readiness probe intended for the child. The target runs separate fixtures
+in sequence. Cases that exercise concurrent requests still send them together.
+
 | Fault | Rule it breaks |
 | --- | --- |
 | `accept-blank-line` | Require a line to contain a character outside Unicode White_Space. |
