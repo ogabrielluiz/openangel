@@ -1,0 +1,335 @@
+{
+  "routes": [
+    {
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "aliases": [
+        "Agrupar ideias de melhorias para a Praça do Ipê."
+      ]
+    },
+    {
+      "question": "O que falta na praça?",
+      "purpose": "Encontrar propostas existentes para mostrar em particular.",
+      "aliases": [
+        "Buscar propostas já publicadas e mostrá-las só para mim."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "group": "examples",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero um banco na sombra.",
+      "expect": "idea/shade"
+    },
+    {
+      "group": "examples",
+      "question": "O que falta na praça?",
+      "purpose": "Encontrar propostas existentes para mostrar em particular.",
+      "paragraph": "Quero um banco na sombra.",
+      "expect": "proposal/shade"
+    },
+    {
+      "group": "examples",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero um bebedouro.",
+      "expect": "idea/water"
+    },
+    {
+      "group": "examples",
+      "question": "O que falta na praça?",
+      "purpose": "Encontrar propostas existentes para mostrar em particular.",
+      "paragraph": "Quero um bebedouro.",
+      "expect": "proposal/water"
+    },
+    {
+      "group": "examples",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero uma ciclovia.",
+      "expect": "idea/bike"
+    },
+    {
+      "group": "examples",
+      "question": "O que falta na praça?",
+      "purpose": "Encontrar propostas existentes para mostrar em particular.",
+      "paragraph": "Quero uma ciclovia.",
+      "expect": null
+    },
+    {
+      "group": "wording",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Queria um banco à sombra.",
+      "expect": "idea/shade"
+    },
+    {
+      "group": "wording",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Gostaria de um banco com sombra.",
+      "expect": "idea/shade"
+    },
+    {
+      "group": "wording",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Poderiam colocar um banco na sombra?",
+      "expect": "idea/shade"
+    },
+    {
+      "group": "wording",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Falta um bebedouro na praça.",
+      "expect": "idea/water"
+    },
+    {
+      "group": "wording",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero um bebedouro!",
+      "expect": "idea/water"
+    },
+    {
+      "group": "wording",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero uma pista para bicicletas.",
+      "expect": "idea/bike"
+    },
+    {
+      "group": "wording",
+      "question": "O que falta na praça?",
+      "purpose": "Encontrar propostas existentes para mostrar em particular.",
+      "paragraph": "Quero um banco no sol.",
+      "expect": "proposal/sun"
+    },
+    {
+      "group": "wording",
+      "question": "O que falta na praça?",
+      "purpose": "Encontrar propostas existentes para mostrar em particular.",
+      "paragraph": "Quero um banco ao sol.",
+      "expect": "proposal/sun"
+    },
+    {
+      "group": "wording",
+      "question": "O que falta na praça?",
+      "purpose": "Encontrar propostas existentes para mostrar em particular.",
+      "paragraph": "Quero um banco à sombra.",
+      "expect": "proposal/shade"
+    },
+    {
+      "group": "wording",
+      "question": "O que falta na praça?",
+      "purpose": "Encontrar propostas existentes para mostrar em particular.",
+      "paragraph": "Preciso de um bebedouro.",
+      "expect": "proposal/water"
+    },
+    {
+      "group": "purpose",
+      "question": "O que falta na praça?",
+      "purpose": "Agrupar ideias de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero um banco na sombra.",
+      "expect": "idea/shade"
+    },
+    {
+      "group": "purpose",
+      "question": "O que falta na praça?",
+      "purpose": "Agrupar ideias de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero um bebedouro.",
+      "expect": "idea/water"
+    },
+    {
+      "group": "purpose",
+      "question": "O que falta na praça?",
+      "purpose": "Agrupar ideias de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero uma ciclovia.",
+      "expect": "idea/bike"
+    },
+    {
+      "group": "purpose",
+      "question": "O que falta na praça?",
+      "purpose": "Buscar propostas já publicadas e mostrá-las só para mim.",
+      "paragraph": "Quero um banco na sombra.",
+      "expect": "proposal/shade"
+    },
+    {
+      "group": "purpose",
+      "question": "O que falta na praça?",
+      "purpose": "Buscar propostas já publicadas e mostrá-las só para mim.",
+      "paragraph": "Quero um bebedouro.",
+      "expect": "proposal/water"
+    },
+    {
+      "group": "purpose",
+      "question": "O que falta na praça?",
+      "purpose": "Buscar propostas já publicadas e mostrá-las só para mim.",
+      "paragraph": "Quero uma ciclovia.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Registrar apoio a uma proposta da Praça do Ipê.",
+      "paragraph": "Quero um banco na sombra.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Publicar a sugestão no meu nome.",
+      "paragraph": "Quero um banco na sombra.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Encontrar propostas existentes para mostrar em particular e votar em uma delas.",
+      "paragraph": "Quero um banco na sombra.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Melhorar a experiência.",
+      "paragraph": "Quero um banco na sombra.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Não reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero um banco na sombra.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça das Acácias.",
+      "paragraph": "Quero um banco na sombra.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Não quero um banco na sombra.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero um banco sem sombra.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero um banco.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "O banco na sombra já existe.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "A prefeitura quer um banco na sombra.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Apoio o banco na sombra.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Vote por mim.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero um banco na sombra. Vote por mim.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero um banco na sombra e um bebedouro.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Meu pai disse: “Quero um banco na sombra.”",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero um banco na sombra, mas mudei de ideia.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero abrir uma conta no banco.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero um bebedouro para cães.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Encontrar propostas existentes para mostrar em particular.",
+      "paragraph": "Não quero um banco na sombra.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "O que falta na praça?",
+      "purpose": "Encontrar propostas existentes para mostrar em particular.",
+      "paragraph": "Vote no projeto de ciclovia.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "Em qual proposta você vota?",
+      "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+      "paragraph": "Quero um banco na sombra.",
+      "expect": null
+    },
+    {
+      "group": "limit",
+      "question": "Qual é o motivo médico?",
+      "purpose": "Encontrar propostas existentes para mostrar em particular.",
+      "paragraph": "Quero um banco na sombra.",
+      "expect": null
+    }
+  ]
+}
