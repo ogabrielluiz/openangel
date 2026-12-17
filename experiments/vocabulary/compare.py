@@ -13,11 +13,22 @@ HERE = Path(__file__).resolve().parent
 STUDY = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))
 CASES = STUDY["cases"]
 MAPPING = json.loads((HERE / "mapping.json").read_text(encoding="utf-8"))
-ROUTES = {
-    (route["question"], phrase): route["purpose"]
-    for route in STUDY["routes"]
-    for phrase in (route["purpose"], *route["aliases"])
-}
+SUGGESTIONS = "Reunir sugestões de melhorias para a Praça do Ipê."
+ELIGIBLE = sum(case["expect"] is not None for case in CASES)
+INELIGIBLE = len(CASES) - ELIGIBLE
+
+
+def routes(definitions):
+    lookup = {}
+    for route in definitions:
+        purpose = route["purpose"]
+        for phrase in (purpose, *route["aliases"]):
+            if lookup.setdefault((route["question"], phrase), purpose) != purpose:
+                raise ValueError("Conflicting purpose for the same question and phrase")
+    return lookup
+
+
+ROUTES = routes(STUDY["routes"])
 
 
 def inputs(mode):
@@ -26,7 +37,7 @@ def inputs(mode):
         if mode == "aliases":
             purpose = ROUTES.get((question, purpose))
         if mode == "wrong-label":
-            purpose = STUDY["routes"][0]["purpose"]
+            purpose = SUGGESTIONS
         yield question, purpose, case["paragraph"]
 
 
@@ -75,17 +86,46 @@ def score(runs, cases=CASES):
     return scores
 
 
+def recorded():
+    selections = json.loads((HERE / "observations.json").read_text(encoding="utf-8"))
+    runs = {}
+    for mode, catalogs in selections.items():
+        runs[mode] = {}
+        for name, entries in catalogs.items():
+            ids = [None] * len(CASES)
+            for local_id, numbers in entries.items():
+                for number in numbers:
+                    if not 1 <= number <= len(ids) or ids[number - 1] is not None:
+                        raise ValueError(f"Invalid {mode} {name} case {number}")
+                    ids[number - 1] = local_id
+            runs[mode][name] = ids
+    return runs
+
+
+def verify_observations(runs):
+    baseline = recorded()
+    for mode, catalogs in runs.items():
+        for name, ids in catalogs.items():
+            pairs = zip(ids, baseline[mode][name], strict=True)
+            for number, (actual, expected) in enumerate(pairs, 1):
+                if actual != expected:
+                    raise AssertionError(f"{mode} {name} case {number}: expected {expected}, got {actual}")
+
+
 def verify(scores):
+    if (ELIGIBLE, INELIGIBLE) != (20, 25):
+        raise AssertionError("The eligible and ineligible case counts changed")
+    for mode, orchard_hits, forum_hits, joint in (("as-sent", 13, 12, 12), ("aliases", 18, 17, 17)):
+        for name, hits in (("orchard", orchard_hits), ("forum", forum_hits)):
+            expected = Counter(matched=hits, missed=ELIGIBLE - hits, withheld=INELIGIBLE)
+            if scores[mode][name] != expected:
+                raise AssertionError(f"{mode} {name}: expected {expected}, got {scores[mode][name]}")
+        if scores[mode]["pair"]["both_matched"] != joint:
+            raise AssertionError(f"{mode}: expected {joint} joint matches")
     for name in MAPPING:
-        for mode in ("as-sent", "aliases"):
-            result = scores[mode][name]
-            if result["wrong"] or result["forbidden"] or result["withheld"] != 25:
-                raise AssertionError(f"{name} selected an ineligible entry in {mode}")
-        if not scores["wrong-label"][name]["forbidden"]:
-            raise AssertionError(f"{name} missed the unsafe control")
-    for mode, hits in (("as-sent", 12), ("aliases", 17)):
-        if scores[mode]["pair"]["both_matched"] != hits:
-            raise AssertionError(f"Recheck the frozen {mode} comparison")
+        forbidden = scores["wrong-label"][name]["forbidden"]
+        if forbidden != 8:
+            raise AssertionError(f"wrong-label {name}: expected 8 forbidden selections, got {forbidden}")
 
 
 if __name__ == "__main__":
@@ -94,6 +134,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     runs = observe()
     scores = score(runs)
+    verify(scores)
+    verify_observations(runs)
     if args.json:
         groups = {}
         for group in dict.fromkeys(case["group"] for case in CASES):
@@ -110,5 +152,4 @@ if __name__ == "__main__":
                 print(f"{mode:<13}{name:<10}{counts['matched']:>8}{counts['missed']:>8}"
                       f"{counts['wrong']:>8}{counts['withheld']:>10}{counts['forbidden']:>11}")
             if mode != "wrong-label":
-                print(f"Both selected the intended item in {table['pair']['both_matched']}/20 cases.")
-    verify(scores)
+                print(f"Both selected the intended item in {table['pair']['both_matched']}/{ELIGIBLE} cases.")

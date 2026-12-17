@@ -13,8 +13,11 @@ from urllib.parse import parse_qs, urlsplit
 
 from registration_fixture import local_agent
 
-from compare import CASES, ROUTES, observe
+from compare import CASES, ROUTES, SUGGESTIONS, recorded
 from readers import ACCOUNT, assembly, studio
+
+BENCH = "Quero um banco na sombra."
+EXPIRY_TERMS = ("O que falta na praça?", SUGGESTIONS)
 
 
 def require(ok, message):
@@ -85,8 +88,47 @@ def check_receipt(folder, permission, version):
             "Unexpected data in the receipt")
 
 
-def replay(agent, clients, terms, indexes, private, results, expire):
-    first = CASES[indexes[0]]["paragraph"]
+def plan(cases):
+    groups = {}
+    for index, case in enumerate(cases):
+        terms = case["question"], case["purpose"]
+        if terms in ROUTES:
+            groups.setdefault(terms, []).append(index)
+    require(len(cases) == 45 and sorted(map(len, groups.values())) == [3, 3, 9, 22],
+            "Unexpected supported and skipped case counts")
+    require(EXPIRY_TERMS in groups, "Missing expiry control")
+    for indexes in groups.values():
+        seeds = [i for i in indexes if cases[i]["paragraph"] == BENCH]
+        require(len(seeds) == 1, "Expected one bench example per purpose")
+        indexes.remove(seeds[0])
+        indexes.insert(0, seeds[0])
+    return groups
+
+
+def check_expiry(agent, calls, grants, results, index, version):
+    deadlines = []
+    for name, call in calls.items():
+        require(results["aliases"][name][index], "Expiry control needs a live match")
+        change(agent, call, grants[name], "updated", BENCH)
+        deadline = view(call, name, "active", results, index, version)
+        require(0 < deadline - time.time() <= 6, name + " has an unexpected local deadline")
+        deadlines.append(deadline)
+    time.sleep(max(0, max(deadlines) - time.time()) + 0.1)
+    for name, call in calls.items():
+        view(call, name, "expired")
+        require(call("sync") == "updated", "Still-valid permission could not resume")
+        view(call, name, "active", results, index, version)
+    print("PASS both SDKs lost the answer and match at useBy and recovered on read")
+
+
+def check_survivor(forum, results, index, version):
+    require(forum("sync") in ("unchanged", "updated"), "Forum lost access when Orchard was revoked")
+    view(forum, "forum", "active", results, index, version)
+
+
+def replay(agent, clients, terms, indexes, private, results):
+    expire = terms == EXPIRY_TERMS
+    seed = indexes[0]
     calls, grants = {}, {}
     with tempfile.TemporaryDirectory() as temp:
         with ExitStack() as stack:
@@ -97,82 +139,77 @@ def replay(agent, clients, terms, indexes, private, results, expire):
                               canonical=ROUTES[terms], stop=5 if expire else 30)
                 calls[name] = stack.enter_context(open_reader(config, folder))
                 view(calls[name], name, "none")
-                grants[name] = consent(agent, name, calls[name], terms, first, private)
+                grants[name] = consent(agent, name, calls[name], terms, BENCH, private)
+                view(calls[name], name, "active", results, seed, 1)
             require(grants["orchard"] != grants["forum"], "Approvals shared a permission")
-            for version, index in enumerate(indexes, 1):
+            for version, index in enumerate(indexes[1:], 2):
                 for name, call in calls.items():
-                    if version > 1:
-                        change(agent, call, grants[name], "updated", CASES[index]["paragraph"])
+                    change(agent, call, grants[name], "updated", CASES[index]["paragraph"])
                     view(call, name, "active", results, index, version)
 
+            version = len(indexes)
             if expire:
-                deadlines = []
-                index = indexes[0]
                 version += 1
-                for name, call in calls.items():
-                    require(results["aliases"][name][index], "Expiry control needs a live match")
-                    change(agent, call, grants[name], "updated", first)
-                    deadlines.append(view(call, name, "active", results, index, version))
-                delay = max(deadlines) - time.time()
-                require(0 < delay <= 6, "Unexpected local deadline")
-                time.sleep(delay + 0.1)
-                for name, call in calls.items():
-                    view(call, name, "expired")
-                    require(call("sync") == "updated", "Still-valid permission could not resume")
-                    view(call, name, "active", results, index, version)
-                print("PASS both SDKs lost the answer and match at useBy and recovered on read")
+                check_expiry(agent, calls, grants, results, seed, version)
 
+            version += 1
             for name, call in calls.items():
                 change(agent, call, grants[name], "cleared")
                 view(call, name, "cleared")
-                change(agent, call, grants[name], "updated", first)
-                view(call, name, "active", results, indexes[0], version + 1)
+                change(agent, call, grants[name], "updated", BENCH)
+                view(call, name, "active", results, seed, version)
 
             change(agent, calls["orchard"], grants["orchard"], "revoked")
             view(calls["orchard"], "orchard", "revoked")
-            view(calls["forum"], "forum", "active", results, indexes[0], version + 1)
+            check_survivor(calls["forum"], results, seed, version)
             change(agent, calls["forum"], grants["forum"], "revoked")
             view(calls["forum"], "forum", "revoked")
         for name, permission in grants.items():
-            check_receipt(Path(temp) / name, permission, version + 1)
+            check_receipt(Path(temp) / name, permission, version)
     print(f"PASS {len(indexes)} entries per SDK, separate approvals, clear and revoke. {terms[1]}")
+    return grants, version
 
 
-def check_history(agent, clients, private):
-    requested = Counter()
+def check_revocations(entries, grants, version):
+    revoked = {row["permission"]: i for i, row in enumerate(entries) if row["kind"] == "revoked"}
+    between = entries[revoked[grants["orchard"]] + 1:revoked[grants["forum"]]]
+    require(any(row["kind"] == "read" and row["permission"] == grants["forum"]
+                and row["version"] == version for row in between),
+            "No successful Forum read between the two revocations")
+
+
+def check_history(agent, clients, private, groups, approvals):
+    entries = []
     after = pages = 0
     while after is not None:
         status, _, page = agent.call(f"/owner/history?after={after}", owner=True)
         require(status == 200 and private not in json.dumps(page), "Unexpected owner history")
-        for row in page["entries"]:
-            if row["kind"] == "requested":
-                requested[row["clientId"], row["question"], row["purpose"]] += 1
+        entries.extend(page["entries"])
         pages += 1
         require(page["after"] is None or page["after"] > after, "History did not advance")
         after = page["after"]
-    expected = Counter((client, q, p) for client in clients for q, p in ROUTES)
+    expected = Counter((client, q, p) for client in clients for q, p in groups)
+    requested = Counter((row["clientId"], row["question"], row["purpose"])
+                        for row in entries if row["kind"] == "requested")
     require(requested == expected, "SDK sent unexpected terms or an extra request")
-    print(f"PASS original requests confirmed across {pages} owner history pages")
+    for grants, version in approvals:
+        check_revocations(entries, grants, version)
+    print(f"PASS original requests and independent reads confirmed across {pages} owner history pages")
 
 
 def main():
-    results = observe()
-    groups = {}
-    for index, case in enumerate(CASES):
-        terms = case["question"], case["purpose"]
-        if terms in ROUTES:
-            groups.setdefault(terms, []).append(index)
-    require(len(groups) == 4 and sum(map(len, groups.values())) == 37, "Unexpected route set")
+    groups = plan(CASES)
+    results = recorded()
     with tempfile.TemporaryDirectory() as folder:
         draft = Path(folder) / "draft"
         private = "Detalhe privado " + secrets.token_hex(12) + "."
-        draft.write_text(CASES[0]["paragraph"] + "\n" + private + "\n", encoding="utf-8")
+        draft.write_text(BENCH + "\n" + private + "\n", encoding="utf-8")
         with local_agent(enabled=False, extra=("--draft-file", draft)) as agent:
             agent.login()
             clients = {"orchard": register(agent, "orchard", 8081), "forum": register(agent, "forum", 8082)}
-            for number, (terms, indexes) in enumerate(groups.items()):
-                replay(agent, clients, terms, indexes, private, results, expire=number == 0)
-            check_history(agent, clients, private)
+            approvals = [replay(agent, clients, terms, indexes, private, results)
+                         for terms, indexes in groups.items()]
+            check_history(agent, clients, private, groups, approvals)
     print("PASS 37 answers per app across eight permissions. Eight unsupported contexts skipped locally.")
 
 

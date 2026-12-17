@@ -45,6 +45,12 @@ catalog entries by meaning. It was made from the two authors' descriptions
 before scoring. Only the scorer uses it. The apps never receive a common ID,
 an expected outcome or each other's vocabulary.
 
+The [recorded selections](observations.json) preserve what each matcher
+returned in the original run. Each local ID lists the case numbers that
+selected it, counting from one. Omitted cases made no selection. Both the
+offline comparison and the SDK replay check against this record. The scorer
+also checks the published totals against the intended outcomes in the cases.
+
 | How each app reads the purpose | Studio matched | Assembly matched | Both matched | Both correctly declined |
 | --- | ---: | ---: | ---: | ---: |
 | Original wording | 13/20 | 12/20 | 12/20 | 25/25 |
@@ -80,12 +86,16 @@ fictional sentence, which the driver excludes. The eight unsupported cases
 stop locally before a request.
 
 The Python and TypeScript SDKs each receive the same 37 approved inputs through
-first reads and manual replacements. The check compares the resulting IDs
-with the offline observations. It verifies the original terms in owner history,
-removes the current selection on clearing, checks expiry and resumption for
-one pair, then revokes each permission separately. It inspects the two
-text-free receipts after closing each pair. The catalogs remain public
-fixtures. The apps derive selections from the current answer on demand.
+first reads and manual replacements. Each first read is checked immediately.
+The suggestion pair gets a fresh five-second deadline for the expiry check.
+Both SDKs lose the answer and selection at that deadline and recover on read.
+
+For every pair the driver clears and restores the answer, revokes the studio's
+permission and asks the assembly to read again. It checks the assembly's
+answer, version and selections before revoking its permission. Owner history
+must show the original terms and a successful assembly read between the two
+revocations. The driver inspects both text-free receipts after closing each
+pair. The apps derive selections from the current answer on demand.
 
 ## Implication for the draft
 

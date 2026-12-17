@@ -5,13 +5,15 @@ import os
 import secrets
 import select
 import subprocess
+import time
 from contextlib import contextmanager
+from pathlib import Path
 
 from openangel import OpenAngel
 
-from compare import HERE
 from orchard import CATALOG, choose
 
+HERE = Path(__file__).resolve().parent
 ACCOUNT = "resident@example.test"
 
 
@@ -46,27 +48,41 @@ def studio(config, folder):
         yield call
 
 
+def read_reply(fd, timeout=10):
+    until = time.monotonic() + timeout
+    reply = bytearray()
+    while len(reply) < 65536:
+        remaining = until - time.monotonic()
+        if remaining <= 0 or not select.select([fd], [], [], remaining)[0]:
+            raise TimeoutError("Forum SDK timed out")
+        chunk = os.read(fd, 65536 - len(reply))
+        if not chunk:
+            raise RuntimeError("Forum SDK closed unexpectedly")
+        reply.extend(chunk)
+        if b"\n" in chunk:
+            return json.loads(reply)
+    raise RuntimeError("Forum SDK reply too large")
+
+
 @contextmanager
 def assembly(config, folder):
     def call(op, **args):
-        proc.stdin.write(json.dumps({"op": op, **args}) + "\n")
+        proc.stdin.write((json.dumps({"op": op, **args}) + "\n").encode())
         proc.stdin.flush()
-        if not select.select([proc.stdout], [], [], 10)[0]:
-            raise TimeoutError("Forum SDK timed out")
-        line = proc.stdout.readline()
-        if not line:
-            raise RuntimeError("Forum SDK closed unexpectedly")
-        return json.loads(line)
+        return read_reply(proc.stdout.fileno())
 
     with subprocess.Popen(
         ["node", HERE / "forum-reader.mjs"], cwd=folder,
         env={"PATH": os.environ["PATH"]}, stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE, text=True, encoding="utf-8",
+        stdout=subprocess.PIPE,
     ) as proc:
         try:
             if call("init", **config) != "ready":
                 raise RuntimeError("Could not initialize Forum")
             yield call
+        except BaseException:
+            proc.kill()
+            raise
         finally:
             proc.stdin.close()
             try:
