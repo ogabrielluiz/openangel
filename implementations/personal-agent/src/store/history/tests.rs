@@ -4,15 +4,16 @@ use super::*;
 fn stored_events_match_the_schema_version_fixture() {
     let mut db = Connection::open_in_memory().unwrap();
     initialize(&mut db, Database::Empty).unwrap();
-    let version: u32 = db
+    let version: i64 = db
         .pragma_query_value(None, "user_version", |row| row.get("user_version"))
         .unwrap();
+    assert_eq!(version, SCHEMA_VERSION);
     let fixture = include_str!("stored-events.jsonl");
     let (header, expected) = fixture.split_once('\n').unwrap();
     assert_eq!(
         header,
         format!(
-            "# Schema version {version}. Changing a record format or adding a record kind needs a new schema version, because an older binary cannot read either."
+            "# Schema version {BASE_SCHEMA_VERSION}. Changing a record format or adding a record kind needs a new schema version, because an older binary cannot read either."
         )
     );
 

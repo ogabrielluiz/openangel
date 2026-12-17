@@ -80,10 +80,11 @@ impl Store {
     }
 }
 
+const BASE_SCHEMA_VERSION: i64 = 20;
 #[cfg(not(feature = "request-retry"))]
-const SCHEMA_VERSION: i64 = 20;
+const SCHEMA_VERSION: i64 = BASE_SCHEMA_VERSION;
 #[cfg(feature = "request-retry")]
-const SCHEMA_VERSION: i64 = 203;
+const SCHEMA_VERSION: i64 = BASE_SCHEMA_VERSION * 10 + 3;
 
 const UNSUPPORTED_DATABASE: &str =
     "Unsupported OpenAngel database format. Use a new data directory and approve new permissions.";

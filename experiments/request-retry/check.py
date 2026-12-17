@@ -3,6 +3,7 @@
 import argparse
 import re
 import sqlite3
+import subprocess
 import tempfile
 import threading
 import time
@@ -124,6 +125,23 @@ class OlderPeer(unittest.TestCase):
             self.assertEqual(start(wire.origin, basic("guide", register(agent)), TERMS), ("stopped", None))
             self.assertEqual([(r[0], r[2]) for r in wire.requests], [(KEYED, 404)])
             self.assertFalse(history(agent))
+
+
+class SeparateDatabases(unittest.TestCase):
+    def test_each_build_rejects_the_other_store_without_changing_it(self):
+        for source, other in ((self.plain, self.program), (self.program, self.plain)):
+            with tempfile.TemporaryDirectory() as folder:
+                with run(source, folder) as agent:
+                    register(agent)
+                database = Path(folder) / "openangel.sqlite"
+                before = database.read_bytes()
+                result = subprocess.run(
+                    [other, "serve", "--listen", "127.0.0.1:0", "--data-dir", folder],
+                    capture_output=True, timeout=5,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"database format", result.stderr)
+                self.assertTrue(before == database.read_bytes())
 
 
 class Trial(unittest.TestCase):
@@ -324,10 +342,16 @@ class Trial(unittest.TestCase):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("program", type=Path)
-    parser.add_argument("--legacy", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--legacy", action="store_true")
+    mode.add_argument("--plain", type=Path)
     options = parser.parse_args()
     suite = unittest.TestSuite()
-    for case in (Baseline, OlderPeer if options.legacy else Trial):
+    cases = [Baseline, OlderPeer if options.legacy else Trial]
+    if options.plain:
+        SeparateDatabases.plain = options.plain.resolve()
+        cases.append(SeparateDatabases)
+    for case in cases:
         case.program = options.program.resolve()
         suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(case))
     raise SystemExit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())
