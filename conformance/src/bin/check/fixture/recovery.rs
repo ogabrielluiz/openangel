@@ -7,7 +7,10 @@ use std::{
 
 use openangel_conformance::Finding;
 
-use crate::{error::Result, process::Process};
+use crate::{
+    error::{AgentRole, Result},
+    process::Process,
+};
 
 use super::{FIRST, SECOND, STATE_FILE, THIRD, contains_text};
 
@@ -55,7 +58,7 @@ impl RecoveryFiles {
         command.env("OA_FACTS_PATH", self.facts());
         let stdout = OpenOptions::new().append(true).open(&self.stdout)?;
         let stderr = OpenOptions::new().append(true).open(&self.stderr)?;
-        Process::start_with_output(command, stdout.into(), stderr.into())
+        Process::start_with_output(command, AgentRole::Company, stdout.into(), stderr.into())
     }
 
     pub fn snapshot(&self, answer: &str) -> Result<Vec<u8>> {

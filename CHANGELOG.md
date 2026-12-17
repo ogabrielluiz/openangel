@@ -13,6 +13,8 @@ Each entry says who has to act on it:
 
 ## Unreleased
 
+- **No action.** The [first-check guide](docs/implement.md) shows how to test a new company or personal agent against a working peer. If the checker cannot launch a program, it now names the agent that failed to start.
+
 - **No action.** CI now runs [the full interoperability suite](conformance/README.md) on pull requests and pushes to `main`. The [proposal process](proposals/README.md#evidence-before-acceptance) requires implementation and interoperability evidence before acceptance. New [issue forms](https://github.com/ogabrielluiz/openangel/issues/new/choose), [review guidance](CONTRIBUTING.md) and [design principles](docs/design-principles.md) explain how to contribute.
 
 - **No action.** The [contribution guide](CONTRIBUTING.md) now covers a first change from a fork and a separate path for protocol proposals. `make setup` installs the Node dependencies used by CI.

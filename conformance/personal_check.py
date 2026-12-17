@@ -314,11 +314,14 @@ def run(binary, directory):
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
     data_dir = Path(directory) / "state"
-    process = subprocess.Popen(
-        [binary, "serve", "--listen", f"127.0.0.1:{port}", "--data-dir", data_dir],
-        env={"PATH": os.environ.get("PATH", os.defpath), "OPENANGEL_TEST_ACTIONS": "1"},
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
+    try:
+        process = subprocess.Popen(
+            [binary, "serve", "--listen", f"127.0.0.1:{port}", "--data-dir", data_dir],
+            env={"PATH": os.environ.get("PATH", os.defpath), "OPENANGEL_TEST_ACTIONS": "1"},
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    except OSError as error:
+        raise FixtureError(f"could not start the personal agent ({type(error).__name__})") from None
     try:
         agent = Agent(port)
         wait_ready(agent, process)

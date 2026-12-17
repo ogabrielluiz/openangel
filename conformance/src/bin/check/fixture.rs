@@ -13,7 +13,7 @@ use std::{
 
 const STATE_FILE: &str = "state";
 
-use crate::error::{FixtureError, Result};
+use crate::error::{AgentRole, FixtureError, Result};
 use axum::body::Bytes;
 use chrono::{DateTime, Utc};
 use openangel_conformance::{
@@ -170,7 +170,7 @@ impl Company {
         if let Some(recovery) = &self.recovery {
             recovery.spawn(command)
         } else {
-            Process::start(command)
+            Process::start(command, AgentRole::Company)
         }
     }
 

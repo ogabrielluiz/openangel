@@ -12,6 +12,40 @@ use openangel_conformance::{Case, Fault, Finding, Step};
 use recipient::expectations::expected;
 
 #[test]
+fn startup_diagnostic_names_the_personal_agent() {
+    check_startup_diagnostic("initial", "personal agent");
+}
+
+#[test]
+fn startup_diagnostic_names_the_company_agent() {
+    check_startup_diagnostic("reconnect-failed", "company agent");
+}
+
+fn check_startup_diagnostic(step: &str, role: &str) {
+    let work = tempfile::tempdir().unwrap();
+    let missing = work.path().join("fixture-missing-executable");
+    let output = Command::new(env!("CARGO_BIN_EXE_openangel-recipient-check"))
+        .args(["--steps", step, "--agent"])
+        .arg(&missing)
+        .arg("--work-dir")
+        .arg(work.path())
+        .arg("--")
+        .arg(&missing)
+        .arg("fixture-private-argument")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stderr.is_empty());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.starts_with(&format!("ERROR {step} | ")), "{stdout}");
+    assert!(
+        stdout.contains(&format!("could not start the {role}")),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("fixture-"), "{stdout}");
+}
+
+#[test]
 fn line_cases_use_contract_characters() {
     for case in Case::for_step(Step::LineRule) {
         if let Some(character) = case.character() {

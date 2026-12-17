@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::error::{FixtureError, Result};
+use crate::error::{AgentRole, FixtureError, Result};
 use tokio::{
     net::TcpStream,
     time::{sleep, timeout},
@@ -13,17 +13,26 @@ use tokio::{
 pub struct Process(Child);
 
 impl Process {
-    pub fn start(command: Command) -> Result<Self> {
-        Self::start_with_output(command, Stdio::null(), Stdio::null())
+    pub fn start(command: Command, role: AgentRole) -> Result<Self> {
+        Self::start_with_output(command, role, Stdio::null(), Stdio::null())
     }
 
-    pub fn start_with_output(mut command: Command, stdout: Stdio, stderr: Stdio) -> Result<Self> {
+    pub fn start_with_output(
+        mut command: Command,
+        role: AgentRole,
+        stdout: Stdio,
+        stderr: Stdio,
+    ) -> Result<Self> {
         Ok(Self(
             command
                 .stdin(Stdio::null())
                 .stdout(stdout)
                 .stderr(stderr)
-                .spawn()?,
+                .spawn()
+                .map_err(|error| FixtureError::Spawn {
+                    role,
+                    kind: error.kind(),
+                })?,
         ))
     }
 

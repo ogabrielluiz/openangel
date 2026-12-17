@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{fmt, io};
 
 use openangel_conformance::Finding;
 use serde_json::Value;
@@ -21,17 +21,38 @@ impl fmt::Display for StepError {
 }
 
 #[derive(Debug)]
-pub struct FixtureError(String);
+pub enum AgentRole {
+    Personal,
+    Company,
+}
+
+#[derive(Debug)]
+pub enum FixtureError {
+    Operation(String),
+    Spawn {
+        role: AgentRole,
+        kind: io::ErrorKind,
+    },
+}
 
 impl FixtureError {
     pub fn new(detail: impl fmt::Display) -> Self {
-        Self(detail.to_string())
+        Self::Operation(detail.to_string())
     }
 }
 
 impl fmt::Display for FixtureError {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        out.write_str(&self.0)
+        match self {
+            Self::Operation(detail) => out.write_str(detail),
+            Self::Spawn { role, kind } => {
+                let role = match role {
+                    AgentRole::Personal => "personal agent",
+                    AgentRole::Company => "company agent",
+                };
+                write!(out, "could not start the {role} ({kind})")
+            }
+        }
     }
 }
 

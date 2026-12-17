@@ -8,6 +8,8 @@ OpenAngel 0.2 is a draft. The latest published draft is [`v0.2.0-draft.6`](https
 
 Read [how it works](docs/overview.md), with the flow and the lunch example, then [the specification](spec/openangel.md), which is the authority.
 
+Writing your own agent? [Run your first check](docs/implement.md) with a working peer, then replace one side with your code. You can start with one HTTP route.
+
 Building an app? Try the [TypeScript and Python SDKs](sdks/README.md) in the working tree. Both examples show **Connect with OpenAngel**, let the owner register the app, then ask separately about reading preferences. The SDKs also accept credentials provisioned by an operator. The [registration experiment](docs/registration.md) is optional and came after Draft 6.
 
 To try two apps with one personal agent, run the [private HTTPS exercise](demo/https/README.md). A meal planner and a shopping assistant get different answers. One new note changes both, and the owner can stop either connection separately.
@@ -18,6 +20,7 @@ To try two apps with one personal agent, run the [private HTTPS exercise](demo/h
 | --- | --- | --- |
 | [spec/openangel.md](spec/openangel.md) | The protocol specification. | Normative |
 | [docs/overview.md](docs/overview.md) | How OpenAngel works, in plain words. | Informative |
+| [docs/implement.md](docs/implement.md) | How to check your own agent against a working peer. | Informative |
 | [docs/registration.md](docs/registration.md) | Discover a personal agent and register an app with the owner's approval. | Experimental |
 | [docs/deletion.md](docs/deletion.md) | How to test deletion in a company’s stores and during recovery. | Informative |
 | [schema/](schema/) | JSON Schemas for each JSON message body. | Informative |
