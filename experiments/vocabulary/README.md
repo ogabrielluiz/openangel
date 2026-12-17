@@ -97,9 +97,12 @@ revocations. The driver inspects both text-free receipts after closing each
 pair. The apps derive selections from the current answer on demand.
 
 Two additional permissions repeat the bench suggestion solely to check
-expiry. Each deadline must fall exactly five seconds after the issuing read
-in owner history. Both SDKs lose the answer and selection at that deadline
-and recover on a new read. These approvals add no cases to the comparison.
+expiry. The driver checks each SDK separately. It looks for an empty view
+after the deadline, then asks the SDK to read again. The same answer and
+selection must return with a new deadline. Owner history must show both
+reads before either revocation, with the second read at or after the first
+deadline. Each deadline must be exactly five seconds after its issuing read.
+These approvals add no cases to the comparison.
 
 ## Implication for the draft
 

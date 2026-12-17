@@ -140,14 +140,16 @@ def plan(samples):
     return scenarios
 
 
-def check_expiry(calls, deadlines, seed):
-    require(all(seed.local.values()), "Expiry control needs live matches")
-    time.sleep(max(0, max(deadlines.values()).timestamp() - time.time()) + 0.1)
-    for name, call in calls.items():
-        empty(call, name, "expired")
-        require(call("sync") == "updated", "Still-valid permission could not resume")
-        active(call, name, seed, 1)
-    print("PASS both SDKs lost the answer and match at useBy and recovered on read")
+def check_expiry(call, name, seed, deadline):
+    require(seed.local[name], "Expiry control needs a live match")
+    remaining = deadline.timestamp() - time.time()
+    require(0 < remaining <= 5, name + " has an unexpected deadline")
+    time.sleep(remaining + 0.1)
+    empty(call, name, "expired")
+    require(call("sync") == "updated", "Still-valid permission could not resume")
+    renewed = active(call, name, seed, 1)
+    require(0 < renewed.timestamp() - time.time() <= 5, name + " has an invalid renewed deadline")
+    return deadline, renewed
 
 
 def check_survivor(forum, seed, version):
@@ -171,11 +173,9 @@ def replay(agent, clients, scenario, private):
                 grants[name] = consent(agent, name, calls[name], terms, seed.text, private)
                 deadline = active(calls[name], name, seed, 1)
                 if scenario.expiry:
-                    require(0 < deadline.timestamp() - time.time() <= 5, name + " has an unexpected deadline")
-                    deadlines[grants[name], 1] = deadline
+                    deadlines[grants[name], 1] = check_expiry(calls[name], name, seed, deadline)
             require(grants["orchard"] != grants["forum"], "Approvals shared a permission")
             if scenario.expiry:
-                check_expiry(calls, deadlines, seed)
                 version = 1
             else:
                 version = replay_answers(agent, calls, grants, scenario.answers)
@@ -207,21 +207,24 @@ def replay_answers(agent, calls, grants, answers):
     return restored
 
 
-def check_revocations(entries, grants, version):
+def check_grant_history(entries, grants, version, deadlines):
     revoked = {row["permission"]: i for i, row in enumerate(entries) if row["kind"] == "revoked"}
     require(all(p in revoked for p in grants.values()), "Missing revocation in owner history")
-    between = entries[revoked[grants["orchard"]] + 1:revoked[grants["forum"]]]
+    first = revoked[grants["orchard"]]
+    check_deadlines(entries[:first], deadlines)
+    between = entries[first + 1:revoked[grants["forum"]]]
     require(any(row["kind"] == "read" and row["permission"] == grants["forum"]
                 and row["version"] == version for row in between),
             "No successful Forum read between the two revocations")
 
 
 def check_deadlines(entries, deadlines):
-    for (permission, version), deadline in deadlines.items():
-        issued = next((row["at"] for row in entries if row["kind"] == "read"
-                       and row["permission"] == permission and row["version"] == version), None)
-        require(issued, "Missing issuing read in owner history")
-        require(deadline == datetime.fromisoformat(issued) + timedelta(seconds=5),
+    for (permission, version), (initial, renewed) in deadlines.items():
+        reads = [datetime.fromisoformat(row["at"]) for row in entries if row["kind"] == "read"
+                 and row["permission"] == permission and row["version"] == version]
+        require(len(reads) == 2, "Expected an initial and a recovery read before revocation")
+        require(reads[1] >= initial, "The recovery read preceded expiry")
+        require(initial == reads[0] + timedelta(seconds=5) and renewed == reads[1] + timedelta(seconds=5),
                 "Expiry deadline differs from five seconds after the issuing read")
 
 
@@ -242,8 +245,8 @@ def check_history(agent, clients, private, scenarios, approvals):
                         for row in entries if row["kind"] == "requested")
     require(requested == expected, "SDK sent unexpected terms or an extra request")
     for grants, version, deadlines in approvals:
-        check_revocations(entries, grants, version)
-        check_deadlines(entries, deadlines)
+        check_grant_history(entries, grants, version, deadlines)
+    print("PASS both SDKs had empty views after expiry and recovered on fresh issuer reads")
     print(f"PASS original requests and independent reads confirmed across {pages} owner history pages")
 
 
