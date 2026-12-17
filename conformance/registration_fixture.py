@@ -67,11 +67,11 @@ class LocalAgent:
 
 
 @contextmanager
-def local_agent(enabled=True, *, directory=None, extra=()):
+def local_agent(enabled=True, *, directory=None, extra=(), program=ROOT / "target/debug/openangel-agent"):
     with tempfile.TemporaryDirectory(prefix="openangel-registration-") as temp:
         root = Path(directory or temp)
         command = [
-            str(ROOT / "target/debug/openangel-agent"),
+            str(program),
             "serve",
             "--listen",
             "127.0.0.1:0",
