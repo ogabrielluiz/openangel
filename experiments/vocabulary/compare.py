@@ -4,31 +4,14 @@ import argparse
 from collections import Counter
 from copy import deepcopy
 import json
-from pathlib import Path
 import subprocess
 
 import orchard
+from study import CASES, HERE, ROUTES, SUGGESTIONS, recorded
 
-HERE = Path(__file__).resolve().parent
-STUDY = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))
-CASES = STUDY["cases"]
 MAPPING = json.loads((HERE / "mapping.json").read_text(encoding="utf-8"))
-SUGGESTIONS = "Reunir sugestões de melhorias para a Praça do Ipê."
 ELIGIBLE = sum(case["expect"] is not None for case in CASES)
 INELIGIBLE = len(CASES) - ELIGIBLE
-
-
-def routes(definitions):
-    lookup = {}
-    for route in definitions:
-        purpose = route["purpose"]
-        for phrase in (purpose, *route["aliases"]):
-            if lookup.setdefault((route["question"], phrase), purpose) != purpose:
-                raise ValueError("Conflicting purpose for the same question and phrase")
-    return lookup
-
-
-ROUTES = routes(STUDY["routes"])
 
 
 def inputs(mode):
@@ -84,22 +67,6 @@ def score(runs, cases=CASES):
                 together["one_matched"] += 1
         scores[mode] = {**rows, "pair": together}
     return scores
-
-
-def recorded():
-    selections = json.loads((HERE / "observations.json").read_text(encoding="utf-8"))
-    runs = {}
-    for mode, catalogs in selections.items():
-        runs[mode] = {}
-        for name, entries in catalogs.items():
-            ids = [None] * len(CASES)
-            for local_id, numbers in entries.items():
-                for number in numbers:
-                    if not 1 <= number <= len(ids) or ids[number - 1] is not None:
-                        raise ValueError(f"Invalid {mode} {name} case {number}")
-                    ids[number - 1] = local_id
-            runs[mode][name] = ids
-    return runs
 
 
 def verify_observations(runs):

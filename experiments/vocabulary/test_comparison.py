@@ -3,6 +3,7 @@ from copy import deepcopy
 from unittest.mock import patch
 
 import compare
+import study
 
 
 class Comparison(unittest.TestCase):
@@ -37,11 +38,11 @@ class Comparison(unittest.TestCase):
 
     def test_the_unsafe_control_has_a_fixed_purpose(self):
         before = list(compare.inputs("wrong-label"))
-        with patch.dict(compare.STUDY, routes=list(reversed(compare.STUDY["routes"]))):
+        with patch.object(compare, "ROUTES", study.routes(reversed(study.STUDY["routes"]))):
             self.assertEqual(list(compare.inputs("wrong-label")), before)
 
     def test_one_phrase_cannot_resolve_to_two_purposes(self):
-        first, second = deepcopy(compare.STUDY["routes"])
+        first, second = deepcopy(study.STUDY["routes"])
         second["aliases"].append(first["purpose"])
         with self.assertRaisesRegex(ValueError, "purpose"):
-            compare.routes([first, second])
+            study.routes([first, second])
