@@ -109,6 +109,7 @@ retry-check:
 	"$(CARGO)" build --locked --bin openangel-agent
 	python3 -B experiments/request-retry/check.py "$(LEGACY_AGENT)" --legacy
 	"$(CARGO)" build --locked --bin openangel-agent --features request-retry --target-dir target/retry
+	"$(CARGO)" test --locked -p openangel-agent --lib --features request-retry --target-dir target/retry
 	python3 -B experiments/request-retry/check.py target/retry/debug/openangel-agent --plain target/debug/openangel-agent
 
 .PHONY: serve
@@ -197,6 +198,7 @@ check: check-tools
 	$(MAKE) deletion-check
 	$(MAKE) test-claude-server
 	$(MAKE) test-personal-check
+	$(MAKE) retry-check
 	$(MAKE) registration-check
 	$(MAKE) sdk-check
 	$(MAKE) https-lab-test

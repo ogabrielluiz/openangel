@@ -16,7 +16,8 @@ From the repository root, use the pinned Rust toolchain and Python 3.11 or later
 make retry-check
 ```
 
-The first run uses the ordinary personal agent from this checkout. The second
+The standard `make check` includes this target. The first run uses the ordinary
+personal agent from this checkout. The second
 uses a separate build with the `request-retry` Cargo feature. Each run starts
 fresh loopback processes, uses fictional data and scripts the owner's choices.
 The experimental database format is deliberately incompatible with the normal
