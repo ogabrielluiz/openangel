@@ -91,6 +91,16 @@ sdk-check: sdk-build
 https-lab-test:
 	python3 -B -m unittest discover -s demo/https -p 'test_*.py' -v
 
+.PHONY: decidim-test decidim-check
+
+decidim-test:
+	"$(CARGO)" build --bin openangel-agent
+	PYTHONPATH=conformance:sdks/python/src python3 -B -m unittest discover -s demo/decidim -v
+
+decidim-check:
+	"$(CARGO)" build --bin openangel-agent
+	PYTHONPATH=conformance:sdks/python/src python3 -B demo/decidim/check.py
+
 sdk-browser-check: sdk-build
 	"$(CARGO)" build --bin openangel-agent
 	PYTHONDONTWRITEBYTECODE=1 uv run --no-project --script conformance/sdk_browser.py $(BROWSER_ARGS)
@@ -190,5 +200,6 @@ check: check-tools
 	$(MAKE) registration-check
 	$(MAKE) sdk-check
 	$(MAKE) https-lab-test
+	$(MAKE) decidim-test
 	$(MAKE) check-docs
 	$(MAKE) check-schemas
