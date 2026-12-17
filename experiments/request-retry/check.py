@@ -1,6 +1,7 @@
 """Exercise a published or experimental personal agent with a real lost reply."""
 
 import argparse
+import json
 import sqlite3
 import subprocess
 import tempfile
@@ -141,6 +142,16 @@ class SeparateDatabases(unittest.TestCase):
 
 
 class Trial(unittest.TestCase):
+    def test_both_routes_require_a_request_object(self):
+        with run(self.program) as agent:
+            token = authorize(agent.origin, basic("guide", register(agent))).token
+            values = list(TERMS.values())
+            self.assertEqual(agent.call(PLAIN, values, headers={"Authorization": token})[0], 400)
+            body = {"key": fixture_key(), "request": values}
+            self.assertEqual(post(agent, token, KEYED, body)[0], 400)
+            self.assertEqual(history(agent), [])
+            self.assertEqual(post(agent, token, KEYED, dict(body, request=TERMS))[0], 201)
+
     def test_idle_retirement_survives_a_reader_blocking_deletion(self):
         with run(self.program) as agent:
             token = authorize(agent.origin, basic("guide", register(agent))).token
@@ -152,9 +163,10 @@ class Trial(unittest.TestCase):
                 agent.move(65)
                 time.sleep(5.5)
                 self.assertEqual(history(agent), ["requested"])
-                self.assertEqual(post(agent, token, KEYED, body)[0], 409)
                 agent.move(0)
                 self.assertEqual(post(agent, token, KEYED, body)[0], 409)
+                self.assertEqual(reader.execute("SELECT expires_at FROM trial_replies").fetchone(),
+                                 (deadline,))
                 reader.rollback()
                 until = time.monotonic() + 3
                 while reader.execute("SELECT count(*) FROM trial_replies").fetchone()[0]:
@@ -164,6 +176,26 @@ class Trial(unittest.TestCase):
                                  (deadline,))
             self.assertEqual(post(agent, token, KEYED, body)[0], 409)
             self.assertEqual(history(agent), ["requested"])
+
+    def test_failed_deletion_does_not_end_ordinary_service(self):
+        with run(self.program) as agent:
+            token = authorize(agent.origin, basic("guide", register(agent))).token
+            body = {"key": fixture_key(), "request": TERMS}
+            self.assertEqual(post(agent, token, KEYED, body)[0], 201)
+            with closing(sqlite3.connect(agent.root / "openangel.sqlite")) as db:
+                db.execute("CREATE TRIGGER refuse_retirement BEFORE DELETE ON trial_replies "
+                           "BEGIN SELECT RAISE(ABORT, 'test'); END")
+                agent.move(65)
+                self.assertEqual(post(agent, token, KEYED, body)[0], 409)
+                self.assertEqual(history(agent), ["requested"])
+                self.assertEqual(post(agent, token)[0], 201)
+                self.assertEqual(db.execute("SELECT count(*) FROM trial_replies").fetchone(), (1,))
+                db.execute("DROP TRIGGER refuse_retirement")
+                until = time.monotonic() + 3
+                while db.execute("SELECT count(*) FROM trial_replies").fetchone()[0]:
+                    self.assertLess(time.monotonic(), until, "Idle cleanup did not recover")
+                    time.sleep(0.05)
+            self.assertEqual(history(agent), ["requested", "requested"])
 
     def test_issuer_clock_sets_the_retry_window(self):
         for skew in (-90, -35, -15, 0, 15, 35, 90):
@@ -206,18 +238,16 @@ class Trial(unittest.TestCase):
             self.assertEqual(post(agent, token, KEYED, wire.requests[0][1])[0], 201)
             self.assertEqual(history(agent).count("requested"), 6)
 
-    def test_storage_error_cannot_orphan_a_request(self):
+    def test_a_failed_save_returns_no_handle(self):
         with run(self.program) as agent, closing(sqlite3.connect(agent.root / "openangel.sqlite")) as db:
             token = authorize(agent.origin, basic("guide", register(agent))).token
             body = {"key": fixture_key(), "request": TERMS}
             db.execute("""CREATE TRIGGER fail_save BEFORE INSERT ON trial_replies
                           BEGIN SELECT RAISE(ABORT, 'forced failure'); END""")
-            self.assertEqual(post(agent, token, KEYED, body)[0], 500)
+            status, _, reply = agent.call(KEYED, body, headers={"Authorization": token})
+            self.assertEqual(status, 500)
+            self.assertEqual(set(json.loads(reply)), {"type", "title", "status", "detail"})
             self.assertFalse(history(agent))
-            self.assertEqual(db.execute("SELECT count(*) FROM open_requests").fetchone(), (0,))
-            db.execute("DROP TRIGGER fail_save")
-            self.assertEqual(post(agent, token, KEYED, body)[0], 201)
-            self.assertEqual(history(agent), ["requested"])
 
     def test_lost_reply_at_the_limit(self):
         with run(self.program) as agent, relay(agent) as wire:

@@ -87,8 +87,12 @@ impl Engine {
         let tx = conn.transaction()?;
         let result = change(&tx)?;
         tx.commit()?;
-        self.changes.send_replace(());
+        self.notify_change();
         Ok(result)
+    }
+
+    pub(super) fn notify_change(&self) {
+        self.changes.send_replace(());
     }
 
     pub(super) fn changes(&self) -> watch::Receiver<()> {
@@ -100,7 +104,7 @@ impl Engine {
         loop {
             let wake = {
                 let (conn, now) = self.access()?;
-                self.schedule.next(&conn, now)?
+                self.schedule.advance(&conn, now)?
             };
             tokio::select! {
                 _ = changes.changed() => {}

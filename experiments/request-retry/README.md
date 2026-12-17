@@ -108,7 +108,8 @@ on a `retry-2` offer stops the attempt.
 
 The prefix sets a short window. It grants no authority. The personal agent
 authenticates the caller and accepts a future expiry at most 60 seconds away.
-A malformed envelope or invalid terms gets 400. An invalid or expired key, or
+Both routes require a request object. An array of the five values, a malformed
+envelope or invalid terms gets 400. An invalid or expired key, or
 a change to any of the five validated terms under a live key, gets 409.
 Comparison ignores member order and any inner members that the ordinary
 parser ignores.
@@ -121,11 +122,17 @@ validated terms. This adds no second copy of the plaintext terms. A key
 stops working at its deadline even when the record cannot be removed yet.
 
 The personal agent schedules reply cleanup alongside its other deadlines.
-If a SQLite reader blocks deletion, the agent releases the store lock and
-tries again after 250 milliseconds or on the next store change. It remembers
-the pending cutoff in memory so a clock setback cannot make those replies
-usable in the meantime. Deletion and the update to the persistent retirement
-time commit together. A clock setback can also reject fresh keys until
+If cleanup fails, the agent releases the store lock and retries after 250
+milliseconds, at an earlier ordinary deadline or on a store change, whichever
+comes first. An error other than contention also triggers a warning once
+per failure period. A persistent failure can delay removal indefinitely.
+Errors in the ordinary store still follow its existing failure policy.
+
+The agent remembers the pending cutoff in memory so a clock setback cannot
+make those replies usable while deletion is pending. Deletion and the update
+to the persistent retirement time commit together. Replaying a saved reply or
+changing the terms under a live key leaves the schedule alone.
+A clock setback can also reject fresh keys until
 time catches up. A crash before that commit loses the pending cutoff. If
 the clock also rolls back, the restarted agent can only enforce the last
 committed retirement time.

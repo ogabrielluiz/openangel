@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::time::Duration;
 
 use super::{rows::Millis, *};
@@ -11,7 +11,7 @@ fn fingerprint(client: &ClientId, key: &str, details: &RequestDetails) -> Result
     Ok(Sha256::digest(fields).into())
 }
 
-fn expiry(key: &str, now: Timestamp) -> Option<Timestamp> {
+fn deadline(key: &str) -> Option<Timestamp> {
     let (seconds, nonce) = key.split_once('.')?;
     if seconds.len() != 10
         || !seconds.bytes().all(|c| c.is_ascii_digit())
@@ -22,8 +22,11 @@ fn expiry(key: &str, now: Timestamp) -> Option<Timestamp> {
     {
         return None;
     }
-    let until = Timestamp::from_timestamp(seconds.parse().ok()?, 0)?;
-    (now < until && until <= now + chrono::TimeDelta::seconds(60)).then_some(until)
+    Timestamp::from_timestamp(seconds.parse().ok()?, 0)
+}
+
+fn in_window(expires: Timestamp, now: Timestamp) -> bool {
+    now < expires && expires <= now + chrono::TimeDelta::seconds(60)
 }
 
 fn next_expiry(conn: &Connection) -> rusqlite::Result<Option<Timestamp>> {
@@ -32,17 +35,41 @@ fn next_expiry(conn: &Connection) -> rusqlite::Result<Option<Timestamp>> {
     })
 }
 
+pub(super) enum Cleanup {
+    Done(Option<Timestamp>),
+    Deferred,
+}
+
 #[derive(Default)]
 pub(super) struct Retirement {
     pending_through: AtomicI64,
+    reported: AtomicBool,
 }
 
 impl Retirement {
-    pub(super) fn sweep(
-        &self,
-        conn: &Connection,
-        now: Timestamp,
-    ) -> rusqlite::Result<Option<Timestamp>> {
+    pub(super) fn maintain(&self, conn: &Connection, now: Timestamp) -> Cleanup {
+        match self.sweep(conn, now) {
+            Ok(next) => {
+                self.pending_through.store(0, Ordering::Relaxed);
+                self.reported.store(false, Ordering::Relaxed);
+                Cleanup::Done(next)
+            }
+            Err(error) => {
+                self.pending_through
+                    .fetch_max(now.timestamp_millis(), Ordering::Relaxed);
+                let locked = matches!(
+                    error.sqlite_error_code(),
+                    Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+                );
+                if !locked && !self.reported.swap(true, Ordering::Relaxed) {
+                    eprintln!("OpenAngel retry reply cleanup failed. Retrying in the background.");
+                }
+                Cleanup::Deferred
+            }
+        }
+    }
+
+    fn sweep(&self, conn: &Connection, now: Timestamp) -> rusqlite::Result<Option<Timestamp>> {
         let next = next_expiry(conn)?;
         let through = now
             .timestamp_millis()
@@ -51,9 +78,6 @@ impl Retirement {
             return Ok(next);
         }
 
-        // SQLite can block at commit. Keep the observed cutoff across clock setbacks until
-        // the delete and its retirement trigger commit together.
-        self.pending_through.store(through, Ordering::Relaxed);
         let timeout: u32 = conn.pragma_query_value(None, "busy_timeout", |row| row.get(0))?;
         conn.busy_timeout(Duration::ZERO)?;
         let removed = conn.execute(
@@ -62,7 +86,6 @@ impl Retirement {
         );
         conn.busy_timeout(Duration::from_millis(timeout.into()))?;
         removed?;
-        self.pending_through.store(0, Ordering::Relaxed);
         next_expiry(conn)
     }
 
@@ -86,44 +109,49 @@ impl CompanyStore {
         key: &str,
         details: RequestDetails,
     ) -> Result<Option<(RequestId, Timestamp)>> {
-        let (mut conn, now) = self.0.access()?;
-        let retirement = &self.0.schedule.replies;
-        let Some(expires) = expiry(key, now) else {
-            if let Err(error) = retirement.sweep(&conn, now)
-                && !due::busy(&error)
-            {
-                return Err(error.into());
-            }
+        let Some(expires) = deadline(key) else {
             return Ok(None);
         };
+        let (mut conn, now) = self.0.access()?;
+        let retirement = &self.0.schedule.replies;
         if retirement.pending(expires) {
             return Ok(None);
         }
-        self.0.commit(&mut conn, |tx| {
-            let retired: Millis =
-                tx.query_row("SELECT retired_through FROM trial_clock", [], |row| {
-                    row.get(0)
-                })?;
-            if expires <= retired.0 {
-                return Ok(None);
-            }
-            let key_hash = digest(key);
-            let terms_hash = fingerprint(&client, key, &details)?;
-            let saved = tx
-                .query_row(
-                    "SELECT terms_hash, request_id, decide_by FROM trial_replies
+        let retired: Millis =
+            conn.query_row("SELECT retired_through FROM trial_clock", [], |row| {
+                row.get(0)
+            })?;
+        if expires <= retired.0 {
+            return Ok(None);
+        }
+
+        let key_hash = digest(key);
+        let saved = conn
+            .query_row(
+                "SELECT terms_hash, request_id, decide_by FROM trial_replies
                  WHERE client_id = ?1 AND key_hash = ?2",
-                    params![&client, key_hash],
-                    |row| {
-                        let hash: [u8; 32] = row.get(0)?;
-                        let deadline: Millis = row.get(2)?;
-                        Ok((hash, row.get(1)?, deadline.0))
-                    },
-                )
-                .optional()?;
-            if let Some((known, id, deadline)) = saved {
-                return Ok((known == terms_hash).then_some((id, deadline)));
+                params![&client, key_hash],
+                |row| {
+                    let hash: [u8; 32] = row.get(0)?;
+                    let deadline: Millis = row.get(2)?;
+                    Ok((hash, row.get(1)?, deadline.0))
+                },
+            )
+            .optional()?;
+        if !in_window(expires, now) {
+            if expires <= now
+                && saved.is_some()
+                && matches!(retirement.maintain(&conn, now), Cleanup::Deferred)
+            {
+                self.0.notify_change();
             }
+            return Ok(None);
+        }
+        let terms_hash = fingerprint(&client, key, &details)?;
+        if let Some((known, id, deadline)) = saved {
+            return Ok((known == terms_hash).then_some((id, deadline)));
+        }
+        self.0.commit(&mut conn, |tx| {
             let request = self.new_request(tx, now, &client, details)?;
             tx.execute(
                 "INSERT INTO trial_replies

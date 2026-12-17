@@ -25,7 +25,7 @@ pub(super) enum Wake {
     At(Timestamp),
     OnChange,
     #[cfg(feature = "request-retry")]
-    AfterContention,
+    Retry(Option<Timestamp>),
 }
 
 impl Wake {
@@ -34,32 +34,28 @@ impl Wake {
             Self::At(at) => clock.wait_until(at).await,
             Self::OnChange => std::future::pending().await,
             #[cfg(feature = "request-retry")]
-            Self::AfterContention => {
-                tokio::time::sleep(std::time::Duration::from_millis(250)).await
+            Self::Retry(ordinary) => {
+                let delay = std::time::Duration::from_millis(250);
+                if let Some(at) = ordinary {
+                    let _ = tokio::time::timeout(delay, clock.wait_until(at)).await;
+                } else {
+                    tokio::time::sleep(delay).await;
+                }
             }
         }
     }
 }
 
-#[cfg(feature = "request-retry")]
-pub(super) fn busy(error: &rusqlite::Error) -> bool {
-    matches!(
-        error.sqlite_error_code(),
-        Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
-    )
-}
-
 impl Schedule {
-    pub(super) fn next(&self, conn: &Connection, _now: Timestamp) -> rusqlite::Result<Wake> {
+    pub(super) fn advance(&self, conn: &Connection, _now: Timestamp) -> rusqlite::Result<Wake> {
         let next = items(conn, i64::MAX, 1)?
             .into_iter()
             .next()
             .map(|(at, _)| at);
         #[cfg(feature = "request-retry")]
-        let next = match self.replies.sweep(conn, _now) {
-            Ok(expiry) => next.into_iter().chain(expiry).min(),
-            Err(error) if busy(&error) => return Ok(Wake::AfterContention),
-            Err(error) => return Err(error),
+        let next = match self.replies.maintain(conn, _now) {
+            retry::Cleanup::Done(expiry) => next.into_iter().chain(expiry).min(),
+            retry::Cleanup::Deferred => return Ok(Wake::Retry(next)),
         };
         Ok(next.map_or(Wake::OnChange, Wake::At))
     }

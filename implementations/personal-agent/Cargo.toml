@@ -5,7 +5,7 @@ edition = "2024"
 license = "Apache-2.0"
 
 [features]
-request-retry = []
+request-retry = ["serde_json/raw_value"]
 
 [dependencies]
 axum = "0.8.9"
@@ -28,4 +28,4 @@ tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "t
 url = "2.5.9"
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["io-util"] }
+tokio = { version = "1.54.1", features = ["io-util", "test-util"] }

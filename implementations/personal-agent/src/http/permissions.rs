@@ -78,27 +78,29 @@ async fn retry(
     #[serde(deny_unknown_fields)]
     struct Keyed {
         key: String,
-        request: RequestBody,
+        request: Box<serde_json::value::RawValue>,
     }
     let client = store.authenticate(&bearer(request.headers())?)?;
     let body: Keyed = parse_body(request).await?;
+    let terms = json_object(body.request.get().as_bytes()).ok_or_else(invalid_body)?;
     let (id, decide_by) = store
-        .keyed_request(client, &body.key, validate(body.request)?)?
+        .keyed_request(client, &body.key, validate(terms)?)?
         .ok_or_else(|| {
             ProblemError::generic(StatusCode::CONFLICT, "Cannot reuse this request key.")
         })?;
     Ok(created(&id, decide_by))
 }
 
+fn invalid_body() -> ProblemError {
+    ProblemError::generic(
+        StatusCode::BAD_REQUEST,
+        "Expected a JSON object with the request members.",
+    )
+}
+
 async fn parse_body<T: serde::de::DeserializeOwned>(
     request: HttpRequest,
 ) -> Result<T, ProblemError> {
-    let invalid_body = || {
-        ProblemError::generic(
-            StatusCode::BAD_REQUEST,
-            "Expected a JSON object with the request members.",
-        )
-    };
     let bytes = super::read_body(request, |kind| kind.essence_str() == "application/json")
         .await
         .map_err(|error| match error {
