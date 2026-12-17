@@ -42,6 +42,13 @@ impl CompanyStore {
             let Some(expires) = expiry(key, now) else {
                 return Ok(None);
             };
+            let retired: Millis =
+                tx.query_row("SELECT retired_through FROM trial_clock", [], |row| {
+                    row.get(0)
+                })?;
+            if expires <= retired.0 {
+                return Ok(None);
+            }
             let key_hash = digest(key);
             let fields =
                 serde_json::to_vec(&(&client, key, &details)).map_err(|_| Failure::Internal)?;

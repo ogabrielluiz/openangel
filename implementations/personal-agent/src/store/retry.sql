@@ -9,3 +9,11 @@ CREATE TABLE trial_replies (
 );
 
 CREATE INDEX trial_replies_due ON trial_replies(expires_at);
+
+CREATE TABLE trial_clock (retired_through INTEGER NOT NULL);
+INSERT INTO trial_clock VALUES (0);
+
+CREATE TRIGGER retire_reply AFTER DELETE ON trial_replies
+BEGIN
+    UPDATE trial_clock SET retired_through = max(retired_through, OLD.expires_at);
+END;

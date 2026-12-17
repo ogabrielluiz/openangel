@@ -83,7 +83,7 @@ impl Store {
 #[cfg(not(feature = "request-retry"))]
 const SCHEMA_VERSION: i64 = 20;
 #[cfg(feature = "request-retry")]
-const SCHEMA_VERSION: i64 = 202;
+const SCHEMA_VERSION: i64 = 203;
 
 const UNSUPPORTED_DATABASE: &str =
     "Unsupported OpenAngel database format. Use a new data directory and approve new permissions.";
