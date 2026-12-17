@@ -4,14 +4,23 @@ import base64
 import re
 import secrets
 import time
+from dataclasses import dataclass, field
 from urllib.parse import quote_plus
 
 from openangel._wire import HANDLE, instant, send
 
 PLAIN = "/openangel/permissions"
-KEYED = "/openangel/experiments/retry-1/permissions"
+KEYED = "/openangel/experiments/retry-2/permissions"
 PROFILES = "openangel_request_profiles"
+PREFIX = "openangel_retry_prefix"
 FORM = b"grant_type=client_credentials&openangel_request_profiles=1"
+
+
+@dataclass(frozen=True)
+class Grant:
+    path: str
+    token: str = field(repr=False)
+    prefix: str | None = None
 
 
 def basic(client, secret):
@@ -22,43 +31,51 @@ def basic(client, secret):
 def profile(token):
     offered = token.get(PROFILES, ["plain-0.2"])
     if isinstance(offered, list) and all(isinstance(item, str) for item in offered):
-        if "retry-1" in offered:
+        if "retry-2" in offered:
             return KEYED
         if "plain-0.2" in offered:
             return PLAIN
     return None
 
 
-def key():
-    return f"{int(time.time()) + 30}.{secrets.token_hex(16)}"
+def key(prefix):
+    return f"{prefix}.{secrets.token_hex(16)}"
 
 
 def authorize(origin, credentials):
     _, token = send(origin, "/openangel/token", authorization=credentials, body=FORM)
     if not token or not isinstance(token.get("token_type"), str) or token["token_type"].lower() != "bearer":
-        return None, None
+        return None
     access = token.get("access_token")
     seconds = token.get("expires_in")
     if not (isinstance(access, str) and re.fullmatch(r"[!-~]+", access) and type(seconds) is int and seconds > 0):
-        return None, None
-    return profile(token), "Bearer " + access
+        return None
+    path = profile(token)
+    if path == KEYED:
+        prefix = token.get(PREFIX)
+        if isinstance(prefix, str) and re.fullmatch("[0-9]{10}", prefix):
+            return Grant(KEYED, "Bearer " + access, prefix)
+    if path == PLAIN:
+        return Grant(PLAIN, "Bearer " + access)
+    return None
 
 
 def start(origin, credentials, terms):
-    path, token = authorize(origin, credentials)
-    if not path:
+    grant = authorize(origin, credentials)
+    if not grant:
         return "incompatible", None
-    body = {"key": key(), "request": terms} if path == KEYED else terms
+    body = {"key": key(grant.prefix), "request": terms} if grant.path == KEYED else terms
     renewed = retried = False
     while True:
-        status, reply = send(origin, path, body=body, authorization=token, success=201)
+        status, reply = send(origin, grant.path, body=body, authorization=grant.token, success=201)
         if status == 401 and not renewed:
             renewed = True
-            fresh_path, token = authorize(origin, credentials)
-            if fresh_path != path:
+            fresh = authorize(origin, credentials)
+            if not fresh or fresh.path != grant.path:
                 return "incompatible", None
+            grant = fresh
             continue
-        if status == 0 and path == KEYED and not retried:
+        if status == 0 and grant.path == KEYED and not retried:
             retried = True
             continue
         if status == 201 and reply:

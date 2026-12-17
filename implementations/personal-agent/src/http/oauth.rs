@@ -53,7 +53,7 @@ async fn token(
     let reply = TokenResponse::new(&token, expires_in);
     #[cfg(feature = "request-retry")]
     let reply = if form.openangel_request_profiles.as_deref() == Some("1") {
-        reply.with_request_profiles()
+        reply.with_request_profiles(tokens.retry_prefix())
     } else {
         reply
     };

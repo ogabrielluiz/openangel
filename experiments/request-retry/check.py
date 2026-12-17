@@ -17,13 +17,17 @@ from openangel import OpenAngel, OpenAngelError
 from openangel._wire import send
 from registration_fixture import local_agent
 
-from peer import KEYED, PLAIN, PROFILES, authorize, basic, key, start
+from peer import KEYED, PLAIN, PREFIX, PROFILES, authorize, basic, key, start
 from transport import relay
 
 RETURN = "http://[::1]:8081/return"
 TERMS = {"question": "Where would you sit?", "purpose": "Show a bench privately.",
          "account": "resident@example.test", "lastsSeconds": 120, "stopWithinSeconds": 15}
 ANSWER = "Under a tree."
+
+
+def fixture_key():
+    return key(str(int(time.time()) + 30))
 
 
 def register(agent, name="guide"):
@@ -79,7 +83,7 @@ class Baseline(unittest.TestCase):
     def test_legacy_sdk_lost_reply_and_manual_retry(self):
         with run(self.program) as agent, relay(agent) as wire:
             secret = register(agent)
-            _, token = authorize(agent.origin, basic("guide", secret))
+            token = authorize(agent.origin, basic("guide", secret)).token
             for _ in range(4):
                 self.assertEqual(post(agent, token)[0], 201)
             app = OpenAngel(wire.origin, RETURN)
@@ -102,7 +106,7 @@ class Baseline(unittest.TestCase):
 
     def test_unkeyed_repeats_are_new_requests(self):
         with run(self.program) as agent:
-            _, token = authorize(agent.origin, basic("guide", register(agent)))
+            token = authorize(agent.origin, basic("guide", register(agent))).token
             first, second = (post(agent, token)[1] for _ in range(2))
             self.assertTrue(first["request"] != second["request"])
             self.assertEqual(history(agent), ["requested", "requested"])
@@ -121,7 +125,8 @@ class OlderPeer(unittest.TestCase):
 
     def test_old_server_with_a_false_offer_does_not_get_a_plain_fallback(self):
         with run(self.program) as agent, relay(agent) as wire:
-            wire.offers = [["retry-1"]]
+            wire.offers = [["retry-2"]]
+            wire.prefixes = [str(int(time.time()) + 30)]
             self.assertEqual(start(wire.origin, basic("guide", register(agent)), TERMS), ("stopped", None))
             self.assertEqual([(r[0], r[2]) for r in wire.requests], [(KEYED, 404)])
             self.assertFalse(history(agent))
@@ -145,27 +150,41 @@ class SeparateDatabases(unittest.TestCase):
 
 
 class Trial(unittest.TestCase):
+    def test_issuer_clock_sets_the_retry_window(self):
+        for skew in (-90, -35, -15, 0, 15, 35, 90):
+            with self.subTest(issuer_offset=skew), run(self.program) as agent, relay(agent) as wire:
+                agent.move(skew)
+                wire.drop = 1
+                outcome, _ = start(wire.origin, basic("guide", register(agent)), TERMS)
+                self.assertEqual(outcome, "open")
+                self.assertEqual([row[2] for row in wire.requests], [201, 201])
+                self.assertTrue(wire.requests[0] == wire.requests[1])
+                self.assertEqual(history(agent), ["requested"])
+
+
     def test_capability_is_opt_in_and_unknown_alternatives_are_skipped(self):
         with run(self.program) as agent, relay(agent) as wire:
             credentials = basic("guide", register(agent))
             status, token = send(agent.origin, "/openangel/token", authorization=credentials,
                                  body=b"grant_type=client_credentials")
             self.assertEqual(status, 200)
-            self.assertTrue(PROFILES not in token)
-            for offered, path in [
+            self.assertTrue(PROFILES not in token and PREFIX not in token)
+            options = [
                 (["future", "plain-0.2"], PLAIN),
-                (["future", "retry-1"], KEYED),
-                (["plain-0.2", "retry-1"], KEYED),
-            ]:
+                (["retry-1", "plain-0.2"], PLAIN),
+                (["future", "retry-2"], KEYED),
+                (["plain-0.2", "retry-2"], KEYED),
+            ]
+            for offered, path in options:
                 wire.offers = [offered]
                 self.assertEqual(start(wire.origin, credentials, TERMS)[0], "open")
                 self.assertEqual(wire.requests[-1][0], path)
-            self.assertEqual(history(agent), ["requested"] * 3)
+            self.assertEqual(history(agent), ["requested"] * len(options))
 
     def test_limit_refusal_does_not_reserve_a_key(self):
         with run(self.program) as agent, relay(agent) as wire:
             credentials = basic("guide", register(agent))
-            _, token = authorize(agent.origin, credentials)
+            token = authorize(agent.origin, credentials).token
             requests = [post(agent, token)[1] for _ in range(5)]
             self.assertTrue(start(wire.origin, credentials, TERMS) == ("stopped", None))
             self.assertEqual([r[2] for r in wire.requests], [429])
@@ -175,8 +194,8 @@ class Trial(unittest.TestCase):
 
     def test_storage_error_cannot_orphan_a_request(self):
         with run(self.program) as agent, closing(sqlite3.connect(agent.root / "openangel.sqlite")) as db:
-            _, token = authorize(agent.origin, basic("guide", register(agent)))
-            body = {"key": key(), "request": TERMS}
+            token = authorize(agent.origin, basic("guide", register(agent))).token
+            body = {"key": fixture_key(), "request": TERMS}
             db.execute("""CREATE TRIGGER fail_save BEFORE INSERT ON trial_replies
                           BEGIN SELECT RAISE(ABORT, 'forced failure'); END""")
             self.assertEqual(post(agent, token, KEYED, body)[0], 500)
@@ -189,7 +208,7 @@ class Trial(unittest.TestCase):
     def test_lost_reply_at_the_limit(self):
         with run(self.program) as agent, relay(agent) as wire:
             credentials = basic("guide", register(agent))
-            _, token = authorize(agent.origin, credentials)
+            token = authorize(agent.origin, credentials).token
             for _ in range(4):
                 self.assertEqual(post(agent, token)[0], 201)
             wire.drop = 1
@@ -214,9 +233,9 @@ class Trial(unittest.TestCase):
 
     def test_replay_cannot_change_the_terms_or_cross_companies(self):
         with run(self.program) as agent:
-            _, a = authorize(agent.origin, basic("guide", register(agent)))
-            _, b = authorize(agent.origin, basic("forum", register(agent, "forum")))
-            body = {"key": key(), "request": TERMS}
+            a = authorize(agent.origin, basic("guide", register(agent))).token
+            b = authorize(agent.origin, basic("forum", register(agent, "forum"))).token
+            body = {"key": fixture_key(), "request": TERMS}
             first = post(agent, a, KEYED, body)
             self.assertEqual(first[0], 201)
             for name, value in TERMS.items():
@@ -234,8 +253,8 @@ class Trial(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             with run(self.program, folder) as agent:
                 secret = register(agent)
-                _, token = authorize(agent.origin, basic("guide", secret))
-                body = {"key": key(), "request": TERMS}
+                token = authorize(agent.origin, basic("guide", secret)).token
+                body = {"key": fixture_key(), "request": TERMS}
                 gate = threading.Barrier(8, timeout=5)
 
                 def repeat():
@@ -249,15 +268,15 @@ class Trial(unittest.TestCase):
                 self.assertTrue(all(reply == replies[0] for reply in replies))
                 self.assertEqual(history(agent), ["requested"])
             with run(self.program, folder) as restarted:
-                _, token = authorize(restarted.origin, basic("guide", secret))
+                token = authorize(restarted.origin, basic("guide", secret)).token
                 self.assertTrue(post(restarted, token, KEYED, body) == replies[0])
                 self.assertEqual(history(restarted), ["requested"])
 
     def test_replay_after_a_decision_neither_reopens_nor_discloses_it(self):
         with run(self.program) as agent:
-            _, token = authorize(agent.origin, basic("guide", register(agent)))
+            token = authorize(agent.origin, basic("guide", register(agent))).token
             for share in (False, True):
-                body = {"key": key(), "request": TERMS}
+                body = {"key": fixture_key(), "request": TERMS}
                 first = post(agent, token, KEYED, body)
                 self.assertEqual(first[0], 201)
                 self.assertEqual(set(first[1]), {"request", "decideBy"})
@@ -272,15 +291,15 @@ class Trial(unittest.TestCase):
     def test_expired_and_malformed_keys_leave_no_new_request(self):
         with tempfile.TemporaryDirectory() as folder:
             with run(self.program, folder) as agent:
-                _, token = authorize(agent.origin, basic("guide", register(agent)))
-                nonce = key().split(".")[1]
+                token = authorize(agent.origin, basic("guide", register(agent))).token
+                nonce = fixture_key().split(".")[1]
                 now = int(time.time())
                 for invalid in ("", nonce, f"{now - 1}.{nonce}", f"{now + 120}.{nonce}",
                                 f"{now + 20}.ABC", f"{now + 20}.{nonce}0"):
                     self.assertEqual(post(agent, token, KEYED, {"key": invalid, "request": TERMS})[0], 409)
                 self.assertEqual(post(agent, token, KEYED, TERMS)[0], 400)
-                self.assertEqual(post(agent, token, KEYED, {"key": key(), "request": {}})[0], 400)
-                body = {"key": key(), "request": TERMS}
+                self.assertEqual(post(agent, token, KEYED, {"key": fixture_key(), "request": {}})[0], 400)
+                body = {"key": fixture_key(), "request": TERMS}
                 self.assertEqual(post(agent, token, KEYED, body)[0], 201)
                 agent.move(65)
                 self.assertEqual(post(agent, token, KEYED, body)[0], 409)
@@ -293,39 +312,46 @@ class Trial(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             with run(self.program, folder) as agent:
                 credentials = basic("guide", register(agent))
-                _, token = authorize(agent.origin, credentials)
-                body = {"key": key(), "request": TERMS}
+                token = authorize(agent.origin, credentials).token
+                body = {"key": fixture_key(), "request": TERMS}
                 self.assertEqual(post(agent, token, KEYED, body)[0], 201)
                 agent.move(65)
                 self.assertEqual(post(agent, token, KEYED, body)[0], 409)
                 agent.move(0)
             with run(self.program, folder) as restarted:
-                _, token = authorize(restarted.origin, credentials)
+                token = authorize(restarted.origin, credentials).token
                 self.assertEqual(post(restarted, token, KEYED, body)[0], 409)
                 self.assertEqual(history(restarted), ["requested"])
                 restarted.move(65)
-                later = f"{int(time.time()) + 95}." + key().split(".")[1]
+                later = f"{int(time.time()) + 95}." + fixture_key().split(".")[1]
                 self.assertEqual(post(restarted, token, KEYED, {"key": later, "request": TERMS})[0], 201)
 
     def test_unauthorized_then_lost_reuses_the_key_once(self):
         with run(self.program) as agent, relay(agent) as wire:
             wire.reject = True
+            original = str(int(time.time()) + 20)
+            wire.prefixes = [original, str(int(time.time()) + 50)]
             wire.drop = 1
             outcome, _ = start(wire.origin, basic("guide", register(agent)), TERMS)
             self.assertEqual(outcome, "open")
             self.assertEqual(wire.tokens, 2)
             self.assertEqual([r[2] for r in wire.requests], [401, 201, 201])
             self.assertEqual(len({r[1]["key"] for r in wire.requests}), 1)
+            self.assertTrue(wire.requests[0][1]["key"].startswith(original + "."))
             self.assertEqual(history(agent), ["requested"])
 
     def test_unknown_profile_or_downgrade_stops_before_sending_terms_again(self):
         with run(self.program) as agent, relay(agent) as wire:
             credentials = basic("guide", register(agent))
-            for invalid in ([], ["future"], None, "retry-1", ["retry-1", 2]):
+            for invalid in ([], ["future"], ["retry-1"], None, "retry-2", ["retry-2", 2]):
                 wire.offers = [invalid]
                 self.assertTrue(start(wire.origin, credentials, TERMS) == ("incompatible", None))
                 self.assertFalse(wire.requests)
-            wire.offers = [["retry-1"], ["plain-0.2"]]
+            for invalid in (None, True, 1234567890, "123", "000000000x"):
+                wire.prefixes = [invalid]
+                self.assertTrue(start(wire.origin, credentials, TERMS) == ("incompatible", None))
+                self.assertFalse(wire.requests)
+            wire.offers = [["retry-2"], ["plain-0.2"]]
             wire.reject = True
             self.assertTrue(start(wire.origin, credentials, TERMS) == ("incompatible", None))
             self.assertEqual([(r[0], r[2]) for r in wire.requests], [(KEYED, 401)])

@@ -17,8 +17,8 @@ make retry-check
 ```
 
 The standard `make check` includes this target. The first run uses the ordinary
-personal agent from this checkout. The second
-uses a separate build with the `request-retry` Cargo feature. Each run starts
+personal agent from this checkout. The second uses a separate build with the
+`request-retry` Cargo feature. Each run starts
 fresh loopback processes, uses fictional data and scripts the owner's choices.
 The experimental database format is deliberately incompatible with the normal
 one. Use only disposable directories.
@@ -82,24 +82,31 @@ decision, returns no permission and cannot reopen the consent page.
 ## What the prototype tries
 
 The company adds `openangel_request_profiles=1` to the token form. The
-experimental build offers `["plain-0.2","retry-1"]` under that name in the token
+experimental build offers `["plain-0.2","retry-2"]` under that name in the token
 response. With no offer the company uses the ordinary route once. With a
 malformed offer or no supported profile it sends no terms. An older issuer
 could reject the extra form field. The Draft 6 Rust issuer accepts it.
 
-With `retry-1` the company sends `{"key": …, "request": …}` to
-`POST /openangel/experiments/retry-1/permissions`. A separate path keeps an
+With `retry-2` the company sends `{"key": …, "request": …}` to
+`POST /openangel/experiments/retry-2/permissions`. A separate path keeps an
 older server from silently ignoring a key. The company retries once on a
 transport failure, using the same envelope. It renews a token at most once
 after 401 and stops if the selected profile changes. It never retries a 429
 automatically or falls back to the ordinary path after a keyed submission.
 
-The key contains a ten-digit Unix expiry in seconds, a dot and 128 random
-bits in lowercase hexadecimal. The company chooses 30 seconds. The personal
-agent accepts a future expiry at most 60 seconds away. A malformed envelope
-or invalid terms gets 400. An invalid or expired key, or a change to any
-of the five validated terms under a live key, gets 409. Comparison ignores
-member order and any inner members that the ordinary parser ignores.
+The personal agent includes `openangel_retry_prefix` in the token reply
+alongside `retry-2`. It supplies a ten-digit string with a Unix expiry 30
+seconds ahead on its clock. The company appends a dot and 128 random bits in
+lowercase hexadecimal. The company gets a fresh token for each new request,
+then keeps the original key even across a 401. A missing or malformed prefix
+on a `retry-2` offer stops the attempt.
+
+The prefix sets a short window. It grants no authority. The personal agent
+authenticates the caller and accepts a future expiry at most 60 seconds away.
+A malformed envelope or invalid terms gets 400. An invalid or expired key, or
+a change to any of the five validated terms under a live key, gets 409.
+Comparison ignores member order and any inner members that the ordinary
+parser ignores.
 
 The [store](../../implementations/personal-agent/src/store/retry.rs) looks up a
 repeat before checking the cap. It commits the request, history and reply
@@ -109,6 +116,21 @@ validated terms. This adds no second copy of the plaintext terms. Expiry
 removes the record. One timestamp survives to reject previously retired keys
 if the clock moves back. A clock setback can also reject fresh keys until
 time catches up.
+
+## Whose clock starts the window?
+
+In the first prototype (`retry-1`) the company set the expiry on its own
+clock. With the issuer 35 or 90 seconds ahead or behind, even the first
+submission got 409. Using the issuer's prefix (`retry-2`) recovered a lost
+201 at all seven offsets tested, from −90 to +90 seconds, in the loopback
+fixture. Company agents that recognize only one of those profiles can still
+use `plain-0.2` when it is explicitly offered. A renewal never changes the
+selected path.
+
+This change covers the retry key only. The company still checks `decideBy`
+on its own clock. A cached token can outlive its retry prefix. Before using
+this design with token reuse, decide how clients obtain fresh prefixes and
+how much traffic that adds.
 
 ## Limits
 

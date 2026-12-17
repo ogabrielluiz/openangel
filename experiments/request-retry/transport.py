@@ -6,7 +6,7 @@ import threading
 from contextlib import closing, contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from peer import KEYED, PLAIN, PROFILES
+from peer import KEYED, PLAIN, PREFIX, PROFILES
 
 
 class Relay(HTTPServer):
@@ -17,6 +17,7 @@ class Relay(HTTPServer):
         self.drop = 0
         self.reject = False
         self.offers = []
+        self.prefixes = []
         super().__init__(("127.0.0.1", 0), Forward)
         self.origin = f"http://127.0.0.1:{self.server_port}"
 
@@ -47,9 +48,12 @@ class Forward(BaseHTTPRequestHandler):
             media = response.getheader("Content-Type")
         if self.path == "/openangel/token":
             relay.tokens += 1
-            if relay.offers and status == 200:
+            if (relay.offers or relay.prefixes) and status == 200:
                 token = json.loads(content)
-                token[PROFILES] = relay.offers.pop(0)
+                if relay.offers:
+                    token[PROFILES] = relay.offers.pop(0)
+                if relay.prefixes:
+                    token[PREFIX] = relay.prefixes.pop(0)
                 content = json.dumps(token).encode()
         else:
             relay.requests.append((self.path, json.loads(body), status, json.loads(content)))

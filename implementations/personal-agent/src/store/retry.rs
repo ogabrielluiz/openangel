@@ -31,6 +31,14 @@ pub(super) fn expire(conn: &Connection, now: Timestamp) -> rusqlite::Result<()> 
     Ok(())
 }
 
+impl TokenStore {
+    pub(crate) fn retry_prefix(&self) -> String {
+        (self.0.clock().now() + chrono::TimeDelta::seconds(30))
+            .timestamp()
+            .to_string()
+    }
+}
+
 impl CompanyStore {
     pub(crate) fn keyed_request(
         &self,

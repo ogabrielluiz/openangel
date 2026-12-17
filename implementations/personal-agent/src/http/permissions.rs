@@ -24,7 +24,7 @@ pub(super) fn router(store: CompanyStore) -> Router {
             }),
         );
     #[cfg(feature = "request-retry")]
-    let router = router.route("/openangel/experiments/retry-1/permissions", post(retry));
+    let router = router.route("/openangel/experiments/retry-2/permissions", post(retry));
     router.with_state(store)
 }
 
