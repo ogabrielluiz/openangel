@@ -72,7 +72,7 @@ endif
 test-personal-check:
 	python3 -B -m unittest discover -s conformance -p test_personal_check.py -v
 
-.PHONY: sdk-build sdk-check sdk-demo sdk-browser-check https-lab-test
+.PHONY: sdk-build sdk-check sdk-demo sdk-browser-check suggestion-check https-lab-test
 
 sdk-build:
 	@test -d sdks/typescript/node_modules || { echo 'Run make setup from the repository root first.' >&2; exit 1; }
@@ -81,8 +81,11 @@ sdk-build:
 	uv build --wheel sdks/python --out-dir target/sdks
 	cd target/sdks && shasum -a 256 openangel-sdk-0.1.0-alpha.1.tgz openangel_sdk-0.1.0a1-py3-none-any.whl > SHA256SUMS
 
-sdk-check: sdk-build
+suggestion-check: sdk-build
 	"$(CARGO)" build --bin openangel-agent
+	PYTHONPATH=conformance python3 -B demo/suggestions/check.py
+
+sdk-check: suggestion-check
 	pnpm --dir sdks/typescript test
 	pnpm --dir sdks/typescript exec tsc -p ../../demo/https/tsconfig.json
 	PYTHONPATH=sdks/python/src python3 -B -m unittest discover -s sdks/python/tests -v

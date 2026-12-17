@@ -135,6 +135,8 @@ Default periods are 30 days for `lastsSeconds` and one day for `stopWithinSecond
 
 ## Verification
 
+`make suggestion-check` runs the [public square example](../demo/suggestions/README.md) with both SDKs from this checkout. It checks that a suggestion stays within its approved purpose even when the council has a ballot item with identical wording. It runs as part of `make sdk-check`.
+
 `make sdk-check` builds the wheel and tarball, runs both test suites, installs the packages in a temporary project, checks the TypeScript consumer and starts each app against the Rust personal agent. It tests refusal, browser and callback binding, sentence selection, updates, withdrawal, resumption and revocation. It also hands the same connection to the other language and back. This check runs in `make check`.
 
 `make sdk-browser-check` separately exercises both apps in Chrome using Playwright. It signs in, registers, excludes a sentence, shares the preview, refreshes the recommendation and stops sharing. Set `BROWSER_ARGS='--chrome "/path/to/chrome"'` to select a Chrome executable.
