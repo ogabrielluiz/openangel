@@ -1,0 +1,28 @@
+{
+  "question": "O que falta na praça?",
+  "purpose": "Reunir sugestões de melhorias para a Praça do Ipê.",
+  "catalog": {
+    "parks": ["bench-in-sun", "bench-under-tree", "water-fountain", "bike-path"],
+    "council": ["vote:17", "idea:shaded-seating", "idea:drinking-water", "vote:23"]
+  },
+  "bench": {
+    "text": "Quero um banco na sombra.",
+    "parks": ["bench-under-tree"],
+    "council": ["idea:shaded-seating"]
+  },
+  "water": {
+    "text": "Quero um bebedouro.",
+    "parks": ["water-fountain"],
+    "council": ["idea:drinking-water"]
+  },
+  "cycle": {
+    "text": "Quero uma ciclovia.",
+    "parks": ["bike-path"],
+    "council": []
+  },
+  "negative": {
+    "text": "Não quero um banco na sombra.",
+    "parks": [],
+    "council": []
+  }
+}

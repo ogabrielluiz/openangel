@@ -1,0 +1,22 @@
+query PublicSquare {
+  participatoryProcess(slug: "ipe-square") {
+    components {
+      ... on Proposals {
+        proposals(first: 20) {
+          pageInfo { hasNextPage }
+          nodes {
+            id
+            title { translation(locale: "en") }
+            body { translation(locale: "en") }
+            taxonomies {
+              name { translation(locale: "en") }
+              parent { isRoot name { translation(locale: "en") } }
+            }
+            publishedAt
+            withdrawn
+          }
+        }
+      }
+    }
+  }
+}
