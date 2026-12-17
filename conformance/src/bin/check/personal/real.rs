@@ -1,6 +1,6 @@
 use std::{fs, net::TcpListener, process::Command};
 
-use crate::error::{FixtureError, Result, field};
+use crate::error::{AgentRole, FixtureError, Result, field};
 use chrono::{DateTime, TimeDelta, Utc};
 use openangel_conformance::{Finding, Outcome, PERMISSION_PATH};
 use reqwest::{Client, Method, Url};
@@ -71,7 +71,7 @@ impl Real {
             .arg("--data-dir")
             .arg(directory.path().join("personal"));
         drop(personal_address);
-        let mut personal = Process::start(command)?;
+        let mut personal = Process::start(command, AgentRole::Personal)?;
         let http = http()?;
         personal
             .ready(&http, &format!("{origin}{PERMISSION_PATH}/probe"), 401)

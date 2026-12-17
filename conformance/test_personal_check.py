@@ -1,3 +1,7 @@
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -5,6 +9,20 @@ from personal_check import (
     APPROVED, PERMISSIONS, TERMS, Agent, FixtureError, InvalidReply, before, check_limit,
     check_expired_first_read, check_permission, wire_time,
 )
+
+
+class StartupDiagnosticTest(unittest.TestCase):
+    def test_missing_program_names_the_personal_agent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "fixture-missing-executable"
+            result = subprocess.run(
+                [sys.executable, "-I", "-B", str(Path(__file__).with_name("personal_check.py")),
+                 "--agent", str(missing)],
+                capture_output=True, text=True, check=False,
+            )
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, "ERROR could not start the personal agent (FileNotFoundError)\n")
 
 
 class PermissionReplyTest(unittest.TestCase):

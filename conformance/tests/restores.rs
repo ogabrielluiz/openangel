@@ -7,6 +7,27 @@ const REFERENCE: &str = env!("CARGO_BIN_EXE_openangel-reference-recipient");
 const PRIVATE: &str = "fixture-private-log-sentinel";
 
 #[test]
+fn startup_diagnostic_names_the_agent_during_restore_checks() {
+    let work = tempfile::tempdir().unwrap();
+    let output = Command::new(CHECK)
+        .args(["--check-restores", "--agent"])
+        .arg(work.path().join("fixture-missing-executable"))
+        .arg("--work-dir")
+        .arg(work.path())
+        .args(["--", REFERENCE])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stderr.is_empty());
+    let stdout = report(&output);
+    assert!(
+        stdout.contains("ERROR replacement | setup | could not start the personal agent"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("fixture-missing-executable"), "{stdout}");
+}
+
+#[test]
 fn restore_checks_conflict_with_normal_step_selection() {
     for flags in [
         &["--steps", "initial"][..],

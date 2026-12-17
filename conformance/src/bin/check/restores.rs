@@ -6,7 +6,7 @@ use tokio::time::sleep;
 
 use crate::{
     Args,
-    error::{Result, StepError},
+    error::{FixtureError, Result, StepError},
     fixture::{ANSWERS, FIRST, SECOND, V1, V2, check_empty},
     observe::wait_until,
     personal::real::{AgentKind, Real},
@@ -155,9 +155,14 @@ pub async fn report(args: &Args) -> ExitCode {
                     _ => println!("FAIL {name} | {phase} | {finding}"),
                 }
             }
-            Err(StepError::Fixture(_)) => {
+            Err(StepError::Fixture(error)) => {
                 status = 2;
-                println!("ERROR {name} | {phase} | fixture operation failed");
+                match error {
+                    FixtureError::Spawn { .. } => println!("ERROR {name} | {phase} | {error}"),
+                    FixtureError::Operation(_) => {
+                        println!("ERROR {name} | {phase} | fixture operation failed")
+                    }
+                }
             }
         }
     }
