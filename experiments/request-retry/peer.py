@@ -5,9 +5,8 @@ import re
 import secrets
 import time
 from dataclasses import dataclass, field
-from urllib.parse import quote_plus
 
-from openangel._wire import HANDLE, instant, send
+from openangel._wire import HANDLE, _form, instant, send
 
 PLAIN = "/openangel/permissions"
 KEYED = "/openangel/experiments/retry-2/permissions"
@@ -24,7 +23,7 @@ class Grant:
 
 
 def basic(client, secret):
-    pair = f"{quote_plus(client)}:{quote_plus(secret)}"
+    pair = f"{_form(client)}:{_form(secret)}"
     return "Basic " + base64.b64encode(pair.encode()).decode()
 
 
@@ -48,7 +47,8 @@ def authorize(origin, credentials):
         return None
     access = token.get("access_token")
     seconds = token.get("expires_in")
-    if not (isinstance(access, str) and re.fullmatch(r"[!-~]+", access) and type(seconds) is int and seconds > 0):
+    whole = type(seconds) is int or (isinstance(seconds, float) and seconds.is_integer())
+    if not whole or seconds <= 0 or not isinstance(access, str) or not re.fullmatch(r"[!-~]+", access):
         return None
     path = profile(token)
     if path == KEYED:

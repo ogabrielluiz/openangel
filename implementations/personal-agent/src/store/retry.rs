@@ -1,4 +1,15 @@
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::Duration;
+
 use super::{rows::Millis, *};
+
+#[cfg(test)]
+mod tests;
+
+fn fingerprint(client: &ClientId, key: &str, details: &RequestDetails) -> Result<[u8; 32]> {
+    let fields = serde_json::to_vec(&(client, key, details)).map_err(|_| Failure::Internal)?;
+    Ok(Sha256::digest(fields).into())
+}
 
 fn expiry(key: &str, now: Timestamp) -> Option<Timestamp> {
     let (seconds, nonce) = key.split_once('.')?;
@@ -15,20 +26,49 @@ fn expiry(key: &str, now: Timestamp) -> Option<Timestamp> {
     (now < until && until <= now + chrono::TimeDelta::seconds(60)).then_some(until)
 }
 
-pub(super) fn next_expiry(conn: &Connection) -> rusqlite::Result<Option<Timestamp>> {
+fn next_expiry(conn: &Connection) -> rusqlite::Result<Option<Timestamp>> {
     conn.query_row("SELECT MIN(expires_at) FROM trial_replies", [], |row| {
         Ok(row.get::<_, Option<Millis>>(0)?.map(|m| m.0))
     })
 }
 
-pub(super) fn expire(conn: &Connection, now: Timestamp) -> rusqlite::Result<()> {
-    if next_expiry(conn)?.is_some_and(|at| at <= now) {
-        conn.execute(
+#[derive(Default)]
+pub(super) struct Retirement {
+    pending_through: AtomicI64,
+}
+
+impl Retirement {
+    pub(super) fn sweep(
+        &self,
+        conn: &Connection,
+        now: Timestamp,
+    ) -> rusqlite::Result<Option<Timestamp>> {
+        let next = next_expiry(conn)?;
+        let through = now
+            .timestamp_millis()
+            .max(self.pending_through.load(Ordering::Relaxed));
+        if next.is_none_or(|at| at.timestamp_millis() > through) {
+            return Ok(next);
+        }
+
+        // SQLite can block at commit. Keep the observed cutoff across clock setbacks until
+        // the delete and its retirement trigger commit together.
+        self.pending_through.store(through, Ordering::Relaxed);
+        let timeout: u32 = conn.pragma_query_value(None, "busy_timeout", |row| row.get(0))?;
+        conn.busy_timeout(Duration::ZERO)?;
+        let removed = conn.execute(
             "DELETE FROM trial_replies WHERE expires_at <= ?1",
-            [Millis(now)],
-        )?;
+            [through],
+        );
+        conn.busy_timeout(Duration::from_millis(timeout.into()))?;
+        removed?;
+        self.pending_through.store(0, Ordering::Relaxed);
+        next_expiry(conn)
     }
-    Ok(())
+
+    fn pending(&self, expiry: Timestamp) -> bool {
+        expiry.timestamp_millis() <= self.pending_through.load(Ordering::Relaxed)
+    }
 }
 
 impl TokenStore {
@@ -46,10 +86,20 @@ impl CompanyStore {
         key: &str,
         details: RequestDetails,
     ) -> Result<Option<(RequestId, Timestamp)>> {
-        self.0.write(|tx, now| {
-            let Some(expires) = expiry(key, now) else {
-                return Ok(None);
-            };
+        let (mut conn, now) = self.0.access()?;
+        let retirement = &self.0.schedule.replies;
+        let Some(expires) = expiry(key, now) else {
+            if let Err(error) = retirement.sweep(&conn, now)
+                && !due::busy(&error)
+            {
+                return Err(error.into());
+            }
+            return Ok(None);
+        };
+        if retirement.pending(expires) {
+            return Ok(None);
+        }
+        self.0.commit(&mut conn, |tx| {
             let retired: Millis =
                 tx.query_row("SELECT retired_through FROM trial_clock", [], |row| {
                     row.get(0)
@@ -58,9 +108,7 @@ impl CompanyStore {
                 return Ok(None);
             }
             let key_hash = digest(key);
-            let fields =
-                serde_json::to_vec(&(&client, key, &details)).map_err(|_| Failure::Internal)?;
-            let terms_hash: [u8; 32] = Sha256::digest(fields).into();
+            let terms_hash = fingerprint(&client, key, &details)?;
             let saved = tx
                 .query_row(
                     "SELECT terms_hash, request_id, decide_by FROM trial_replies

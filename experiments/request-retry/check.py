@@ -1,7 +1,6 @@
 """Exercise a published or experimental personal agent with a real lost reply."""
 
 import argparse
-import re
 import sqlite3
 import subprocess
 import tempfile
@@ -59,18 +58,10 @@ def run(program, directory=None):
 
 def decide(agent, handle, share):
     url = agent.origin + "/openangel/connect/" + handle
-    until = time.monotonic() + 4
-    while True:
-        path, page, csrf = agent.page(url)
-        preview = re.search(r'name="preview" value="([^"]+)"', page)
-        if preview:
-            break
-        if time.monotonic() >= until:
-            raise AssertionError("No preview")
-        time.sleep(0.02)
+    path, page, csrf, preview = agent.preview(url)
     if ANSWER not in page or not all(TERMS[k] in page for k in ("question", "purpose", "account")):
         raise AssertionError("Wrong preview")
-    form = {"csrf": csrf, "preview": preview[1], "mode": "once", "decision": "none"}
+    form = {"csrf": csrf, "preview": preview, "mode": "once", "decision": "none"}
     if share:
         form.update(decision="share", keep="0")
     status, headers, _ = agent.call(path, form=form, headers={"Sec-Fetch-Site": "same-origin"})
@@ -150,6 +141,30 @@ class SeparateDatabases(unittest.TestCase):
 
 
 class Trial(unittest.TestCase):
+    def test_idle_retirement_survives_a_reader_blocking_deletion(self):
+        with run(self.program) as agent:
+            token = authorize(agent.origin, basic("guide", register(agent))).token
+            body = {"key": fixture_key(), "request": TERMS}
+            self.assertEqual(post(agent, token, KEYED, body)[0], 201)
+            with closing(sqlite3.connect(agent.root / "openangel.sqlite")) as reader:
+                reader.execute("BEGIN")
+                deadline, = reader.execute("SELECT expires_at FROM trial_replies").fetchone()
+                agent.move(65)
+                time.sleep(5.5)
+                self.assertEqual(history(agent), ["requested"])
+                self.assertEqual(post(agent, token, KEYED, body)[0], 409)
+                agent.move(0)
+                self.assertEqual(post(agent, token, KEYED, body)[0], 409)
+                reader.rollback()
+                until = time.monotonic() + 3
+                while reader.execute("SELECT count(*) FROM trial_replies").fetchone()[0]:
+                    self.assertLess(time.monotonic(), until, "Idle cleanup did not resume")
+                    time.sleep(0.05)
+                self.assertEqual(reader.execute("SELECT retired_through FROM trial_clock").fetchone(),
+                                 (deadline,))
+            self.assertEqual(post(agent, token, KEYED, body)[0], 409)
+            self.assertEqual(history(agent), ["requested"])
+
     def test_issuer_clock_sets_the_retry_window(self):
         for skew in (-90, -35, -15, 0, 15, 35, 90):
             with self.subTest(issuer_offset=skew), run(self.program) as agent, relay(agent) as wire:
@@ -160,7 +175,6 @@ class Trial(unittest.TestCase):
                 self.assertEqual([row[2] for row in wire.requests], [201, 201])
                 self.assertTrue(wire.requests[0] == wire.requests[1])
                 self.assertEqual(history(agent), ["requested"])
-
 
     def test_capability_is_opt_in_and_unknown_alternatives_are_skipped(self):
         with run(self.program) as agent, relay(agent) as wire:
@@ -242,7 +256,8 @@ class Trial(unittest.TestCase):
                 changed = value + 1 if type(value) is int else value + " extra"
                 revised = {"key": body["key"], "request": {**TERMS, name: changed}}
                 self.assertEqual(post(agent, a, KEYED, revised)[0], 409)
-            reordered = {"request": dict(reversed(TERMS.items())), "key": body["key"]}
+            reordered = {"request": {**dict(reversed(TERMS.items())), "unknown": "ignored"},
+                         "key": body["key"]}
             self.assertTrue(post(agent, a, KEYED, reordered) == first)
             second = post(agent, b, KEYED, body)
             self.assertEqual(second[0], 201)

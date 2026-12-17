@@ -106,6 +106,7 @@ LEGACY_AGENT ?= target/debug/openangel-agent
 
 retry-check: export PYTHONPATH := conformance:sdks/python/src
 retry-check:
+	python3 -B -m unittest discover -s experiments/request-retry -v
 	"$(CARGO)" build --locked --bin openangel-agent
 	python3 -B experiments/request-retry/check.py "$(LEGACY_AGENT)" --legacy
 	"$(CARGO)" build --locked --bin openangel-agent --features request-retry --target-dir target/retry

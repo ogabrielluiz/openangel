@@ -6,6 +6,7 @@ use super::*;
 
 pub(super) struct Engine {
     data: DataDir,
+    pub(super) schedule: due::Schedule,
     clock: Arc<dyn Clock>,
     pub(super) ids: Arc<dyn IdSource>,
     changes: watch::Sender<()>,
@@ -15,6 +16,7 @@ impl Engine {
     pub(super) fn new(data: DataDir, clock: Arc<dyn Clock>, ids: Arc<dyn IdSource>) -> Self {
         Self {
             data,
+            schedule: due::Schedule::default(),
             clock,
             ids,
             changes: watch::Sender::new(()),
@@ -33,12 +35,10 @@ impl Engine {
         self.clock.as_ref()
     }
 
-    fn access(&self) -> rusqlite::Result<(MutexGuard<'_, Connection>, Timestamp)> {
+    pub(super) fn access(&self) -> rusqlite::Result<(MutexGuard<'_, Connection>, Timestamp)> {
         let mut conn = self.data.database.lock().expect("database mutex poisoned");
         let now = Timestamp::from_timestamp_millis(self.clock.now().timestamp_millis())
             .expect("clock returned an invalid timestamp");
-        #[cfg(feature = "request-retry")]
-        retry::expire(&conn, now)?;
         let due = due::items(&conn, now.timestamp_millis(), -1)?;
         if !due.is_empty() {
             self.commit(&mut conn, |tx| {
@@ -76,7 +76,7 @@ impl Engine {
         self.commit(&mut conn, |tx| change(tx, now))
     }
 
-    fn commit<T, E>(
+    pub(super) fn commit<T, E>(
         &self,
         conn: &mut Connection,
         change: impl FnOnce(&Transaction<'_>) -> std::result::Result<T, E>,
@@ -98,23 +98,13 @@ impl Engine {
     pub(super) async fn run_expirations(&self) -> rusqlite::Result<()> {
         let mut changes = self.changes();
         loop {
-            let next = {
-                let (conn, _) = self.access()?;
-                let next = due::items(&conn, i64::MAX, 1)?
-                    .into_iter()
-                    .next()
-                    .map(|(at, _)| at);
-                #[cfg(feature = "request-retry")]
-                let next = next.into_iter().chain(retry::next_expiry(&conn)?).min();
-                next
+            let wake = {
+                let (conn, now) = self.access()?;
+                self.schedule.next(&conn, now)?
             };
-            if let Some(at) = next {
-                tokio::select! {
-                    _ = changes.changed() => {}
-                    () = self.clock.wait_until(at) => {}
-                }
-            } else {
-                let _ = changes.changed().await;
+            tokio::select! {
+                _ = changes.changed() => {}
+                () = wake.wait(self.clock.as_ref()) => {}
             }
         }
     }

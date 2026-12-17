@@ -86,11 +86,16 @@ experimental build offers `["plain-0.2","retry-2"]` under that name in the token
 response. With no offer the company uses the ordinary route once. With a
 malformed offer or no supported profile it sends no terms. An older issuer
 could reject the extra form field. The Draft 6 Rust issuer accepts it.
+The prototype accepts positive whole seconds in either JSON spelling,
+including `3600` and `3600.0`.
 
 With `retry-2` the company sends `{"key": …, "request": …}` to
 `POST /openangel/experiments/retry-2/permissions`. A separate path keeps an
-older server from silently ignoring a key. The company retries once on a
-transport failure, using the same envelope. It renews a token at most once
+older server from silently ignoring a key. The company repeats the same
+envelope once when the Python SDK transport reports status zero. That
+includes a lost connection, an oversized reply and invalid JSON. A 201
+with valid JSON but no usable request object stops the attempt.
+The company renews a token at most once
 after 401 and stops if the selected profile changes. It never retries a 429
 automatically or falls back to the ordinary path after a keyed submission.
 
@@ -112,10 +117,18 @@ The [store](../../implementations/personal-agent/src/store/retry.rs) looks up a
 repeat before checking the cap. It commits the request, history and reply
 record together. The record holds the company ID, two hashes, the handle and
 two deadlines. One hash covers the key, the other covers the company, key and
-validated terms. This adds no second copy of the plaintext terms. Expiry
-removes the record. One timestamp survives to reject previously retired keys
-if the clock moves back. A clock setback can also reject fresh keys until
-time catches up.
+validated terms. This adds no second copy of the plaintext terms. A key
+stops working at its deadline even when the record cannot be removed yet.
+
+The personal agent schedules reply cleanup alongside its other deadlines.
+If a SQLite reader blocks deletion, the agent releases the store lock and
+tries again after 250 milliseconds or on the next store change. It remembers
+the pending cutoff in memory so a clock setback cannot make those replies
+usable in the meantime. Deletion and the update to the persistent retirement
+time commit together. A clock setback can also reject fresh keys until
+time catches up. A crash before that commit loses the pending cutoff. If
+the clock also rolls back, the restarted agent can only enforce the last
+committed retirement time.
 
 ## Whose clock starts the window?
 
