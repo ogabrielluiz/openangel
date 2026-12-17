@@ -25,6 +25,8 @@ make setup
 make vocabulary-check
 ```
 
+The repository also runs this comparison in `make check`.
+
 To see each local ID in case order, the totals and a breakdown by group, run
 `python3 -B experiments/vocabulary/compare.py --json`. This part needs only
 Python 3.11 or newer and Node.js 25 or newer.

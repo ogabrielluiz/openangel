@@ -200,6 +200,7 @@ check: check-tools
 	$(MAKE) test-personal-check
 	$(MAKE) registration-check
 	$(MAKE) sdk-check
+	$(MAKE) vocabulary-check
 	$(MAKE) https-lab-test
 	$(MAKE) check-docs
 	$(MAKE) check-schemas
