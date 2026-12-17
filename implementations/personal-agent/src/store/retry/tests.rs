@@ -60,15 +60,43 @@ fn only_a_committed_creation_changes_the_schedule() {
     assert!(!changes.has_changed().unwrap());
 }
 
+struct Fixed(Timestamp);
+impl Clock for Fixed {
+    fn now(&self) -> Timestamp {
+        self.0
+    }
+
+    fn wait_until(&self, at: Timestamp) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(tokio::time::sleep((at - self.now()).to_std().unwrap()))
+    }
+}
+
 #[test]
 fn reply_expiry_is_after_now_and_within_sixty_seconds() {
+    use crate::ports::RandomIds;
+
     let now = Timestamp::from_timestamp(1_800_000_000, 0).unwrap();
-    let until =
-        |seconds: i64| deadline(&format!("{}.{:032x}", now.timestamp() + seconds, 1)).unwrap();
-    assert!(!in_window(until(0), now));
-    assert!(in_window(until(1), now));
-    assert!(in_window(until(60), now));
-    assert!(!in_window(until(61), now));
+    let folder = tempfile::tempdir().unwrap();
+    let data = DataDir::open(folder.path(), &RandomIds).unwrap();
+    let store = Store::open(data, Arc::new(Fixed(now)), Arc::new(RandomIds));
+    let db = Connection::open(folder.path().join("openangel.sqlite")).unwrap();
+    db.execute_batch(
+        "INSERT INTO clients VALUES ('studio', 'Studio', X'00', 'https://studio.example/return');",
+    )
+    .unwrap();
+    let ask = |seconds: i64| {
+        let key = format!("{}.{:032x}", now.timestamp() + seconds, 1);
+        let studio = ClientId::parse("studio".into()).unwrap();
+        store.company().keyed_request(studio, &key, details())
+    };
+    assert!(ask(0).unwrap().is_none());
+    assert!(ask(1).unwrap().is_some());
+    assert!(ask(60).unwrap().is_some());
+    assert!(ask(61).unwrap().is_none());
+
+    db.execute_batch("DELETE FROM trial_clock").unwrap();
+    assert!(matches!(ask(60), Err(Failure::Internal)));
+    assert!(ask(61).unwrap().is_none());
 }
 
 #[test]
@@ -115,20 +143,6 @@ fn cleanup_preserves_the_connection_timeout_and_reports_non_lock_errors() {
 
 #[tokio::test(start_paused = true)]
 async fn contention_preserves_an_earlier_ordinary_deadline() {
-    struct Fixed(Timestamp);
-    impl Clock for Fixed {
-        fn now(&self) -> Timestamp {
-            self.0
-        }
-
-        fn wait_until(
-            &self,
-            at: Timestamp,
-        ) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
-            Box::pin(tokio::time::sleep((at - self.now()).to_std().unwrap()))
-        }
-    }
-
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = Connection::open(file.path()).unwrap();
     initialize(&mut db, Database::Empty).unwrap();

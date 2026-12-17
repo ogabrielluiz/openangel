@@ -25,10 +25,6 @@ fn deadline(key: &str) -> Option<Timestamp> {
     Timestamp::from_timestamp(seconds.parse().ok()?, 0)
 }
 
-fn in_window(expires: Timestamp, now: Timestamp) -> bool {
-    now < expires && expires <= now + chrono::TimeDelta::seconds(60)
-}
-
 fn next_expiry(conn: &Connection) -> rusqlite::Result<Option<Timestamp>> {
     conn.query_row("SELECT MIN(expires_at) FROM trial_replies", [], |row| {
         Ok(row.get::<_, Option<Millis>>(0)?.map(|m| m.0))
@@ -113,6 +109,9 @@ impl CompanyStore {
             return Ok(None);
         };
         let (mut conn, now) = self.0.access()?;
+        if expires > now + chrono::TimeDelta::seconds(60) {
+            return Ok(None);
+        }
         let retirement = &self.0.schedule.replies;
         if retirement.pending(expires) {
             return Ok(None);
@@ -138,11 +137,8 @@ impl CompanyStore {
                 },
             )
             .optional()?;
-        if !in_window(expires, now) {
-            if expires <= now
-                && saved.is_some()
-                && matches!(retirement.maintain(&conn, now), Cleanup::Deferred)
-            {
+        if expires <= now {
+            if saved.is_some() && matches!(retirement.maintain(&conn, now), Cleanup::Deferred) {
                 self.0.notify_change();
             }
             return Ok(None);
