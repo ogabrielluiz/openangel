@@ -13,7 +13,7 @@ Each entry says who has to act on it:
 
 ## Unreleased
 
-- **No action.** A [two-app example](demo/suggestions/README.md) tests how Parks and a council use the same suggestion. Run `make suggestion-check` to catch a lookup that treats a suggestion as a vote.
+- **No action.** A [two-app example](demo/suggestions/README.md) tests how Parks and a council use the same suggestion. Run `make suggestion-check` to catch a lookup that treats a suggestion as a vote. The Python [Reading Room](sdks/examples/reading_room.py) now starts on loopback without a reverse hostname lookup.
 
 - **No action.** The [first-check guide](docs/implement.md) shows how to test a new company or personal agent against a working peer. If the checker cannot launch a program, it now names the agent that failed to start.
 

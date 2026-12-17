@@ -89,6 +89,7 @@ sdk-check: suggestion-check
 	pnpm --dir sdks/typescript test
 	pnpm --dir sdks/typescript exec tsc -p ../../demo/https/tsconfig.json
 	PYTHONPATH=sdks/python/src python3 -B -m unittest discover -s sdks/python/tests -v
+	PYTHONPATH=sdks/python/src python3 -B -m unittest discover -s sdks/examples -v
 	python3 -B conformance/sdk_check.py
 
 https-lab-test:

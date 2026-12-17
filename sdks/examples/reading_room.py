@@ -8,8 +8,9 @@ import secrets
 import socket
 import sys
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from socketserver import ThreadingTCPServer
 
 from openangel import OpenAngel, OpenAngelError
 
@@ -19,12 +20,14 @@ CSS = (HERE / "room.css").read_bytes()
 CONFIG = json.loads((HERE / "stories.json").read_bytes())
 
 
-class Room(ThreadingHTTPServer):
+class Room(ThreadingTCPServer):
     address_family = socket.AF_INET6
+    allow_reuse_address = True
+    daemon_threads = True
 
     def __init__(self, issuer, directory, port):
         super().__init__(("::1", port), Page)
-        self.host = f"[::1]:{self.server_port}"
+        self.host = f"[::1]:{self.server_address[1]}"
         self.origin = "http://" + self.host
         self.app = OpenAngel(issuer, self.origin + "/return")
         self.session = secrets.token_urlsafe(24)
