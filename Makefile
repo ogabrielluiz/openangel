@@ -72,6 +72,17 @@ endif
 test-personal-check:
 	python3 -B -m unittest discover -s conformance -p test_personal_check.py -v
 
+.PHONY: vocabulary-check
+
+vocabulary-check: export PYTHONPATH := conformance:sdks/python/src
+vocabulary-check: check-tools
+	"$(CARGO)" build --locked --bin openangel-agent
+	pnpm --dir sdks/typescript run build
+	python3 -B -m unittest discover -s experiments/vocabulary -v
+	node --test experiments/vocabulary/forum.test.mjs
+	python3 -B experiments/vocabulary/compare.py
+	python3 -B experiments/vocabulary/sdk_check.py
+
 .PHONY: sdk-build sdk-check sdk-demo sdk-browser-check https-lab-test
 
 sdk-build:
