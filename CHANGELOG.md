@@ -13,7 +13,11 @@ Each entry says who has to act on it:
 
 ## Unreleased
 
+- **No action.** A [two-app example](demo/suggestions/README.md) tests how Parks and a council use the same suggestion. Run `make suggestion-check` to catch a lookup that treats a suggestion as a vote. The Python [Reading Room](sdks/examples/reading_room.py) now starts on loopback without a reverse hostname lookup.
+
 - **No action.** The [first-check guide](docs/implement.md) shows how to test a new company or personal agent against a working peer. If the checker cannot launch a program, it now names the agent that failed to start.
+
+- **No action.** A [Decidim example](demo/decidim/README.md) uses a resident’s answer to find a public proposal. Run `make decidim-check` with Docker to verify that proposals, votes and likes stay unchanged. CI exercises the guide with a sample catalog.
 
 - **No action.** CI now runs [the full interoperability suite](conformance/README.md) on pull requests and pushes to `main`. The [proposal process](proposals/README.md#evidence-before-acceptance) requires implementation and interoperability evidence before acceptance. New [issue forms](https://github.com/ogabrielluiz/openangel/issues/new/choose), [review guidance](CONTRIBUTING.md) and [design principles](docs/design-principles.md) explain how to contribute.
 

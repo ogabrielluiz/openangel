@@ -15,6 +15,52 @@ pub(super) enum DueItem {
     ShareOnce(PermissionId),
 }
 
+#[derive(Default)]
+pub(super) struct Schedule {
+    #[cfg(feature = "request-retry")]
+    pub(super) replies: retry::Retirement,
+}
+
+pub(super) enum Wake {
+    At(Timestamp),
+    OnChange,
+    #[cfg(feature = "request-retry")]
+    Retry(Option<Timestamp>),
+}
+
+impl Wake {
+    pub(super) async fn wait(self, clock: &dyn Clock) {
+        match self {
+            Self::At(at) => clock.wait_until(at).await,
+            Self::OnChange => std::future::pending().await,
+            #[cfg(feature = "request-retry")]
+            Self::Retry(ordinary) => {
+                let delay = std::time::Duration::from_millis(250);
+                if let Some(at) = ordinary {
+                    let _ = tokio::time::timeout(delay, clock.wait_until(at)).await;
+                } else {
+                    tokio::time::sleep(delay).await;
+                }
+            }
+        }
+    }
+}
+
+impl Schedule {
+    pub(super) fn advance(&self, conn: &Connection, _now: Timestamp) -> rusqlite::Result<Wake> {
+        let next = items(conn, i64::MAX, 1)?
+            .into_iter()
+            .next()
+            .map(|(at, _)| at);
+        #[cfg(feature = "request-retry")]
+        let next = match self.replies.maintain(conn, _now) {
+            retry::Cleanup::Done(expiry) => next.into_iter().chain(expiry).min(),
+            retry::Cleanup::Deferred => return Ok(Wake::Retry(next)),
+        };
+        Ok(next.map_or(Wake::OnChange, Wake::At))
+    }
+}
+
 pub(super) fn items(
     conn: &Connection,
     through_millis: i64,

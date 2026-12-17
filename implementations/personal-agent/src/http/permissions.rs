@@ -15,15 +15,17 @@ use crate::{
 };
 
 pub(super) fn router(store: CompanyStore) -> Router {
-    Router::new()
+    let router = Router::new()
         .route("/openangel/permissions", post(ask))
         .route(
             "/openangel/permissions/{id}",
             get(read).head(|| async {
                 ProblemError::generic(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed.")
             }),
-        )
-        .with_state(store)
+        );
+    #[cfg(feature = "request-retry")]
+    let router = router.route("/openangel/experiments/retry-2/permissions", post(retry));
+    router.with_state(store)
 }
 
 #[derive(Deserialize)]
@@ -62,12 +64,43 @@ async fn ask(
     request: HttpRequest,
 ) -> Result<Response, ProblemError> {
     let client = store.authenticate(&bearer(request.headers())?)?;
-    let invalid_body = || {
-        ProblemError::generic(
-            StatusCode::BAD_REQUEST,
-            "Expected a JSON object with the request members.",
-        )
-    };
+    let body: RequestBody = parse_body(request).await?;
+    let request = store.create_request(client, validate(body)?)?;
+    Ok(created(&request.id, request.decide_by))
+}
+
+#[cfg(feature = "request-retry")]
+async fn retry(
+    State(store): State<CompanyStore>,
+    request: HttpRequest,
+) -> Result<Response, ProblemError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Keyed {
+        key: String,
+        request: Box<serde_json::value::RawValue>,
+    }
+    let client = store.authenticate(&bearer(request.headers())?)?;
+    let body: Keyed = parse_body(request).await?;
+    let terms = json_object(body.request.get().as_bytes()).ok_or_else(invalid_body)?;
+    let (id, decide_by) = store
+        .keyed_request(client, &body.key, validate(terms)?)?
+        .ok_or_else(|| {
+            ProblemError::generic(StatusCode::CONFLICT, "Cannot reuse this request key.")
+        })?;
+    Ok(created(&id, decide_by))
+}
+
+fn invalid_body() -> ProblemError {
+    ProblemError::generic(
+        StatusCode::BAD_REQUEST,
+        "Expected a JSON object with the request members.",
+    )
+}
+
+async fn parse_body<T: serde::de::DeserializeOwned>(
+    request: HttpRequest,
+) -> Result<T, ProblemError> {
     let bytes = super::read_body(request, |kind| kind.essence_str() == "application/json")
         .await
         .map_err(|error| match error {
@@ -77,19 +110,23 @@ async fn ask(
             ),
             super::BodyError::Unreadable => invalid_body(),
         })?;
-    let body: RequestBody = json_object(&bytes).ok_or_else(invalid_body)?;
-    let details = body.validate().ok_or_else(|| {
-        ProblemError::generic(StatusCode::BAD_REQUEST, "Invalid request members.")
-    })?;
-    let request = store.create_request(client, details)?;
-    Ok((
+    json_object(&bytes).ok_or_else(invalid_body)
+}
+
+fn validate(body: RequestBody) -> Result<RequestDetails, ProblemError> {
+    body.validate()
+        .ok_or_else(|| ProblemError::generic(StatusCode::BAD_REQUEST, "Invalid request members."))
+}
+
+fn created(id: &RequestId, decide_by: Timestamp) -> Response {
+    (
         StatusCode::CREATED,
         Json(Requested {
-            request: &request.id,
-            decide_by: request.decide_by,
+            request: id,
+            decide_by,
         }),
     )
-        .into_response())
+        .into_response()
 }
 
 async fn read(

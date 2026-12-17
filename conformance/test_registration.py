@@ -2,6 +2,8 @@
 
 import base64
 import secrets
+import subprocess
+import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -9,7 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from registration_fixture import local_agent
+from registration_fixture import local_agent, wait_for_port
 
 START = "/openangel/registrations"
 PAGE = "/openangel/register/"
@@ -21,6 +23,30 @@ START_BODY = {"returnAddress": RETURN, "codeChallenge": CHALLENGE}
 
 def exchange_path(handle):
     return START + "/" + handle + "/exchange"
+
+
+class Startup(unittest.TestCase):
+    def test_exit_reports_the_cause_without_repeating_stderr(self):
+        for detail, category in (
+            ("data directory SECRET is in use", "directory in use"),
+            ("database is locked SECRET", "database locked"),
+            ("AddrInUse SECRET", "address in use"),
+        ):
+            with self.subTest(category=category):
+                code = f"import sys; print({detail!r}, file=sys.stderr); sys.exit(17)"
+                with subprocess.Popen([sys.executable, "-c", code], stderr=subprocess.PIPE) as proc:
+                    with self.assertRaisesRegex(AssertionError, f"exit 17.*{category}") as error:
+                        wait_for_port(proc)
+                    self.assertNotIn("SECRET", str(error.exception))
+
+    def test_no_readiness_before_the_deadline(self):
+        with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"],
+                              stderr=subprocess.PIPE) as proc:
+            try:
+                with self.assertRaisesRegex(AssertionError, "timed out"):
+                    wait_for_port(proc, timeout=0.05)
+            finally:
+                proc.terminate()
 
 
 class Registration(unittest.TestCase):

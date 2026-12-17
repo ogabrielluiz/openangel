@@ -26,6 +26,8 @@ pub(super) fn router(tokens: TokenStore) -> Router {
 #[derive(Deserialize)]
 struct TokenForm {
     grant_type: String,
+    #[cfg(feature = "request-retry")]
+    openangel_request_profiles: Option<String>,
 }
 
 async fn token(
@@ -48,11 +50,14 @@ async fn token(
         return Err(TokenFailure::UnsupportedFlow);
     }
     let (token, expires_in) = tokens.mint(&client)?;
-    Ok((
-        [(header::PRAGMA, "no-cache")],
-        Json(TokenResponse::new(&token, expires_in)),
-    )
-        .into_response())
+    let reply = TokenResponse::new(&token, expires_in);
+    #[cfg(feature = "request-retry")]
+    let reply = if form.openangel_request_profiles.as_deref() == Some("1") {
+        reply.with_request_profiles(tokens.retry_prefix())
+    } else {
+        reply
+    };
+    Ok(([(header::PRAGMA, "no-cache")], Json(reply)).into_response())
 }
 
 fn is_form(headers: &HeaderMap) -> bool {

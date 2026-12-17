@@ -10,7 +10,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -154,25 +153,16 @@ class App:
 
 
 def decide(agent, url, *, register=False, approve=True):
-    end = time.monotonic() + 5
-    while True:
-        path, html, csrf = agent.page(url)
-        form = {"csrf": csrf}
-        if register:
-            require(path.startswith("/openangel/register/"), "Expected app registration.")
-            form.update(registration=path.split("/")[-1], decision="register" if approve else "decline")
-            break
-        require(path.startswith("/openangel/connect/"), "Expected a separate permission question.")
-        preview = re.search(r'name="preview" value="([^"]+)"', html)
-        if preview:
-            require(ACCOUNT in html and INITIAL in html and OMITTED in html, "The consent details changed.")
-            first = re.search(r'name="keep" value="(\d+)"', html)
-            form.update(
-                preview=preview[1], keep=first[1], mode="current", decision="share" if approve else "none"
-            )
-            break
-        require(time.monotonic() < end, "No preview arrived.")
-        time.sleep(0.025)
+    if register:
+        path, _, csrf = agent.page(url)
+        require(path.startswith("/openangel/register/"), "Expected app registration.")
+        form = {"csrf": csrf, "registration": path.split("/")[-1], "decision": "register" if approve else "decline"}
+    else:
+        path, html, csrf, preview = agent.preview(url)
+        require(ACCOUNT in html and INITIAL in html and OMITTED in html, "The consent details changed.")
+        first = re.search(r'name="keep" value="(\d+)"', html)
+        form = {"csrf": csrf, "preview": preview, "keep": first[1],
+                "mode": "current", "decision": "share" if approve else "none"}
     status, headers, _ = agent.call(path, form=form, headers={"Sec-Fetch-Site": "same-origin"})
     require(status == 200 and headers.get("Refresh", "").startswith("0; url="), "Owner decision failed.")
     return headers["Refresh"][7:]

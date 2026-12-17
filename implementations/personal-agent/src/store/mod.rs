@@ -10,6 +10,8 @@ mod refresh;
 mod registration;
 pub(crate) use registration::Registrations;
 mod requests;
+#[cfg(feature = "request-retry")]
+mod retry;
 mod rows;
 mod session;
 pub(crate) use session::{Change, SESSION_LIFETIME, Session, clear_sessions};
@@ -78,12 +80,19 @@ impl Store {
     }
 }
 
-const SCHEMA_VERSION: i64 = 20;
+const BASE_SCHEMA_VERSION: i64 = 20;
+#[cfg(not(feature = "request-retry"))]
+const SCHEMA_VERSION: i64 = BASE_SCHEMA_VERSION;
+#[cfg(feature = "request-retry")]
+const SCHEMA_VERSION: i64 = BASE_SCHEMA_VERSION * 10 + 3;
 
 const UNSUPPORTED_DATABASE: &str =
     "Unsupported OpenAngel database format. Use a new data directory and approve new permissions.";
 
+#[cfg(not(feature = "request-retry"))]
 const SCHEMA: &str = include_str!("schema.sql");
+#[cfg(feature = "request-retry")]
+const SCHEMA: &str = concat!(include_str!("schema.sql"), include_str!("retry.sql"));
 
 pub(crate) enum Database {
     Empty,
