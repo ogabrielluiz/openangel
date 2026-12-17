@@ -1,5 +1,7 @@
 # Demo
 
+The [public square example](suggestions/README.md) gives two apps the same approved sentence. Run `make suggestion-check` after `make setup` to see how each app uses it and what disappears when sharing stops.
+
 The [private HTTPS exercise](https/README.md) runs one personal agent and two apps across machines. It includes separate approvals, a real outage and an unattended test. Run `make https-lab-test` for the offline checks.
 
 The [Decidim example](decidim/README.md) finds a shaded bench without voting for it. Run `make decidim-check` with Docker to inspect the proposals, votes and likes in PostgreSQL, or `make decidim-test` for the same lookup using a sample catalog.
