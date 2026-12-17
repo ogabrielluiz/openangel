@@ -168,6 +168,17 @@ claude-server:
 test-claude-server:
 	python3 -B -m unittest discover -s demo -p test_claude_server.py -v
 
+.PHONY: vocabulary-check
+
+vocabulary-check: export PYTHONPATH := conformance:sdks/python/src
+vocabulary-check: check-tools
+	"$(CARGO)" build --locked --bin openangel-agent
+	pnpm --dir sdks/typescript run build
+	python3 -B -m unittest discover -s experiments/vocabulary -v
+	node --test experiments/vocabulary/forum.test.mjs
+	python3 -B experiments/vocabulary/compare.py
+	python3 -B experiments/vocabulary/sdk_check.py
+
 .PHONY: demo-check
 
 demo-check:
@@ -216,6 +227,7 @@ check: check-tools
 	$(MAKE) retry-check
 	$(MAKE) registration-check
 	$(MAKE) sdk-check
+	$(MAKE) vocabulary-check
 	$(MAKE) https-lab-test
 	$(MAKE) decidim-test
 	$(MAKE) check-docs
