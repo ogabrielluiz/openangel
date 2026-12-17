@@ -7,6 +7,7 @@ import re
 import selectors
 import subprocess
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
@@ -62,16 +63,57 @@ class LocalAgent:
             raise AssertionError(f"approval page returned {status}")
         return target.path, html, re.search('name="csrf" value="([^"]+)"', html)[1]
 
+    def preview(self, url):
+        until = time.monotonic() + 5
+        while True:
+            path, page, csrf = self.page(url)
+            if not path.startswith("/openangel/connect/"):
+                raise AssertionError("Expected a separate permission question")
+            preview = re.search(r'name="preview" value="([^"]+)"', page)
+            if preview:
+                return path, page, csrf, preview[1]
+            if time.monotonic() >= until:
+                raise AssertionError("No preview arrived")
+            time.sleep(0.025)
+
     def move(self, seconds):
         (self.root / "offset").write_text(str(seconds))
 
 
+def wait_for_port(proc, timeout=5):
+    deadline = time.monotonic() + timeout
+    tail = b""
+    with selectors.DefaultSelector() as selector:
+        selector.register(proc.stderr, selectors.EVENT_READ)
+        while (left := deadline - time.monotonic()) > 0 and selector.select(left):
+            block = os.read(proc.stderr.fileno(), 4096)
+            if not block:
+                try:
+                    code = proc.wait(timeout=max(0, deadline - time.monotonic()))
+                except subprocess.TimeoutExpired:
+                    break
+                causes = (
+                    (b"is in use", "directory in use"),
+                    (b"database is locked", "database locked"),
+                    (b"databasebusy", "database locked"),
+                    (b"addrinuse", "address in use"),
+                    (b"sqlite", "database error"),
+                )
+                reason = next((label for match, label in causes if match in tail.lower()), "startup failed")
+                raise AssertionError(f"Personal agent exit {code} ({reason})")
+            tail = (tail + block)[-8192:]
+            match = re.search(rb"Listening on 127[.]0[.]0[.]1:(\d+)\r?\n", tail)
+            if match:
+                return int(match[1])
+    raise AssertionError(f"Personal agent timed out after {timeout} seconds")
+
+
 @contextmanager
-def local_agent(enabled=True, *, directory=None, extra=()):
+def local_agent(enabled=True, *, directory=None, extra=(), program=ROOT / "target/debug/openangel-agent"):
     with tempfile.TemporaryDirectory(prefix="openangel-registration-") as temp:
         root = Path(directory or temp)
         command = [
-            str(ROOT / "target/debug/openangel-agent"),
+            str(program),
             "serve",
             "--listen",
             "127.0.0.1:0",
@@ -86,19 +128,7 @@ def local_agent(enabled=True, *, directory=None, extra=()):
         env = {k: v for k, v in os.environ.items() if k != "OPENANGEL_TEST_ACTIONS"}
         proc = subprocess.Popen(command, stderr=subprocess.PIPE, stdout=subprocess.DEVNULL, env=env)
         try:
-            with selectors.DefaultSelector() as selector:
-                selector.register(proc.stderr, selectors.EVENT_READ)
-                captured = b""
-                while selector.select(timeout=5):
-                    block = os.read(proc.stderr.fileno(), 4096)
-                    if not block:
-                        break
-                    captured += block
-                    match = re.search(rb"Listening on 127[.]0[.]0[.]1:(\d+)\r?\n", captured)
-                    if match:
-                        yield LocalAgent(root, int(match[1]))
-                        return
-                raise AssertionError("the personal agent did not start with the selected options")
+            yield LocalAgent(root, wait_for_port(proc))
         finally:
             if proc.poll() is None:
                 proc.terminate()

@@ -115,6 +115,18 @@ sdk-demo: sdk-build
 	"$(CARGO)" build --bin openangel-agent
 	python3 -B conformance/sdk_check.py --demo "$(SDK)"
 
+.PHONY: retry-check
+LEGACY_AGENT ?= target/debug/openangel-agent
+
+retry-check: export PYTHONPATH := conformance:sdks/python/src
+retry-check:
+	python3 -B -m unittest discover -s experiments/request-retry -v
+	"$(CARGO)" build --locked --bin openangel-agent
+	python3 -B experiments/request-retry/check.py "$(LEGACY_AGENT)" --legacy
+	"$(CARGO)" build --locked --bin openangel-agent --features request-retry --target-dir target/retry
+	"$(CARGO)" test --locked -p openangel-agent --lib --features request-retry --target-dir target/retry
+	python3 -B experiments/request-retry/check.py target/retry/debug/openangel-agent --plain target/debug/openangel-agent
+
 .PHONY: serve
 
 DATA_DIR ?= data
@@ -201,6 +213,7 @@ check: check-tools
 	$(MAKE) deletion-check
 	$(MAKE) test-claude-server
 	$(MAKE) test-personal-check
+	$(MAKE) retry-check
 	$(MAKE) registration-check
 	$(MAKE) sdk-check
 	$(MAKE) https-lab-test

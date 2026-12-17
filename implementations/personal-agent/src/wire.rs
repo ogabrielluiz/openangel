@@ -42,11 +42,21 @@ impl<'a> PermissionResponse<'a> {
     }
 }
 
+#[cfg(feature = "request-retry")]
+#[derive(Serialize)]
+struct RequestOffer {
+    openangel_request_profiles: [&'static str; 2],
+    openangel_retry_prefix: String,
+}
+
 #[derive(Serialize)]
 pub(crate) struct TokenResponse<'a> {
     access_token: &'a str,
     token_type: &'static str,
     expires_in: i64,
+    #[cfg(feature = "request-retry")]
+    #[serde(flatten)]
+    offer: Option<RequestOffer>,
 }
 
 impl<'a> TokenResponse<'a> {
@@ -55,7 +65,18 @@ impl<'a> TokenResponse<'a> {
             access_token: &token.0,
             token_type: "Bearer",
             expires_in,
+            #[cfg(feature = "request-retry")]
+            offer: None,
         }
+    }
+
+    #[cfg(feature = "request-retry")]
+    pub(crate) fn with_request_profiles(mut self, prefix: String) -> Self {
+        self.offer = Some(RequestOffer {
+            openangel_request_profiles: ["plain-0.2", "retry-2"],
+            openangel_retry_prefix: prefix,
+        });
+        self
     }
 }
 
