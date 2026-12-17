@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 
+[features]
+request-retry = []
+
 [dependencies]
 axum = "0.8.9"
 base64 = "0.23.1"

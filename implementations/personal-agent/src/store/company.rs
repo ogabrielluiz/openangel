@@ -41,24 +41,33 @@ impl CompanyStore {
         client: ClientId,
         details: RequestDetails,
     ) -> Result<Request> {
-        self.0.write(|tx, now| {
-            let open: i64 = tx.query_row(
-                "SELECT COUNT(*) AS open_count FROM open_requests WHERE client_id = ?1",
-                [&client],
-                |row| stored(row, "open_count"),
-            )?;
-            if open >= MAX_OPEN_REQUESTS {
-                return Err(Failure::TooManyOpenRequests);
-            }
-            let request = Request {
-                id: RequestId::generated(self.0.ids.opaque()),
-                company: load_company(tx, &client)?.ok_or(Failure::Internal)?,
-                details,
-                decide_by: now + DECISION_WINDOW,
-            };
-            insert_request(tx, &request, now)?;
-            Ok(request)
-        })
+        self.0
+            .write(|tx, now| self.new_request(tx, now, &client, details))
+    }
+
+    pub(super) fn new_request(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        now: Timestamp,
+        client: &ClientId,
+        details: RequestDetails,
+    ) -> Result<Request> {
+        let open: i64 = tx.query_row(
+            "SELECT COUNT(*) AS open_count FROM open_requests WHERE client_id = ?1",
+            [client],
+            |row| stored(row, "open_count"),
+        )?;
+        if open >= MAX_OPEN_REQUESTS {
+            return Err(Failure::TooManyOpenRequests);
+        }
+        let request = Request {
+            id: RequestId::generated(self.0.ids.opaque()),
+            company: load_company(tx, client)?.ok_or(Failure::Internal)?,
+            details,
+            decide_by: now + DECISION_WINDOW,
+        };
+        insert_request(tx, &request, now)?;
+        Ok(request)
     }
 
     pub(crate) fn authenticate(&self, token: &AccessToken) -> Result<ClientId> {

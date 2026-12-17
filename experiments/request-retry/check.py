@@ -2,10 +2,13 @@
 
 import argparse
 import re
+import sqlite3
 import tempfile
+import threading
 import time
 import unittest
-from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -115,8 +118,39 @@ class OlderPeer(unittest.TestCase):
             self.assertEqual(start(wire.origin, credentials, TERMS)[0], "open")
             self.assertEqual(history(agent), ["requested", "requested"])
 
+    def test_old_server_with_a_false_offer_does_not_get_a_plain_fallback(self):
+        with run(self.program) as agent, relay(agent) as wire:
+            wire.offers = [["retry-1"]]
+            self.assertEqual(start(wire.origin, basic("guide", register(agent)), TERMS), ("stopped", None))
+            self.assertEqual([(r[0], r[2]) for r in wire.requests], [(KEYED, 404)])
+            self.assertFalse(history(agent))
+
 
 class Trial(unittest.TestCase):
+    def test_limit_refusal_does_not_reserve_a_key(self):
+        with run(self.program) as agent, relay(agent) as wire:
+            credentials = basic("guide", register(agent))
+            _, token = authorize(agent.origin, credentials)
+            requests = [post(agent, token)[1] for _ in range(5)]
+            self.assertEqual(start(wire.origin, credentials, TERMS), ("stopped", None))
+            self.assertEqual([r[2] for r in wire.requests], [429])
+            decide(agent, requests[0]["request"], False)
+            self.assertEqual(post(agent, token, KEYED, wire.requests[0][1])[0], 201)
+            self.assertEqual(history(agent).count("requested"), 6)
+
+    def test_storage_error_cannot_orphan_a_request(self):
+        with run(self.program) as agent, closing(sqlite3.connect(agent.root / "openangel.sqlite")) as db:
+            _, token = authorize(agent.origin, basic("guide", register(agent)))
+            body = {"key": key(), "request": TERMS}
+            db.execute("""CREATE TRIGGER fail_save BEFORE INSERT ON trial_replies
+                          BEGIN SELECT RAISE(ABORT, 'forced failure'); END""")
+            self.assertEqual(post(agent, token, KEYED, body)[0], 500)
+            self.assertFalse(history(agent))
+            self.assertEqual(db.execute("SELECT count(*) FROM open_requests").fetchone(), (0,))
+            db.execute("DROP TRIGGER fail_save")
+            self.assertEqual(post(agent, token, KEYED, body)[0], 201)
+            self.assertEqual(history(agent), ["requested"])
+
     def test_lost_reply_at_the_limit(self):
         with run(self.program) as agent, relay(agent) as wire:
             credentials = basic("guide", register(agent))
@@ -142,6 +176,114 @@ class Trial(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual(response["answer"]["text"], ANSWER)
             self.assertEqual(len(agent.call("/owner/permissions", owner=True)[2]["permissions"]), 1)
+
+    def test_replay_cannot_change_the_terms_or_cross_companies(self):
+        with run(self.program) as agent:
+            _, a = authorize(agent.origin, basic("guide", register(agent)))
+            _, b = authorize(agent.origin, basic("forum", register(agent, "forum")))
+            body = {"key": key(), "request": TERMS}
+            first = post(agent, a, KEYED, body)
+            self.assertEqual(first[0], 201)
+            for name, value in TERMS.items():
+                changed = value + 1 if type(value) is int else value + " extra"
+                revised = {"key": body["key"], "request": {**TERMS, name: changed}}
+                self.assertEqual(post(agent, a, KEYED, revised)[0], 409)
+            reordered = {"request": dict(reversed(TERMS.items())), "key": body["key"]}
+            self.assertTrue(post(agent, a, KEYED, reordered) == first)
+            second = post(agent, b, KEYED, body)
+            self.assertEqual(second[0], 201)
+            self.assertNotEqual(first[1]["request"], second[1]["request"])
+            self.assertEqual(history(agent), ["requested"] * 2)
+
+    def test_overlapping_retries_and_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with run(self.program, folder) as agent:
+                secret = register(agent)
+                _, token = authorize(agent.origin, basic("guide", secret))
+                body = {"key": key(), "request": TERMS}
+                gate = threading.Barrier(8, timeout=5)
+
+                def repeat():
+                    gate.wait()
+                    return post(agent, token, KEYED, body)
+
+                with ThreadPoolExecutor(max_workers=8) as pool:
+                    results = [pool.submit(repeat) for _ in range(8)]
+                    replies = [future.result() for future in results]
+                self.assertEqual(replies[0][0], 201)
+                self.assertTrue(all(reply == replies[0] for reply in replies))
+                self.assertEqual(history(agent), ["requested"])
+            with run(self.program, folder) as restarted:
+                _, token = authorize(restarted.origin, basic("guide", secret))
+                self.assertTrue(post(restarted, token, KEYED, body) == replies[0])
+                self.assertEqual(history(restarted), ["requested"])
+
+    def test_replay_after_a_decision_neither_reopens_nor_discloses_it(self):
+        with run(self.program) as agent:
+            _, token = authorize(agent.origin, basic("guide", register(agent)))
+            for share in (False, True):
+                body = {"key": key(), "request": TERMS}
+                first = post(agent, token, KEYED, body)
+                self.assertEqual(first[0], 201)
+                self.assertEqual(set(first[1]), {"request", "decideBy"})
+                handle = first[1]["request"]
+                decide(agent, handle, share)
+                before = history(agent)
+                self.assertTrue(post(agent, token, KEYED, body) == first)
+                self.assertEqual(agent.call("/openangel/connect/" + handle)[0], 404)
+                self.assertEqual(history(agent), before)
+                self.assertEqual(len(agent.call("/owner/permissions", owner=True)[2]["permissions"]), int(share))
+
+    def test_expired_and_malformed_keys_leave_no_new_request(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with run(self.program, folder) as agent:
+                _, token = authorize(agent.origin, basic("guide", register(agent)))
+                nonce = key().split(".")[1]
+                now = int(time.time())
+                for invalid in ("", nonce, f"{now - 1}.{nonce}", f"{now + 120}.{nonce}",
+                                f"{now + 20}.ABC", f"{now + 20}.{nonce}0"):
+                    self.assertEqual(post(agent, token, KEYED, {"key": invalid, "request": TERMS})[0], 409)
+                self.assertEqual(post(agent, token, KEYED, TERMS)[0], 400)
+                self.assertEqual(post(agent, token, KEYED, {"key": key(), "request": {}})[0], 400)
+                body = {"key": key(), "request": TERMS}
+                self.assertEqual(post(agent, token, KEYED, body)[0], 201)
+                agent.move(65)
+                self.assertEqual(post(agent, token, KEYED, body)[0], 409)
+                self.assertEqual(history(agent), ["requested"])
+            with closing(sqlite3.connect(Path(folder) / "openangel.sqlite")) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM trial_replies").fetchone(), (0,))
+                self.assertEqual(db.execute("SELECT count(*) FROM open_requests").fetchone(), (1,))
+
+    def test_unauthorized_then_lost_reuses_the_key_once(self):
+        with run(self.program) as agent, relay(agent) as wire:
+            wire.reject = True
+            wire.drop = 1
+            outcome, _ = start(wire.origin, basic("guide", register(agent)), TERMS)
+            self.assertEqual(outcome, "open")
+            self.assertEqual(wire.tokens, 2)
+            self.assertEqual([r[2] for r in wire.requests], [401, 201, 201])
+            self.assertEqual(len({r[1]["key"] for r in wire.requests}), 1)
+            self.assertEqual(history(agent), ["requested"])
+
+    def test_unknown_profile_or_downgrade_stops_before_sending_terms_again(self):
+        with run(self.program) as agent, relay(agent) as wire:
+            credentials = basic("guide", register(agent))
+            for invalid in ([], ["future"], None, "retry-1", ["retry-1", 2]):
+                wire.offers = [invalid]
+                self.assertEqual(start(wire.origin, credentials, TERMS), ("incompatible", None))
+                self.assertFalse(wire.requests)
+            wire.offers = [["retry-1"], ["plain-0.2"]]
+            wire.reject = True
+            self.assertEqual(start(wire.origin, credentials, TERMS), ("incompatible", None))
+            self.assertEqual([(r[0], r[2]) for r in wire.requests], [(KEYED, 401)])
+            self.assertFalse(history(agent))
+
+    def test_two_lost_replies_stop_after_one_retry(self):
+        with run(self.program) as agent, relay(agent) as wire:
+            wire.drop = 2
+            self.assertEqual(start(wire.origin, basic("guide", register(agent)), TERMS), ("stopped", None))
+            self.assertEqual([r[2] for r in wire.requests], [201, 201])
+            self.assertEqual(history(agent), ["requested"])
 
 
 if __name__ == "__main__":

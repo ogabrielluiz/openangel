@@ -37,6 +37,8 @@ impl Engine {
         let mut conn = self.data.database.lock().expect("database mutex poisoned");
         let now = Timestamp::from_timestamp_millis(self.clock.now().timestamp_millis())
             .expect("clock returned an invalid timestamp");
+        #[cfg(feature = "request-retry")]
+        retry::expire(&conn, now)?;
         let due = due::items(&conn, now.timestamp_millis(), -1)?;
         if !due.is_empty() {
             self.commit(&mut conn, |tx| {
@@ -98,9 +100,15 @@ impl Engine {
         loop {
             let next = {
                 let (conn, _) = self.access()?;
-                due::items(&conn, i64::MAX, 1)?.into_iter().next()
+                let next = due::items(&conn, i64::MAX, 1)?
+                    .into_iter()
+                    .next()
+                    .map(|(at, _)| at);
+                #[cfg(feature = "request-retry")]
+                let next = next.into_iter().chain(retry::next_expiry(&conn)?).min();
+                next
             };
-            if let Some((at, _)) = next {
+            if let Some(at) = next {
                 tokio::select! {
                     _ = changes.changed() => {}
                     () = self.clock.wait_until(at) => {}

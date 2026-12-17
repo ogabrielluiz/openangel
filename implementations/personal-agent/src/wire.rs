@@ -47,6 +47,9 @@ pub(crate) struct TokenResponse<'a> {
     access_token: &'a str,
     token_type: &'static str,
     expires_in: i64,
+    #[cfg(feature = "request-retry")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    openangel_request_profiles: Option<[&'static str; 2]>,
 }
 
 impl<'a> TokenResponse<'a> {
@@ -55,7 +58,15 @@ impl<'a> TokenResponse<'a> {
             access_token: &token.0,
             token_type: "Bearer",
             expires_in,
+            #[cfg(feature = "request-retry")]
+            openangel_request_profiles: None,
         }
+    }
+
+    #[cfg(feature = "request-retry")]
+    pub(crate) fn with_request_profiles(mut self) -> Self {
+        self.openangel_request_profiles = Some(["plain-0.2", "retry-1"]);
+        self
     }
 }
 
