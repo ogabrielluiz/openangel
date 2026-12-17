@@ -30,16 +30,16 @@ def inputs(mode):
         yield question, purpose, case["paragraph"]
 
 
+def classify(samples):
+    orchard_ids = [orchard.choose(*row, deepcopy(orchard.CATALOG)) for row in samples]
+    forum_ids = json.loads(subprocess.check_output(
+        ["node", HERE / "forum-batch.mjs"], input=json.dumps(samples).encode(), timeout=10,
+    ))
+    return {"orchard": orchard_ids, "forum": forum_ids}
+
+
 def observe():
-    runs = {}
-    for mode in ("as-sent", "aliases", "wrong-label"):
-        samples = list(inputs(mode))
-        orchard_ids = [orchard.choose(*row, deepcopy(orchard.CATALOG)) for row in samples]
-        forum_ids = json.loads(subprocess.check_output(
-            ["node", HERE / "forum-batch.mjs"], input=json.dumps(samples).encode(), timeout=10,
-        ))
-        runs[mode] = {"orchard": orchard_ids, "forum": forum_ids}
-    return runs
+    return {mode: classify(list(inputs(mode))) for mode in ("as-sent", "aliases", "wrong-label")}
 
 
 def outcome(expected, actual):
@@ -50,12 +50,12 @@ def outcome(expected, actual):
     return "wrong" if expected else "forbidden"
 
 
-def score(runs):
+def score(runs, cases=CASES):
     scores = {}
     for mode, readings in runs.items():
         rows = {name: Counter() for name in MAPPING}
         together = Counter()
-        for case, left, right in zip(CASES, readings["orchard"], readings["forum"], strict=True):
+        for case, left, right in zip(cases, readings["orchard"], readings["forum"], strict=True):
             expected = case["expect"]
             pair = []
             for name, local_id in (("orchard", left), ("forum", right)):
@@ -95,7 +95,13 @@ if __name__ == "__main__":
     runs = observe()
     scores = score(runs)
     if args.json:
-        print(json.dumps({"observations": runs, "scores": scores}, indent=2))
+        groups = {}
+        for group in dict.fromkeys(case["group"] for case in CASES):
+            slots = [i for i, case in enumerate(CASES) if case["group"] == group]
+            grouped = {mode: {name: [ids[i] for i in slots] for name, ids in catalogs.items()}
+                       for mode, catalogs in runs.items()}
+            groups[group] = score(grouped, [CASES[i] for i in slots])
+        print(json.dumps({"observations": runs, "scores": scores, "groups": groups}, indent=2))
     else:
         print("mode         catalog    matched  missed   wrong  withheld  forbidden")
         for mode, table in scores.items():
