@@ -24,7 +24,7 @@ Depends on the option. It might store a key with each request, serve a new path,
 
 ## Compatibility with earlier drafts
 
-The specification is silent on a request member or header that a personal agent does not know (proposal 0007 asks this for members). If a personal agent ignored an unknown key, an older company agent would keep today's behaviour, and it would never call a new path. This is an assumption, not something the text says. Whether a personal agent may refuse a request that lacks a key is part of the option.
+If an older personal agent ignores an unknown key, repeating the POST can create a second request. [Proposal 0007](0007-json-details.md) asks how to handle unknown members. The experiment uses a separate path and offers it before the company sends the question. Older company agents keep using the ordinary path. The trial requires a disposable database. Existing installations have no migration to perform.
 
 ## Options considered
 
@@ -48,5 +48,16 @@ Keep the counting rule from proposal 0003 and add no recovery mechanism.
 - How long is `decideBy` after the request, in a typical deployment? The specification does not fix it.
 - Should the answer to a repeat with the same key be the same `decideBy`, or a new one?
 - How should a repeat work if the person has decided or the original deadline has passed?
+- Is a short recovery window worth keeping a record on both sides? What should happen when the personal agent runs out of space for replies?
+
+## Implementation evidence
+
+At [`bda06b2`](https://github.com/ogabrielluiz/openangel/tree/bda06b218aee01cd940e4d371f6bf095e975be8e), the [Python company prototype](../experiments/request-retry/peer.py) can recover one interrupted request. The app identifies the original click and session. Its [private file](../experiments/request-retry/pending.py) binds the key to the original terms without storing the question, account, credentials or answer. Losing that file ends recovery.
+
+The [Rust personal agent](../implementations/personal-agent/src/store/retry.rs) returns the original handle and deadline for a matching key. It keeps up to ten reply records per company in this experiment. A repeat reveals no decision and grants no permission. The browser return, first read, answer expiry and revocation rules stay the same.
+
+## Interoperability results
+
+The [restart results](../experiments/request-retry/README.md#restart-results) and [reproduction commands](../experiments/request-retry/README.md#reproduce-it) cover a lost 201, a full request limit, a second crash, a stale key and older peers. With the fictional bench question, the company recovered the same request after both agents restarted. With a Draft 6 personal agent it sent no repeat. The checks used loopback HTTP and scripted owner decisions. The trial has one implementation of each side of the keyed exchange.
 
 ## Decision
