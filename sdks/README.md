@@ -2,7 +2,7 @@
 
 The TypeScript and Python SDKs implement the company side of [OpenAngel 0.2](../spec/openangel.md). Each one asks a single question for a single signed-in account. The app gets the owner's answer and can check for changes. It never needs the person's sign-in code, owner token or notes.
 
-These are server-side previews in the working tree. Draft 6 agents can use existing client credentials. The [registration experiment](../docs/registration.md) lets an owner approve a new client in the browser. It is optional and postdates the [published draft](https://github.com/ogabrielluiz/openangel/releases/tag/v0.2.0-draft.6).
+These SDKs are server-side previews. With Draft 6 or Draft 7, you can use credentials supplied by the operator. If the personal agent supports the optional [registration experiment](../docs/registration.md), the owner can approve a new client in the browser.
 
 ## Try it locally
 

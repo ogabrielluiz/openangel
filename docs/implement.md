@@ -10,7 +10,7 @@ The [specification](../spec/openangel.md) defines what the agents send each othe
 
 Use a shell on macOS or Linux with Git, [rustup](https://rustup.rs/), a C compiler and Python 3.11 or newer for the Python examples. The first build may download the [pinned Rust toolchain](../rust-toolchain.toml). You need no account, model or API key.
 
-Start in a directory where you can clone the public repository. If you already have a checkout, start at `git rev-parse HEAD` in its root. Keep the commit ID with your results. These commands use the tools on `main` with the OpenAngel 0.2 Draft 6 messages.
+Start in a directory where you can clone the public repository. If you already have a checkout, start at `git rev-parse HEAD` in its root. Keep the commit ID with your results. These commands use the tools on `main`. Drafts 6 and 7 use the same permission messages.
 
 ```sh
 git clone --depth 1 https://github.com/ogabrielluiz/openangel.git
