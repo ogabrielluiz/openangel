@@ -275,6 +275,39 @@ async fn the_open_request_limit_is_per_company_and_refusal_writes_nothing() {
 }
 
 #[tokio::test]
+async fn only_one_request_can_take_the_place_that_opens_at_decide_by() {
+    let server = Server::start().await;
+    let http = &server.http;
+    let token = BENTO.token(http).await;
+    let ask = || http.ask(Some(&token), BENTO.ask_body(Terms::new(60, 10)));
+    let first = ask().await.expect(201);
+    let deadline = time(&first.body["decideBy"]);
+    server.clock.advance(TimeDelta::minutes(1));
+    for _ in 0..4 {
+        ask().await.expect(201);
+    }
+
+    let tick = TimeDelta::milliseconds(1);
+    server.clock.advance(deadline - server.clock.now() - tick);
+    ask().await.problem(429);
+    server.clock.advance(tick);
+    let (left, right) = tokio::join!(ask(), ask());
+    let mut statuses = [left.status, right.status];
+    statuses.sort();
+    assert_eq!(statuses, [201, 429]);
+    ask().await.problem(429);
+    let expired: Vec<_> = http
+        .history()
+        .await
+        .into_iter()
+        .filter(|row| row["kind"] == "requestExpired")
+        .collect();
+    assert_eq!(expired.len(), 1);
+    assert_eq!(expired[0]["request"], first.body["request"]);
+    assert_eq!(expired[0]["at"], first.body["decideBy"]);
+}
+
+#[tokio::test]
 async fn fifty_ended_requests_leave_no_rows() {
     let server = Server::start().await;
     let http = &server.http;

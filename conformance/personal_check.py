@@ -154,15 +154,15 @@ class Agent:
         except InvalidReply as error:
             raise FixtureError(str(error)) from None
 
-    def register(self):
+    def register(self, client_id=CLIENT_ID, name="Personal check"):
         result = self.control(
             "POST", "clients", "register client", status=201,
-            data={"clientId": CLIENT_ID, "name": "Personal check", "returnAddress": self.return_address},
+            data={"clientId": client_id, "name": name, "returnAddress": self.return_address},
         )
         secret = result.get("clientSecret")
         if not isinstance(secret, str) or not secret:
             raise FixtureError("registration omitted clientSecret")
-        credentials = f"{quote_plus(CLIENT_ID)}:{quote_plus(secret)}".encode()
+        credentials = f"{quote_plus(client_id)}:{quote_plus(secret)}".encode()
         self.basic = "Basic " + base64.b64encode(credentials).decode()
         self.get_token()
 
@@ -190,36 +190,47 @@ class Agent:
             self.get_token()
         return self.token
 
-    def approve(self, mode, lifetime=TERMS["lastsSeconds"]):
+    def ask(self, lifetime=TERMS["lastsSeconds"], *, operation="ask permission"):
         created = self.request(
-            "POST", PERMISSIONS, "ask permission", auth=self.bearer(),
+            "POST", PERMISSIONS, operation, auth=self.bearer(),
             data={**TERMS, "lastsSeconds": lifetime}, status=201,
         )
         handle = identifier(created.get("request"), "request")
         decide_by = wire_time(created.get("decideBy"), "decideBy")
-        with before(decide_by, "approval"):
+        return handle, decide_by
+
+    def decide(self, pending, choice):
+        handle, decide_by = pending
+        data = {"decision": "doNotShare"}
+        if choice != "doNotShare":
+            data = {"decision": "share", "mode": choice, "text": APPROVED}
+        with before(decide_by, "owner decision"):
             started = time.time()
-            decision = self.control(
-                "POST", "requests/" + handle, "approve permission",
-                data={"decision": "share", "mode": mode, "text": APPROVED},
-            )
-            approved = started, time.time()
+            decision = self.control("POST", "requests/" + handle, "decide request", data=data)
+            interval = started, time.time()
         target = decision.get("returnTo")
         if not isinstance(target, str):
-            raise FixtureError("approval omitted returnTo")
+            raise FixtureError("decision omitted returnTo")
         try:
             url = urlsplit(target)
         except ValueError:
-            raise InvalidReply("invalid approval return URL") from None
+            raise InvalidReply("invalid decision return URL") from None
         require(
-            url._replace(query="").geturl() == self.return_address, "wrong approval return address",
+            url._replace(query="").geturl() == self.return_address, "wrong decision return address",
         )
         params = parse_qs(url.query, keep_blank_values=True)
-        require(params.get("request") == [handle], "approval returned the wrong request")
+        require(params.get("request") == [handle], "decision returned the wrong request")
+        if choice == "doNotShare":
+            require("permission" not in params, "refusal returned a permission")
+            return None, interval
         ids = params.get("permission", [])
         require(len(ids) == 1, "approval did not return one permission")
-        permission = identifier(ids[0], "permission")
-        return permission, handle, decide_by, approved
+        return identifier(ids[0], "permission"), interval
+
+    def approve(self, mode, lifetime=TERMS["lastsSeconds"]):
+        pending = self.ask(lifetime)
+        permission, approved = self.decide(pending, mode)
+        return permission, *pending, approved
 
     def read(self, permission, **query):
         bearer = self.bearer()
@@ -296,6 +307,31 @@ def check_keep_current(agent):
     print("PASS revoked permission has explicit null answer")
 
 
+def check_open_limit(agent, other, limit):
+    def expect_full(operation, account=TERMS["account"]):
+        agent.request("POST", PERMISSIONS, operation, auth=agent.bearer(),
+                      data={**TERMS, "account": account}, status=429)
+
+    pending = [agent.ask(operation="fill the open request limit") for _ in range(limit)]
+    with before(min(end for _, end in pending), "open request limit"):
+        expect_full("request at the limit")
+        other.ask(operation="request from a different company")
+        agent.get_token()
+        expect_full("same company with another account", "another@example.invalid")
+        permission, _ = agent.decide(pending[0], "keepCurrent")
+        replacement = agent.ask(operation="request after approval before first read")
+        with before(replacement[1], "replacement request"):
+            expect_full("second request after approval")
+            first, _ = agent.read(permission, request=pending[0][0])
+            check_permission(first, "active", None, (APPROVED, 1))
+            expect_full("request after first read")
+            agent.decide(replacement, "doNotShare")
+            _, end = agent.ask(operation="request after refusal")
+            with before(end, "request after refusal"):
+                expect_full("second request after refusal")
+    print(f"PASS limit of {limit} per company, capacity restored on approval before first read and on refusal")
+
+
 def wait_ready(agent, process):
     until = time.monotonic() + 5
     while time.monotonic() < until and process.poll() is None:
@@ -309,7 +345,7 @@ def wait_ready(agent, process):
     raise FixtureError("personal agent did not become ready")
 
 
-def run(binary, directory):
+def run(binary, directory, open_limit=None):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -333,6 +369,12 @@ def run(binary, directory):
         check_share_once(agent)
         check_expired_first_read(agent)
         check_keep_current(agent)
+        if open_limit is not None:
+            other = Agent(port)
+            other.owner = agent.owner
+            other.return_address += "/other"
+            other.register("other-company", "Other company")
+            check_open_limit(agent, other, open_limit)
     finally:
         process.terminate()
         try:
@@ -348,10 +390,14 @@ def main():
         "--agent", type=Path, help="personal-agent executable (default: target/debug/openangel-agent)",
         default=Path(__file__).resolve().parents[1] / "target/debug/openangel-agent",
     )
+    parser.add_argument("--open-limit", type=int, metavar="N",
+                        help="also test a known limit of N open requests per company")
     args = parser.parse_args()
+    if args.open_limit is not None and args.open_limit < 1:
+        parser.error("--open-limit must be positive")
     try:
         with tempfile.TemporaryDirectory(prefix="openangel-personal-") as directory:
-            run(args.agent.absolute(), directory)
+            run(args.agent.absolute(), directory, args.open_limit)
     except InvalidReply as error:
         print(f"FAIL {error}", file=sys.stderr)
         return 1

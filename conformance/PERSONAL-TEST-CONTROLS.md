@@ -34,6 +34,12 @@ start and end of the observed interval down to the precision of the wire
 timestamp before comparing deadlines. It reports an unsupported owner
 control or a missed timing window as a fixture error.
 
+With [`--open-limit N`](README.md#checking-a-known-request-limit), the direct
+check also registers a second company and uses the `doNotShare` control
+below. Allow time for the checker to fill the configured limit and exercise
+both decisions before the first deadline. It checks capacity after approval
+without following the browser return, then makes the first read.
+
 ### Additional controls for the recipient check
 
 | Owner request | Body | Expected reply |

@@ -30,9 +30,9 @@ def fixture_key():
     return key(str(int(time.time()) + 30))
 
 
-def register(agent, name="guide"):
+def register(agent, name="guide", return_address=RETURN):
     status, _, data = agent.call("/owner/clients", {
-        "clientId": name, "name": name.title(), "returnAddress": RETURN,
+        "clientId": name, "name": name.title(), "returnAddress": return_address,
     }, owner=True)
     if status != 201:
         raise AssertionError("Could not provision the test company")
@@ -78,6 +78,7 @@ class Baseline(unittest.TestCase):
             token = authorize(agent.origin, basic("guide", secret)).token
             for _ in range(4):
                 self.assertEqual(post(agent, token)[0], 201)
+            agent.move(120)
             app = OpenAngel(wire.origin, RETURN)
             credentials = app.credentials("guide", secret)
             with app.recipient(credentials, account=TERMS["account"], question=TERMS["question"],
@@ -92,9 +93,16 @@ class Baseline(unittest.TestCase):
                     self.assertEqual(history(agent), ["requested"] * 5)
                     self.assertFalse(agent.call("/owner/permissions", owner=True)[2]["permissions"])
                 agent.move(901)
+                for _ in range(4):
+                    self.assertEqual(post(agent, token)[0], 201)
+                self.assertEqual(post(agent, token)[0], 429)
+                self.assertEqual(history(agent).count("requestExpired"), 4)
+                agent.move(1021)
                 self.assertTrue(reader.start("fixture-session").startswith(wire.origin + "/openangel/connect/"))
+                self.assertEqual(post(agent, token)[0], 429)
                 self.assertEqual(history(agent).count("requestExpired"), 5)
-                self.assertEqual(history(agent).count("requested"), 6)
+                self.assertEqual(history(agent).count("requested"), 10)
+                self.assertFalse(agent.call("/owner/permissions", owner=True)[2]["permissions"])
 
     def test_unkeyed_repeats_are_new_requests(self):
         with run(self.program) as agent:

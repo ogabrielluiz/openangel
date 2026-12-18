@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 from personal_check import (
     APPROVED, PERMISSIONS, TERMS, Agent, FixtureError, InvalidReply, before, check_limit,
-    check_expired_first_read, check_permission, wire_time,
+    check_expired_first_read, check_open_limit, check_permission, wire_time,
 )
 
 
@@ -107,6 +107,34 @@ class TimingWindowTest(unittest.TestCase):
                     raise InvalidReply("expected active permission")
 
 
+class OpenLimitTest(unittest.TestCase):
+    def test_zero_is_not_a_limit(self):
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", str(Path(__file__).with_name("personal_check.py")),
+             "--open-limit", "0"], capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--open-limit must be positive", result.stderr)
+
+    def test_deadline_passing_during_fill_is_a_fixture_error(self):
+        agent = Mock()
+        agent.ask.side_effect = [("one", 12), ("two", 10)]
+        with patch("personal_check.time.time", return_value=11):
+            with self.assertRaisesRegex(FixtureError, "timing window"):
+                check_open_limit(agent, Mock(), 2)
+        agent.decide.assert_not_called()
+
+    def test_approval_must_free_capacity_before_the_first_read(self):
+        agent = Mock()
+        agent.ask.side_effect = [("one", 20), InvalidReply("still full")]
+        agent.decide.return_value = ("approved", (11, 11))
+        with patch("personal_check.time.time", return_value=11):
+            with self.assertRaisesRegex(InvalidReply, "still full"):
+                check_open_limit(agent, Mock(), 1)
+        agent.decide.assert_called_once_with(("one", 20), "keepCurrent")
+        agent.read.assert_not_called()
+
+
 class TransportTest(unittest.TestCase):
     def setUp(self):
         self.agent = Agent(8000)
@@ -142,6 +170,13 @@ class TransportTest(unittest.TestCase):
         self.response.status = 404
         with self.assertRaisesRegex(FixtureError, "register client"):
             self.agent.register()
+
+    def test_refusal_cannot_return_a_permission(self):
+        self.agent.control = Mock(return_value={
+            "returnTo": self.agent.return_address + "?request=one&permission=unexpected",
+        })
+        with self.assertRaisesRegex(InvalidReply, "refusal returned a permission"):
+            self.agent.decide(("one", float("inf")), "doNotShare")
 
     def test_first_read_after_expiry_cannot_return_404(self):
         self.agent.approve = Mock(return_value=("p", "r", 20, (10, 10)))
