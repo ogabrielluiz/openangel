@@ -54,6 +54,14 @@ In words, with the lunch example:
 
 Two fields matter on every read. `useBy` is the time until which Bento may use the text. Every read that returns an answer sets a new one: the moment the personal agent answers that read, plus `stopWithinSeconds`, never later than `askBy` when `askBy` is a time. `received` tells the personal agent which version arrived. A version takes effect at the moment reads start returning it. Under keep current, a version the personal agent writes takes effect only after Bento has said the current one arrived. A text Ana approves herself takes effect at once. Both fields are explained in [section 3 of the specification](../spec/openangel.md), and when a new version takes effect in section 5.
 
+## If Bento loses the reply
+
+Suppose Ana's agent lets Bento have one open request at a time. It creates a request, but the 201 reply gets lost. Bento has no link to show Ana. If she tries again right away, Bento gets 429. Her agent is still waiting for a decision on the first request. The 429 creates no second request.
+
+With no decision, her agent frees the place at `decideBy`.
+
+When the reply does arrive and Ana says yes or no, the place is free at once. After a yes, Bento still needs the browser return and the first read before the original deadline. Getting room for another request tells Bento nothing certain about Ana's choice.
+
 ## What Bento can learn
 
 After a yes, the browser gives Bento a permission id. Bento confirms the connection with the first usable read. It can see the sharing mode, the permission's status and the current answer, if any. Each answer has a version and a deadline for using it.

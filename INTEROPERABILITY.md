@@ -7,6 +7,44 @@ The repository contains a Rust personal agent and two company agents, Bento (Typ
 
 ## Working tree after draft 6
 
+### Open request limits
+
+On 18 December 2026 UTC we tested [proposal 0003](proposals/0003-when-a-request-counts-as-open.md) on loopback. We used the ordinary Rust personal agent, the Rust reference recipient and Bento from [Draft 6](https://github.com/ogabrielluiz/openangel/tree/v0.2.0-draft.6) and [`3dc97cf`](https://github.com/ogabrielluiz/openangel/tree/3dc97cfb3d0dc2d0802654771d29ab89916efcb3). The new tests run against the unmodified programs. The Rust personal agent allows five pending decisions per company and sets a 15-minute deadline. Other implementations can choose different values.
+
+| Check | Expected | Observed |
+| --- | --- | --- |
+| Fill the limit, obtain a token again and change the account | The same company gets 429. Another company can still ask. | Both personal agents returned 429 and 201 respectively. |
+| Approve one request, withhold the browser return, then make the matching first read | One place opens immediately. The read still succeeds and frees no extra place. | Both accepted one request before the read, returned version 1 on the read and stayed full. |
+| Decline one request | Exactly one place opens. | Both accepted one new request and refused the next with 429. |
+| Drop the fifth 201, try again, then decline an earlier request | Neither the loss nor the 429 opens a browser attempt. A new attempt can start after the refusal. | Both company agents in each direction reported `unreachable` twice and then `started`. The personal agent recorded six creations and no permissions. |
+| Let the four earlier requests expire before the lost one | Only four new requests fit. The fifth place opens at the lost request's own deadline. | With the Python SDK and a simulated clock, both personal agents accepted four and returned 429. They accepted one more after the later deadline. |
+
+The [relay](experiments/request-retry/transport.py) reads the complete 201 and closes the connection. It forwards the personal agent's actual 429. The [clock test](implementations/personal-agent/tests/recorder/asking.rs) separately saw 429 one millisecond before the first deadline, then one 201 and one 429 for two submissions at the deadline.
+
+Run these commands after [setup](CONTRIBUTING.md#run-the-checks) from a checkout with the Draft 6 tag.
+
+```sh
+six=$(mktemp -d)
+git archive v0.2.0-draft.6 | tar -x -C "$six"
+(cd "$six" && cargo build --locked --workspace --bins)
+cargo build --locked --workspace --bins
+cargo test --locked --test recorder asking::
+export PYTHONPATH=conformance:sdks/python/src
+for issuer in "$six" "$PWD"; do
+  agent="$issuer/target/debug/openangel-agent"
+  peer="$six"
+  if [ "$issuer" = "$six" ]; then peer="$PWD"; fi
+  python3 -I -B conformance/personal_check.py --agent "$agent" --open-limit 5
+  python3 -B experiments/request-retry/check.py "$agent" --legacy
+  python3 -B experiments/request-retry/company_limit.py "$agent" -- "$peer/target/debug/openangel-reference-recipient"
+  python3 -B experiments/request-retry/company_limit.py "$agent" -- node "$peer/implementations/bento/src/main.ts"
+done
+```
+
+All accounts and answers were fictional. The driver made the decisions. These two revisions share an implementation. The runs do not establish a retry delay, test human understanding or show how an arbitrary personal agent counts. Use [the optional check](conformance/README.md#checking-a-known-request-limit) with the limit configured for the agent under test.
+
+### Scheduled updates
+
 On 13 December 2026 we ran a Rust personal agent on one machine and two apps on another over private HTTPS. Lunch Club used the installed TypeScript SDK and Market Day used the installed Python SDK. The browser driver approved a different answer for each. One edit at the personal agent changed both apps on their own schedules, about 61 minutes after their first reads.
 
 During a separate outage, both apps fell back to standard lists at expiry and recovered when the personal agent returned. In each timed run we revoked one permission and restored old app credentials. The revoked app stayed stopped and the other kept reading. The current receipts stayed outside the restore. A stop just after a successful read took about 30 minutes to reach Lunch Club on its schedule.

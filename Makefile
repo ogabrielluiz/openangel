@@ -64,7 +64,7 @@ personal-check: export PERSONAL_AGENT := $(value PERSONAL_AGENT)
 personal-check:
 ifeq ($(origin PERSONAL_AGENT),undefined)
 	"$(CARGO)" build --bin openangel-agent
-	python3 -I -B conformance/personal_check.py
+	python3 -I -B conformance/personal_check.py --open-limit 5
 else
 	python3 -I -B conformance/personal_check.py --agent "$$PERSONAL_AGENT"
 endif
@@ -121,8 +121,9 @@ LEGACY_AGENT ?= target/debug/openangel-agent
 retry-check: export PYTHONPATH := conformance:sdks/python/src
 retry-check:
 	python3 -B -m unittest discover -s experiments/request-retry -v
-	"$(CARGO)" build --locked --bin openangel-agent
+	"$(CARGO)" build --locked --bin openangel-agent --bin openangel-reference-recipient
 	python3 -B experiments/request-retry/check.py "$(LEGACY_AGENT)" --legacy
+	python3 -B experiments/request-retry/company_limit.py "$(LEGACY_AGENT)" -- target/debug/openangel-reference-recipient
 	"$(CARGO)" build --locked --bin openangel-agent --features request-retry --target-dir target/retry
 	"$(CARGO)" test --locked -p openangel-agent --lib --features request-retry --target-dir target/retry
 	python3 -B experiments/request-retry/check.py target/retry/debug/openangel-agent --plain target/debug/openangel-agent

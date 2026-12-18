@@ -5,8 +5,8 @@ a 201. The connection drops before the company agent sees the reply. The company
 has no link to show. A second click can fail because the first request took
 the last slot.
 
-This experiment informs three open proposals. It leaves the [0.2 specification](../../spec/openangel.md)
-and the default builds unchanged on the wire.
+The [open request rule](../../spec/openangel.md#open-request-limits) covers the lost reply.
+The retry key and the offer to use it are experimental. Both stay out of the default builds.
 
 ## Reproduce it
 
@@ -43,6 +43,17 @@ scripted replies. Only the first group exercises compatibility with the
 experimental personal agent. Neither Draft 6 company agent asks for retries.
 The [company prototype](peer.py) implements the request step only.
 
+The ordinary build also runs a [company agent against a full limit](company_limit.py).
+The Rust reference recipient gets no link after a lost 201 or the next 429.
+After the person declines one of the earlier requests, the next attempt starts.
+To use the Draft 6 Bento app with this checkout's ordinary personal agent
+after the commands above, run
+
+```sh
+PYTHONPATH=conformance:sdks/python/src python3 -B experiments/request-retry/company_limit.py \
+  target/debug/openangel-agent -- node "$six/implementations/bento/src/main.ts"
+```
+
 ## The lost reply
 
 The [relay](transport.py) reads the entire successful reply from the personal
@@ -52,24 +63,28 @@ person 15 minutes to decide. Both numbers are implementation choices.
 
 | Company and personal agent | What the next attempt does |
 | --- | --- |
-| Ordinary Python SDK and Draft 6 | The SDK records no attempt. A manual retry gets 429. A fresh request succeeds after advancing the clock 901 seconds. |
+| Ordinary Python SDK and Draft 6 | The SDK records no attempt. A manual retry gets 429. The lost request counts until its own deadline. |
 | Prototype and Draft 6 | The token has no offer. The prototype sends one ordinary request and stops on loss. Starting over can create another request. |
 | Ordinary SDK and experimental agent | Ordinary requests keep their existing behavior. Two successful identical submissions create two requests. |
 | Prototype and experimental agent | One repeat recovers the same request and original `decideBy`. A new request still gets 429 until the person decides or a request expires. |
 
-The [checks](check.py) count requests in the owner's history. Neither
-submission creates a permission. After approval, the company still needs the
+In the ordinary run the fifth request starts two minutes after the first
+four. The driver drops its reply. Once the first four expire, four new
+requests fit and the next gets 429. Only when the fifth reaches its own
+deadline does one more fit.
+
+The [checks](check.py) count requests in the owner's history. Losing a reply
+and trying again grant no permission. After approval, the company still needs the
 browser return and a first read with the matching request. Repeating a creation
 after approval or refusal gives the original creation reply. It reveals no
 decision, returns no permission and cannot reopen the consent page.
 
-## Three questions for the editor
+## What the experiment tells us
 
 1. [When does a request count?](../../proposals/0003-when-a-request-counts-as-open.md)
-   Clarify that the personal agent can have an open request even when the
-   company has no usable reply. In this implementation the slot opens again
-   on approval, refusal or `decideBy`. The approval case checks the slot
-   before the first permission read. A refused 429 consumes no key or slot.
+   Section 3 now counts a request from creation until approval, refusal
+   or `decideBy`. The approval case checks the count before the first read.
+   A 429 creates no request. In this experiment it also consumes no key.
 2. [How should a retry work?](../../proposals/0002-lost-reply-to-a-new-request.md)
    If the protocol adds retries, preserve the original deadline and scope a
    repeat to one authenticated company and the same terms. A distinct user

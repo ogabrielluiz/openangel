@@ -129,12 +129,20 @@ The personal agent MUST answer with the status code whose meaning holds.
 
 | Status code | Meaning |
 | --- | --- |
-| 201 | A new request. `request` is its handle. `decideBy` is when the request ends. The personal agent MUST set it. |
+| 201 | A new request. `request` is its handle. The personal agent MUST set `decideBy`, the deadline for the decision and the first read. |
 | 400 | The body is not a JSON object, or a member is missing or breaks a rule above. |
 | 401 | The token is missing, unknown, or expired. The company agent MUST get a new token and send the request once more. |
-| 429 | This company has too many requests open. Nothing started. A request can succeed again once one of them has ended. |
+| 429 | This company has reached its limit of open requests. The personal agent MUST NOT create a request for this submission. |
 
-A request that gets no usable response starts nothing. The company agent MAY send another. A request that no browser is ever sent to gives nothing and ends at `decideBy`. A personal agent MAY limit how many requests a company has open at once. It MUST always allow at least one.
+Without a usable response (section 4), the company agent has no browser attempt to continue for this submission. The company agent MAY send another request. A lost 201 can leave a request open at the personal agent even though the company agent has no handle for it.
+
+### Open request limits
+
+A personal agent MAY limit how many permission requests a company has open at once. The personal agent MUST always allow at least one per company. The token identifies the company (section 2). A different token, account or browser for the same company does not give it a separate limit.
+
+If it sets a limit, the personal agent MUST count each request from the moment it creates it, even if the company agent never receives the 201. The personal agent MUST stop counting the request as soon as the person says yes, the person says no or `decideBy` arrives, whichever comes first.
+
+A yes frees a place before the browser returns or the company agent makes its first read. The same `decideBy` still applies to that read. A 429 gives no assurance about when another request will succeed.
 
 ### The person decides
 
@@ -409,7 +417,7 @@ This section is informative. It adds no requirement.
 - A response from an OpenAngel path is not stored in an HTTP cache, and the personal agent sends `Cache-Control: no-store` on each (section 6).
 - Every response from the decision screen carries `Referrer-Policy: no-referrer`, and its HTML pages prevent framing (section 5, rule 1; section 6).
 - A line in `question`, `purpose` and `account` holds no character Unicode marks Default_Ignorable_Code_Point and no character that only changes the direction of text, so the person sees what was sent (section 3). An answer holds no character a screen can leave out (section 5, rule 4).
-- A personal agent can limit how many requests a company has open at once, and it always allows at least one (section 3).
+- A personal agent can limit open requests per company. A successful request after a 429 does not tell the company whether the person said yes, said no or let a request expire (section 3).
 - The two sides keep their clocks within 30 seconds of true time (section 6).
 - A company agent cannot check the rules of section 5 from outside, and the person relies on them (section 5).
 
