@@ -46,7 +46,7 @@ The editor decides. See [GOVERNANCE.md](../GOVERNANCE.md).
 | --- | --- | --- |
 | [0001](0001-version-in-the-messages.md) | A version in the messages | open |
 | [0002](0002-lost-reply-to-a-new-request.md) | A lost reply to a new request | open |
-| [0003](0003-when-a-request-counts-as-open.md) | When a request counts as open for the 429 limit | open |
+| [0003](0003-when-a-request-counts-as-open.md) | When a request counts as open for the 429 limit | in the specification |
 | [0004](0004-one-attempt-per-browser.md) | One attempt per browser | open |
 | [0005](0005-the-unicode-version.md) | The Unicode version | open |
 | [0006](0006-recorded-refusals.md) | Recorded refusals | open |

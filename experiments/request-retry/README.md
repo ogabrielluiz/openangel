@@ -5,8 +5,8 @@ a 201. The connection drops before the company agent sees the reply. The company
 has no link to show. A second click can fail because the first request took
 the last slot.
 
-This experiment informs three open proposals. It leaves the [0.2 specification](../../spec/openangel.md)
-and the default builds unchanged on the wire.
+The [open request rule](../../spec/openangel.md#open-request-limits) covers the lost reply.
+The retry key and the offer to use it are experimental. Both stay out of the default builds.
 
 ## Reproduce it
 
@@ -79,13 +79,12 @@ browser return and a first read with the matching request. Repeating a creation
 after approval or refusal gives the original creation reply. It reveals no
 decision, returns no permission and cannot reopen the consent page.
 
-## Three questions for the editor
+## What the experiment tells us
 
 1. [When does a request count?](../../proposals/0003-when-a-request-counts-as-open.md)
-   Clarify that the personal agent can have an open request even when the
-   company has no usable reply. In this implementation the slot opens again
-   on approval, refusal or `decideBy`. The approval case checks the slot
-   before the first permission read. A refused 429 consumes no key or slot.
+   Section 3 now counts a request from creation until approval, refusal
+   or `decideBy`. The approval case checks the count before the first read.
+   A 429 creates no request. In this experiment it also consumes no key.
 2. [How should a retry work?](../../proposals/0002-lost-reply-to-a-new-request.md)
    If the protocol adds retries, preserve the original deadline and scope a
    repeat to one authenticated company and the same terms. A distinct user
