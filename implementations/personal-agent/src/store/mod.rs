@@ -42,6 +42,8 @@ pub(crate) enum Failure {
     Denied,
     Unauthorized,
     TooManyOpenRequests,
+    #[cfg(feature = "request-retry")]
+    RetryStorageFull,
     RequestUnavailable,
     Conflict,
     Internal,

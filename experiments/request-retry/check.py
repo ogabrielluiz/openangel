@@ -246,6 +246,35 @@ class Trial(unittest.TestCase):
             self.assertEqual(post(agent, token, KEYED, wire.requests[0][1])[0], 201)
             self.assertEqual(history(agent).count("requested"), 6)
 
+    def test_fast_decisions_cannot_fill_retry_storage_for_another_company(self):
+        with run(self.program) as agent, relay(agent) as wire:
+            credentials = basic("guide", register(agent))
+            grant = authorize(agent.origin, credentials)
+            other = authorize(agent.origin, basic("forum", register(agent, "forum")))
+            retained = []
+            for _ in range(10):
+                body = {"key": key(grant.prefix), "request": TERMS}
+                result = post(agent, grant.token, KEYED, body)
+                self.assertEqual(result[0], 201)
+                decide(agent, result[1]["request"], False)
+                retained.append((body, result))
+            before = history(agent)
+            outcome, reply = start(wire.origin, credentials, TERMS)
+            self.assertEqual([r[2] for r in wire.requests], [503])
+            self.assertTrue((outcome, reply) == ("stopped", None))
+            for original, reply in retained:
+                self.assertTrue(post(agent, grant.token, KEYED, original) == reply)
+            body, _ = retained[0]
+            changed = dict(body, request=dict(TERMS, question="What changed?"))
+            self.assertEqual(post(agent, grant.token, KEYED, changed)[0], 409)
+            self.assertEqual(history(agent), before)
+            self.assertEqual(post(agent, grant.token)[0], 201)
+            self.assertEqual(post(agent, other.token, KEYED, body)[0], 201)
+            agent.move(65)
+            self.assertEqual(post(agent, grant.token, KEYED, body)[0], 409)
+            self.assertEqual(start(wire.origin, credentials, TERMS)[0], "open")
+            self.assertEqual(history(agent).count("requested"), 13)
+
     def test_a_failed_save_returns_no_handle(self):
         with run(self.program) as agent, closing(sqlite3.connect(agent.root / "openangel.sqlite")) as db:
             token = authorize(agent.origin, basic("guide", register(agent))).token
