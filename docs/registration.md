@@ -1,6 +1,6 @@
 # Register an app with the owner's approval
 
-This is the optional `owner-approval-v1` experiment in the working tree. [Proposal 0011](../proposals/0011-owner-approved-registration.md) is open. [Draft 6](../spec/openangel.md#7-not-in-02) leaves provisioning to the operator. The experiment adds a way to obtain the same client credentials without copying them between servers.
+This is the optional `owner-approval-v1` experiment. [Proposal 0011](../proposals/0011-owner-approved-registration.md) is open. [OpenAngel 0.2](../spec/openangel.md#7-not-in-02) leaves provisioning to the operator. The experiment adds a way to obtain the same client credentials without copying them between servers.
 
 **Registration lets an app ask a question.** It gives the app no answer, owner token, notes or permission. The browser visits the personal agent twice on the first connection. First the person recognizes the app's address. Later they see its question, purpose, account and the exact answer they can share.
 
