@@ -15,6 +15,7 @@ class Relay(HTTPServer):
         self.requests = []
         self.tokens = 0
         self.drop = 0
+        self.on_drop = None
         self.reject = False
         self.offers = []
         self.prefixes = []
@@ -59,6 +60,8 @@ class Forward(BaseHTTPRequestHandler):
             relay.requests.append((self.path, json.loads(body), status, json.loads(content)))
             if status == 201 and relay.drop:
                 relay.drop -= 1
+                if relay.on_drop:
+                    relay.on_drop()
                 self.close_connection = True
                 return
         self.send_response(status)
