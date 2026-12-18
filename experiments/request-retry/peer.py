@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass, field
 
 from openangel._wire import HANDLE, _form, instant, send
+from pending import claim
 
 PLAIN = "/openangel/permissions"
 KEYED = "/openangel/experiments/retry-2/permissions"
@@ -60,13 +61,40 @@ def authorize(origin, credentials):
     return None
 
 
-def start(origin, credentials, terms):
+def start(origin, credentials, terms, *, action=None, session=None, resume=False):
+    terms = terms.copy()
+    if action is None and session is None and not resume:
+        return _submit(origin, credentials, terms)
+    if action is None or not isinstance(session, str) or not session.strip():
+        return "stopped", None
+    try:
+        with claim(action, session, origin, credentials, terms, resume) as pending:
+            if resume:
+                saved = pending.recover()
+                if not saved:
+                    return "stopped", None
+                return _submit(origin, credentials, terms, saved=saved)
+            try:
+                return _submit(origin, credentials, terms, pending=pending)
+            finally:
+                pending.spend()
+    except OSError:
+        return "stopped", None
+
+
+def _submit(origin, credentials, terms, *, pending=None, saved=None):
     grant = authorize(origin, credentials)
-    if not grant:
+    if not grant or (saved and grant.path != KEYED):
         return "incompatible", None
-    body = {"key": key(grant.prefix), "request": terms} if grant.path == KEYED else terms
-    renewed = retried = False
+    retried = saved is not None
+    renewed = False
+    body = terms
+    if grant.path == KEYED:
+        retry_key, renewed = saved or (key(grant.prefix), False)
+        body = {"key": retry_key, "request": terms}
     while True:
+        if pending and grant.path == KEYED and not retried:
+            pending.remember(body["key"], renewed)
         status, reply = send(origin, grant.path, body=body, authorization=grant.token, success=201)
         if status == 401 and not renewed:
             renewed = True
@@ -76,6 +104,8 @@ def start(origin, credentials, terms):
             grant = fresh
             continue
         if status == 0 and grant.path == KEYED and not retried:
+            if pending:
+                pending.spend()
             retried = True
             continue
         if status == 201 and reply:

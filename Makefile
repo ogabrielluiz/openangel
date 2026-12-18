@@ -127,6 +127,7 @@ retry-check:
 	"$(CARGO)" build --locked --bin openangel-agent --features request-retry --target-dir target/retry
 	"$(CARGO)" test --locked -p openangel-agent --lib --features request-retry --target-dir target/retry
 	python3 -B experiments/request-retry/check.py target/retry/debug/openangel-agent --plain target/debug/openangel-agent
+	python3 -B experiments/request-retry/company_restart.py "$(LEGACY_AGENT)" target/retry/debug/openangel-agent
 
 .PHONY: serve
 
