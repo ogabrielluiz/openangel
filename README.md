@@ -1,8 +1,24 @@
 # OpenAngel 0.2
 
-OpenAngel lets a company's agent ask a person's own agent one question, for a stated purpose. If the person says yes, the company gets one short text that answers it. That text is the only personal content that reaches the company.
+OpenAngel is an open protocol that lets people decide what their personal agent shares with each app, and for what purpose.
+
+After a person connects their agent to an app, the app asks one question and says what the answer is for. The person reads the exact answer on their own agent's screen, and can edit it, share it or say no.
 
 OpenAngel 0.2 is a draft. The latest published draft is [`v0.2.0-draft.6`](https://github.com/ogabrielluiz/openangel/releases/tag/v0.2.0-draft.6). [CHANGELOG.md](CHANGELOG.md) says what each draft changed. [INTEROPERABILITY.md](INTEROPERABILITY.md) has test results by draft.
+
+## Example
+
+Ana's personal agent is an AI assistant that keeps notes on what she likes. She connects it to Bento, a lunch app. Bento asks, "What should we know about your weekday lunch tastes to recommend meals?"
+
+| The only personal content Bento gets | What Bento does not get |
+| --- | --- |
+| "I like Thai curries and noodle soups for lunch." | Ana's notes and conversations, and anything she took out before sharing |
+
+Ana can share that one answer for a set time, or let her agent keep it current. If her agent keeps it current, it can update the answer when her notes change, and Bento can receive the new version before Ana sees it. She can stop sharing at any time. Another app needs its own question and its own yes.
+
+The specification sets rules for Bento. Bento may use the answer only to recommend weekday lunches. The answer comes with a use-by time, and Bento has to check with Ana's agent before then to keep using it. When a check shows that Ana stopped sharing, or the use-by time passes, Bento has to stop using the answer and [delete it](docs/overview.md#what-gets-deleted). A backup can keep a copy for a limited time. The protocol [cannot check](docs/overview.md#what-can-be-checked-and-what-is-trusted) that Bento follows these rules.
+
+The specification calls the software on Bento's side the **company agent**.
 
 ## Start here
 
@@ -28,7 +44,8 @@ To try two apps with one personal agent, run the [private HTTPS exercise](demo/h
 | [conformance/](conformance/README.md) | Checks for company and personal agents. | Informative |
 | [implementations/](implementations/README.md) | The Rust personal agent and Bento, a TypeScript company agent. | Informative |
 | [sdks/](sdks/README.md) | TypeScript and Python packages for company agents, with runnable examples. | Experimental |
-| [demo/](demo/README.md) | Walkthrough scripts, screens, the Chrome check and drafting-model adapters. | Informative |
+| [demo/](demo/README.md) | Walkthroughs, a [private HTTPS exercise](demo/https/README.md), the [public square](demo/suggestions/README.md) and [Decidim](demo/decidim/README.md) examples, the Chrome check and a Claude Code adapter for drafting. | Informative |
+| [experiments/](experiments/) | Trials outside the specification: [retrying after a lost reply](experiments/request-retry/README.md) and [how two apps interpret the same answer](experiments/vocabulary/README.md). | Experimental |
 | [proposals/](proposals/README.md) | Proposed changes to the specification. | Informative |
 | [CHANGELOG.md](CHANGELOG.md) | What each draft changed. | Informative |
 | [INTEROPERABILITY.md](INTEROPERABILITY.md) | Test results by draft. | Informative |
