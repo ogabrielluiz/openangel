@@ -4,6 +4,7 @@ import base64
 import re
 import secrets
 import time
+from contextlib import suppress
 from dataclasses import dataclass, field
 
 from openangel._wire import HANDLE, _form, instant, send
@@ -77,7 +78,9 @@ def start(origin, credentials, terms, *, action=None, session=None, resume=False
             try:
                 return _submit(origin, credentials, terms, pending=pending)
             finally:
-                pending.spend()
+                # A record left behind can only send this request again, so a failed cleanup keeps the result.
+                with suppress(OSError):
+                    pending.spend()
     except OSError:
         return "stopped", None
 

@@ -4,7 +4,6 @@ import base64
 import fcntl
 import os
 import tempfile
-import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -145,6 +144,12 @@ class PendingTest(unittest.TestCase):
             self.assertEqual([call.args[1] for call in send.call_args_list], ["/openangel/token"])
             self.assertEqual(self.action.stat().st_size, 0)
 
+    def test_a_failed_cleanup_keeps_a_confirmed_reply(self):
+        reply = {"request": "h" * 43, "decideBy": "2099-01-01T00:00:00Z"}
+        with patch.object(peer, "send", side_effect=[trial(), (201, reply)]):
+            with patch("pending.os.fsync", side_effect=[None, None, OSError()]):
+                self.assertEqual(peer.start(**self.inputs), ("open", reply))
+
     def test_changing_the_callers_account_during_authorization_cannot_change_the_click(self):
         account = self.terms["account"]
         submitted = []
@@ -195,20 +200,25 @@ class PendingTest(unittest.TestCase):
         self.assertEqual(rivals, [("stopped", None)])
 
     def test_a_resume_that_comes_too_early_cannot_end_a_new_click(self):
-        create = os.open
+        create, lock, rivals = os.open, fcntl.flock, []
 
         def create_with_rival(path, flags, *mode):
             file = create(path, flags, *mode)
             if flags & os.O_EXCL:
-                rival = create(path, os.O_RDWR)
-                fcntl.flock(rival, fcntl.LOCK_EX)
-                threading.Timer(0.05, os.close, (rival,)).start()
+                rivals.append(create(path, os.O_RDWR))
+                lock(rivals[0], fcntl.LOCK_EX)
             return file
 
-        with patch("pending.os.open", create_with_rival):
-            with patch.object(peer, "send", side_effect=[trial(), (201, None)]) as send:
-                peer.start(**self.inputs)
-                self.assertEqual(send.call_count, 2)
+        def rival_leaves_if_asked_to_wait(file, operation):
+            if not operation & fcntl.LOCK_NB:
+                os.close(rivals.pop())
+            lock(file, operation)
+
+        with (patch("pending.os.open", create_with_rival), patch("pending.fcntl.flock", rival_leaves_if_asked_to_wait),
+              patch.object(peer, "send", side_effect=[trial(), (201, None)]) as send):
+            peer.start(**self.inputs)
+            self.assertEqual(send.call_count, 2)
+        self.assertFalse(rivals)
 
     def test_a_completed_attempt_cannot_be_resumed(self):
         for response in ((0, None), (201, None), (409, None), (429, None), (503, None)):

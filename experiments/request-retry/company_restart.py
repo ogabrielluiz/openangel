@@ -18,23 +18,23 @@ from peer import KEYED, PLAIN, authorize, basic, key, start
 from transport import relay
 
 
-def company(output, origin, credentials, action, resume):
-    output.send(start(origin, credentials, TERMS, action=action, session="fixture-session", resume=resume))
+def company(link, origin, credentials, action, resume):
+    link.recv()
+    link.send(start(origin, credentials, TERMS, action=action, session="fixture-session", resume=resume))
 
 
 def company_process(wire, credentials, action, *, resume=False, crash=False):
     spawn = multiprocessing.get_context("spawn")
-    reader, writer = spawn.Pipe(duplex=False)
-    process = spawn.Process(target=company, args=(writer, wire.origin, credentials, action, resume))
-    started = threading.Event()
-    with reader, writer:
+    parent, child = spawn.Pipe()
+    process = spawn.Process(target=company, args=(child, wire.origin, credentials, action, resume))
+    with parent, child:
         if crash:
             wire.drop = 1
-            wire.on_drop = lambda: started.wait(5) and process.kill()
+            wire.on_drop = process.kill
         try:
             process.start()
-            started.set()
-            writer.close()
+            parent.send("start")  # Until start() returns, process.kill cannot work.
+            child.close()
             process.join(timeout=10)
             if process.is_alive():
                 process.kill()
@@ -46,7 +46,7 @@ def company_process(wire, credentials, action, *, resume=False, crash=False):
                 return
             if process.exitcode:
                 raise AssertionError("Company failed to restart")
-            return reader.recv()
+            return parent.recv()
         finally:
             wire.on_drop = None
             process.close()
