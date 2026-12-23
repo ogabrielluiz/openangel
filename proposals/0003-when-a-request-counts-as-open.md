@@ -49,7 +49,7 @@ At [`3dc97cf`](https://github.com/ogabrielluiz/openangel/tree/3dc97cfb3d0dc2d080
 
 ## Interoperability results
 
-The [open request report](../INTEROPERABILITY.md#open-request-limits) gives the commands and results for Draft 6 and the working tree. The tests used fictional accounts, two company registrations, scripted decisions and real HTTP on loopback. The [personal check](../conformance/personal_check.py) also works with a different known limit.
+The [open request report](../INTEROPERABILITY.md#open-request-limits) gives the commands and the results for Draft 6 and `3dc97cf`. The tests used fictional accounts, two company registrations, scripted decisions and real HTTP on loopback. The [personal check](../conformance/personal_check.py) also works with a different known limit.
 
 ## Decision
 
