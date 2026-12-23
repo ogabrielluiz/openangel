@@ -113,18 +113,24 @@ missing or damaged file, there is nothing to resume. A call with a different
 session, issuer, credentials or terms stops and leaves the record for the
 original click.
 
-Only one worker can hold the file lock. That worker empties and syncs the
-record before it repeats the POST, including during recovery. A crash
-after this point can cost the person the retry even if the POST never left.
-When an attempt finishes, its file is empty, so the app cannot start that click
-again by mistake. The app can remove it when it retires the click. Use an
-app-owned directory on a local filesystem. Keep these files out of backups.
+Only one worker can hold the file lock. A resume stops if the lock is taken.
+A new click waits, because only a resume that came too early can hold its new
+file, and that resume finds nothing and lets go. The worker with the lock
+empties and syncs the record before it repeats the POST, including during
+recovery. A crash after this point can cost the person the retry even if the
+POST never left.
+
+When an attempt finishes, it leaves an empty file, so the app cannot start that
+click again by mistake. If the file cannot be emptied, the attempt keeps its
+result, and a later resume can still use the record once. The app can remove
+the file when it retires the click. Use an app-owned directory on a local
+filesystem. Keep these files out of backups.
 
 ### Restart results
 
 On 23 December 2026 UTC the [process tests](company_restart.py) ran on
 macOS with the Python prototype and the Rust personal agent at
-[`28d9ab1`](https://github.com/ogabrielluiz/openangel/tree/28d9ab1cf2d31de7d92fba5ddcd46e9063cf954f).
+[`a2f4431`](https://github.com/ogabrielluiz/openangel/tree/a2f44316c91f1c6bca8a59c088c4d605b469ebf1).
 The relay read the complete 201, killed the company process and withheld
 the reply. A new process got the original inputs from the fixture. The
 fictional question was “Where would you sit?” and the answer was “Under a tree.”
@@ -147,8 +153,9 @@ and Bento each passed all 32 steps with the experimental personal agent and
 39 steps with scripted replies. Both continued to use the ordinary path.
 
 The [offline checks](test_peer.py) also change the session, account, issuer,
-credentials and other terms, damage the record and force a sync failure.
-They interrupt a renewal and try to resume while another worker holds the file.
+credentials and other terms, damage the record and force sync failures.
+They resume from the record saved when a renewal began, and while another
+worker holds the file.
 The fixture submits the owner form over HTTP and reads the return URL
 from the reply. It does not exercise a graphical browser, a real app's
 session recovery, a human decision or a deployed network.
