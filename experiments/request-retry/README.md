@@ -7,6 +7,8 @@ the last slot.
 
 The [open request rule](../../spec/openangel.md#open-request-limits) covers the lost reply.
 The retry key and the offer to use it are experimental. Both stay out of the default builds.
+The [restart check](#what-survives-a-restart) also kills the company agent
+while the reply is in flight.
 
 ## Reproduce it
 
@@ -21,7 +23,13 @@ personal agent from this checkout. The second uses a separate build with the
 `request-retry` Cargo feature. Each run starts
 fresh loopback processes, uses fictional data and scripts the owner's choices.
 The experimental database format is deliberately incompatible with the normal
-one. Use only disposable directories.
+one. Use only disposable directories. To rerun just the process tests after
+the build, use
+
+```sh
+PYTHONPATH=conformance:sdks/python/src python3 -B experiments/request-retry/company_restart.py \
+  target/debug/openangel-agent target/retry/debug/openangel-agent
+```
 
 To run the first part against the published Draft 6 source and check the other
 direction with both Draft 6 company agents, use a checkout with the tag and
@@ -79,6 +87,79 @@ browser return and a first read with the matching request. Repeating a creation
 after approval or refusal gives the original creation reply. It reveals no
 decision, returns no permission and cannot reopen the consent page.
 
+## What survives a restart?
+
+In the first run, the company agent kept the retry key in memory. Killing
+it before the 201 arrived and starting over produced two `requested` events
+for one click. The [company prototype](peer.py) now lets the app resume that
+click explicitly. The app supplies a fresh, private file path for each click
+and keeps the original terms and signed-in session in its own store.
+
+```python
+start(origin, credentials, terms, action=path, session=session)
+```
+
+After an interruption the app can call the same function with `resume=True`.
+It uses the same path, session, issuer, credentials and terms. A new click
+uses a different path. Omitting both optional arguments still runs the
+in-memory comparison.
+
+Before the first keyed POST, the prototype syncs a [private record](pending.py)
+containing the key, whether it has renewed after a 401, and an authentication
+tag binding those fields to the click. If that POST gets a 401, it updates the
+record before it asks for a new token. The record holds no credentials, session,
+question, account, answer or permission. After a plain request, or with a
+missing or damaged file, there is nothing to resume. A call with a different
+session, issuer, credentials or terms stops and leaves the record for the
+original click.
+
+Only one worker can hold the file lock. A resume stops if the lock is taken.
+A new click waits, because only a resume that came too early can hold its new
+file, and that resume finds nothing and lets go. The worker with the lock
+empties and syncs the record before it repeats the POST, including during
+recovery. A crash after this point can cost the person the retry even if the
+POST never left.
+
+When an attempt finishes, it leaves an empty file, so the app cannot start that
+click again by mistake. If the file cannot be emptied, the attempt keeps its
+result, and a later resume may still use the record once. The app can remove
+the file when it retires the click. Use an app-owned directory on a local
+filesystem. Keep these files out of backups.
+
+### Restart results
+
+On 23 December 2026 UTC the [process tests](company_restart.py) ran on
+macOS with the Python prototype and the Rust personal agent at
+[`a2f4431`](https://github.com/ogabrielluiz/openangel/tree/a2f44316c91f1c6bca8a59c088c4d605b469ebf1).
+The relay read the complete 201, killed the company process and withheld
+the reply. A new process got the original inputs from the fixture. The
+fictional question was “Where would you sit?” and the answer was “Under a tree.”
+
+| Case | Expected | Observed |
+| --- | --- | --- |
+| Resume after the loss | Recover the same handle and deadline without another decision | Two identical 201s, one request, no permission. A scripted yes and a matching first read returned the answer. |
+| Also restart the personal agent with its database | The reply survives | The original reply came back. History still held one request. |
+| Four workers try to recover the fifth and last request | Only one can repeat the POST | One recovered the request, three stopped. The count stayed at five. |
+| Kill the company again during the repeat | No third POST | Two 201s and one request. The next process stopped. |
+| Lose the 201, then get a 401 on the repeat | One renewal, then the same key again | 201, 401 and 201 with one key. The original reply came back and history held one request. |
+| Renew once after 401, lose the 201, then encounter another 401 or a different profile | No second renewal or fallback | The company stopped on 401. With a plain offer it sent no terms again. |
+| Advance the issuer clock by 65 seconds | Even a new token cannot extend the original key | The repeat got 409. A fresh key made with an unused but expired prefix also got 409. The cached bearer still worked on the ordinary path. |
+| Lose a plain reply | No repeat | The company stopped before requesting another token. |
+
+The plain case passed with both the ordinary build and the published
+[Draft 6](https://github.com/ogabrielluiz/openangel/tree/v0.2.0-draft.6)
+personal agent. In the other direction, Draft 6's Rust reference recipient
+and Bento each passed all 32 steps with the experimental personal agent and
+39 steps with scripted replies. Both continued to use the ordinary path.
+
+The [offline checks](test_peer.py) also change the session, account, issuer,
+credentials and other terms, damage the record and force sync failures.
+They resume from the record saved when a renewal began, and try to resume
+while another worker holds the file.
+The fixture submits the owner form over HTTP and reads the return URL
+from the reply. It does not exercise a graphical browser, a real app's
+session recovery, a human decision or a deployed network.
+
 ## What the experiment tells us
 
 1. [When does a request count?](../../proposals/0003-when-a-request-counts-as-open.md)
@@ -111,8 +192,13 @@ envelope once when the Python SDK transport reports status zero. That
 includes a lost connection, an oversized reply and invalid JSON. A 201
 with valid JSON but no usable request object stops the attempt.
 The company renews a token at most once
-after 401 and stops if the selected profile changes. It never retries a 429
-automatically or falls back to the ordinary path after a keyed submission.
+after 401 and stops if the selected profile changes. The personal agent checks
+the token before it reads the request, so a 401 creates nothing. The company
+sends the same envelope again with the new token, as
+[section 3](../../spec/openangel.md#sending-a-request) requires for an ordinary
+request. One click sends at most three POSTs: the first, one repeat after a
+loss and one after a 401. A restart adds no more. The company never retries a
+429 automatically or falls back to the ordinary path after a keyed submission.
 
 The personal agent includes `openangel_retry_prefix` in the token reply
 alongside `retry-2`. It supplies a ten-digit string with a Unix expiry 30
@@ -135,6 +221,14 @@ record together. The record holds the company ID, two hashes, the handle and
 two deadlines. One hash covers the key, the other covers the company, key and
 validated terms. This adds no second copy of the plaintext terms. A key
 stops working at its deadline even when the record cannot be removed yet.
+
+Quick decisions free open slots while the creation replies still take space.
+The trial allows ten stored replies per company, enough for two groups of
+five. At that limit a new keyed request gets 503 and creates nothing. The
+company stops. A 429 still means the open-request limit. The [capacity
+check](check.py) declined ten requests, recovered all ten original replies
+and saw 409 for changed terms. Ordinary requests and another company's keys
+still worked. After cleanup, a new key succeeded. Ten is a sample setting.
 
 The personal agent schedules reply cleanup alongside its other deadlines.
 If cleanup fails, the agent releases the store lock and retries after 250
@@ -169,12 +263,12 @@ how much traffic that adds.
 
 ## Limits
 
-Keep the exact encoding open. The trial assumes a shared transactional store,
-short network delays and reasonably aligned clocks. The checks include
-overlapping requests, a personal-agent restart, a forced write failure and a
-clock setback. They do not exercise loss of the company's in-memory key,
-rollback of the entire database, or a fleet of independent servers. Rapid
-decisions can create many short-lived records despite the open-request cap.
-Assess storage limits and retry windows before adopting a format. This
-experiment negotiates one operation. It leaves compatibility of permission
-reads and browser returns unresolved.
+The trial assumes one transactional issuer store, short network delays and
+reasonably aligned clocks. A lost action file leaves no safe way to recover
+the key. Restoring a spent file can undo the company's retry count. The
+checks cover process death, a forced write failure and a clock setback.
+They do not establish power-loss durability, safety after database rollback
+or coordination across independent servers. The per-company cap bounds row
+counts. Disk usage and time to deletion remain unbounded. The experiment
+negotiates request creation only. Compatibility of permission reads and
+browser returns remains open.

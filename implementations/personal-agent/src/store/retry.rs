@@ -6,6 +6,8 @@ use super::{rows::Millis, *};
 #[cfg(test)]
 mod tests;
 
+const MAX_REPLIES_PER_COMPANY: i64 = 10;
+
 fn fingerprint(client: &ClientId, key: &str, details: &RequestDetails) -> Result<[u8; 32]> {
     let fields = serde_json::to_vec(&(client, key, details)).map_err(|_| Failure::Internal)?;
     Ok(Sha256::digest(fields).into())
@@ -148,6 +150,14 @@ impl CompanyStore {
             return Ok((known == terms_hash).then_some((id, deadline)));
         }
         self.0.commit(&mut conn, |tx| {
+            let retained: i64 = tx.query_row(
+                "SELECT COUNT(*) FROM trial_replies WHERE client_id = ?1",
+                [&client],
+                |row| row.get(0),
+            )?;
+            if retained >= MAX_REPLIES_PER_COMPANY {
+                return Err(Failure::RetryStorageFull);
+            }
             let request = self.new_request(tx, now, &client, details)?;
             tx.execute(
                 "INSERT INTO trial_replies
