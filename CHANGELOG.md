@@ -13,7 +13,7 @@ Each entry says who has to act on it:
 
 ## Unreleased
 
-## v0.2.0-draft.7 (2026-12-18 UTC)
+## v0.2.0-draft.7 (2026-12-23 UTC)
 
 - **Personal agent.** [Proposal 0003](proposals/0003-when-a-request-counts-as-open.md) clarifies the [limit on open requests](spec/openangel.md#open-request-limits). If you enforce a limit, count a request from creation, even if the company agent loses the 201. Stop counting on approval, refusal or `decideBy`, whichever comes first. A 429 creates no request. Approval frees a place before the first read, which still has the original deadline. The messages are unchanged.
 

@@ -5,9 +5,9 @@ The repository contains a Rust personal agent and two company agents, Bento (Typ
 - **Go personal agent.** An independent AI implementer used the 0.2 specification, the recorded examples and a description of the test controls. The implementer had no access to the Rust personal agent or the recipient check's source. The person entered the text directly.
 - **Python personal agent and Node.js lunch app.** The draft 5 follow-up paired these two new implementations with each other and with each earlier implementation of the opposite role.
 
-## `v0.2.0-draft.7` (2026-12-18 UTC)
+## `v0.2.0-draft.7` (2026-12-23 UTC)
 
-We tested the [implementation at `366802e`](https://github.com/ogabrielluiz/openangel/tree/366802e543e38acd12c2cbd3de9cdd415b35a7de) on macOS with fictional data. The checks used the Rust personal agent. The [message schemas](schema/) and [recorded exchanges](examples/README.md) match Draft 6.
+On 18 December 2026 UTC we tested the [implementation at `366802e`](https://github.com/ogabrielluiz/openangel/tree/366802e543e38acd12c2cbd3de9cdd415b35a7de) on macOS with fictional data. Only documentation changed between this run and the release candidate. The checks used the Rust personal agent. The [message schemas](schema/) and [recorded exchanges](examples/README.md) match Draft 6.
 
 | Company agent | Steps with the Rust personal agent | Steps with scripted replies | One-file restore cases |
 | --- | --- | --- | --- |

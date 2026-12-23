@@ -8,7 +8,7 @@ A lot of companies are building their own agents, and a lunch app's agent, for e
 
 This is the agent in this repository, at the moment Ana decides what to tell a lunch app called Bento. It drafted two sentences from its notes about her, and she took one out. She can share the answer once or let her angel keep it current, and she can stop whenever she likes. You can [run this agent on your own computer](sdks/README.md#try-it-locally) with a small example app. The example uses fixed text, so it needs no AI model or account.
 
-OpenAngel 0.2 is a draft. This checkout describes [`v0.2.0-draft.7`](CHANGELOG.md#v020-draft7-2026-12-18-utc). See [published drafts](https://github.com/ogabrielluiz/openangel/releases), [changes by draft](CHANGELOG.md) and [interoperability results](INTEROPERABILITY.md).
+OpenAngel 0.2 is a draft. This checkout describes [`v0.2.0-draft.7`](CHANGELOG.md#v020-draft7-2026-12-23-utc). See [published drafts](https://github.com/ogabrielluiz/openangel/releases), [changes by draft](CHANGELOG.md) and [interoperability results](INTEROPERABILITY.md).
 
 ## What Bento gets
 
