@@ -52,9 +52,9 @@ Keep the counting rule from proposal 0003 and add no recovery mechanism.
 
 ## Implementation evidence
 
-At [`bda06b2`](https://github.com/ogabrielluiz/openangel/tree/bda06b218aee01cd940e4d371f6bf095e975be8e), the [Python company prototype](../experiments/request-retry/peer.py) can recover one interrupted request. The app identifies the original click and session. Its [private file](../experiments/request-retry/pending.py) binds the key to the original terms without storing the question, account, credentials or answer. Losing that file ends recovery.
+At [`28d9ab1`](https://github.com/ogabrielluiz/openangel/tree/28d9ab1cf2d31de7d92fba5ddcd46e9063cf954f), the [Python company prototype](../experiments/request-retry/peer.py) can recover one interrupted request. The app identifies the original click and session. Its [private file](../experiments/request-retry/pending.py) binds the key to the original terms without storing the question, account, credentials or answer. Losing that file ends recovery.
 
-The [Rust personal agent](../implementations/personal-agent/src/store/retry.rs) returns the original handle and deadline for a matching key. It keeps up to ten reply records per company in this experiment. A repeat reveals no decision and grants no permission. The browser return, first read, answer expiry and revocation rules stay the same.
+The [Rust personal agent](../implementations/personal-agent/src/store/retry.rs) returns the original handle and deadline when the same company repeats the key and the terms inside the key's 30-second window. After that, or with different terms, it answers 409. It keeps up to ten reply records per company in this experiment. A repeat reveals no decision and grants no permission. The browser return, first read, answer expiry and revocation rules stay the same.
 
 ## Interoperability results
 

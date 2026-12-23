@@ -104,24 +104,27 @@ It uses the same path, session, issuer, credentials and terms. A new click
 uses a different path. Omitting both optional arguments still runs the
 in-memory comparison.
 
-Before a keyed POST, the prototype syncs a [private record](pending.py)
+Before the first keyed POST, the prototype syncs a [private record](pending.py)
 containing the key, whether it has renewed after a 401, and an authentication
-tag binding those fields to the click. It stores no credentials, session,
-question, account, answer or permission. A wrong binding, a missing or
-damaged file, or a plain request leaves nothing usable to resume.
+tag binding those fields to the click. If that POST gets a 401, it updates the
+record before it asks for a new token. The record holds no credentials, session,
+question, account, answer or permission. After a plain request, or with a
+missing or damaged file, there is nothing to resume. A call with a different
+session, issuer, credentials or terms stops and leaves the record for the
+original click.
 
-Only one worker can hold the file lock. The worker empties and syncs the
-record before spending the one retry, including during recovery. A crash
+Only one worker can hold the file lock. That worker empties and syncs the
+record before it repeats the POST, including during recovery. A crash
 after this point can cost the person the retry even if the POST never left.
-A completed call leaves an empty file so the app cannot start that click
+When an attempt finishes, its file is empty, so the app cannot start that click
 again by mistake. The app can remove it when it retires the click. Use an
 app-owned directory on a local filesystem. Keep these files out of backups.
 
 ### Restart results
 
-On 18 December 2026 UTC the [process tests](company_restart.py) ran on
+On 23 December 2026 UTC the [process tests](company_restart.py) ran on
 macOS with the Python prototype and the Rust personal agent at
-[`bda06b2`](https://github.com/ogabrielluiz/openangel/tree/bda06b218aee01cd940e4d371f6bf095e975be8e).
+[`28d9ab1`](https://github.com/ogabrielluiz/openangel/tree/28d9ab1cf2d31de7d92fba5ddcd46e9063cf954f).
 The relay read the complete 201, killed the company process and withheld
 the reply. A new process got the original inputs from the fixture. The
 fictional question was “Where would you sit?” and the answer was “Under a tree.”
@@ -132,6 +135,7 @@ fictional question was “Where would you sit?” and the answer was “Under a 
 | Also restart the personal agent with its database | The reply survives | The original reply came back. History still held one request. |
 | Four workers try to recover the fifth and last request | Only one can repeat the POST | One recovered the request, three stopped. The count stayed at five. |
 | Kill the company again during the repeat | No third POST | Two 201s and one request. The next process stopped. |
+| Lose the 201, then get a 401 on the repeat | One renewal, then the same key again | 201, 401 and 201 with one key. The original reply came back and history held one request. |
 | Renew once after 401, lose the 201, then encounter another 401 or a different profile | No second renewal or fallback | The company stopped on 401. With a plain offer it sent no terms again. |
 | Advance the issuer clock by 65 seconds | Even a new token cannot extend the original key | The repeat got 409. A fresh key made with an unused but expired prefix also got 409. The cached bearer still worked on the ordinary path. |
 | Lose a plain reply | No repeat | The company stopped before requesting another token. |
@@ -144,6 +148,7 @@ and Bento each passed all 32 steps with the experimental personal agent and
 
 The [offline checks](test_peer.py) also change the session, account, issuer,
 credentials and other terms, damage the record and force a sync failure.
+They interrupt a renewal and try to resume while another worker holds the file.
 The fixture submits the owner form over HTTP and reads the return URL
 from the reply. It does not exercise a graphical browser, a real app's
 session recovery, a human decision or a deployed network.
@@ -180,8 +185,13 @@ envelope once when the Python SDK transport reports status zero. That
 includes a lost connection, an oversized reply and invalid JSON. A 201
 with valid JSON but no usable request object stops the attempt.
 The company renews a token at most once
-after 401 and stops if the selected profile changes. It never retries a 429
-automatically or falls back to the ordinary path after a keyed submission.
+after 401 and stops if the selected profile changes. The personal agent checks
+the token before it reads the request, so a 401 creates nothing. The company
+sends the same envelope again with the new token, as
+[section 3](../../spec/openangel.md#sending-a-request) requires for an ordinary
+request. One click sends at most three POSTs: the first, one repeat after a
+loss and one after a 401. A restart adds no more. The company never retries a
+429 automatically or falls back to the ordinary path after a keyed submission.
 
 The personal agent includes `openangel_retry_prefix` in the token reply
 alongside `retry-2`. It supplies a ten-digit string with a Unix expiry 30
