@@ -2,7 +2,7 @@
 
 This page explains OpenAngel 0.2 in plain words. It is informative, and where it and [the specification](../spec/openangel.md) differ, the specification wins.
 
-OpenAngel lets a company's agent ask a person's own agent one question, for a stated purpose. If the person says yes, the company gets one short text that answers it. That text is the only personal content that reaches the company.
+OpenAngel is an open protocol that lets people decide what their personal agent shares with each company, and for what purpose. After a person connects their personal agent in a company's app, the company's agent asks one question and says what the answer is for. The person reads the exact answer on their own agent's screen, and can edit it, share it or say no. They can share it once, or let their agent keep it current. Under keep current, a later version can reach the company before the person reads it. The answer is the only personal content that reaches the company.
 
 Three parties take part. This page uses these names throughout.
 
@@ -14,7 +14,7 @@ Three parties take part. This page uses these names throughout.
 
 Other files in this repository say "owner" for the person, and "app", "company" or "recipient" for the company agent. They mean the same parties.
 
-For example, a lunch app called Bento asks Ana's personal agent: "What should we know about your weekday lunch tastes to recommend meals?" Ana sees the text her agent would send, "I like Thai curries and noodle soups for lunch.", and says yes. Bento can use that text for recommending lunches, and nothing else.
+For example, a lunch app called Bento asks Ana's personal agent: "What should we know about your weekday lunch tastes to recommend meals?" Ana sees the text her agent would send, "I like Thai curries and noodle soups for lunch.", and says yes. Bento may use that text only to recommend weekday lunches.
 
 ## How a request goes
 

@@ -2,7 +2,7 @@
 
 ## Abstract
 
-OpenAngel lets a company's agent ask a person's own agent a question the person approved. The person's agent holds the answer. That answer is the only personal content that reaches the company.
+OpenAngel lets a person decide what their personal agent shares with each company, and for what purpose. After the person chooses to connect in the company's app, the company agent sends one question and one purpose. The personal agent shows the person the question, the purpose and the exact text that would be sent. The person can edit that text, share it or say no. The shared text is the answer. It is the only personal content that reaches the company. The company agent reads it, and reads it again to go on using it. The person can share the answer once, or let the personal agent keep it current. Under keep current, the company can read a later version before the person sees it. The person can stop sharing at any time.
 
 This document is the contract between the two agents.
 
