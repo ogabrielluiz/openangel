@@ -122,7 +122,7 @@ POST never left.
 
 When an attempt finishes, it leaves an empty file, so the app cannot start that
 click again by mistake. If the file cannot be emptied, the attempt keeps its
-result, and a later resume can still use the record once. The app can remove
+result, and a later resume may still use the record once. The app can remove
 the file when it retires the click. Use an app-owned directory on a local
 filesystem. Keep these files out of backups.
 
@@ -154,8 +154,8 @@ and Bento each passed all 32 steps with the experimental personal agent and
 
 The [offline checks](test_peer.py) also change the session, account, issuer,
 credentials and other terms, damage the record and force sync failures.
-They resume from the record saved when a renewal began, and while another
-worker holds the file.
+They resume from the record saved when a renewal began, and try to resume
+while another worker holds the file.
 The fixture submits the owner form over HTTP and reads the return URL
 from the reply. It does not exercise a graphical browser, a real app's
 session recovery, a human decision or a deployed network.

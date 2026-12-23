@@ -201,6 +201,7 @@ class PendingTest(unittest.TestCase):
 
     def test_a_resume_that_comes_too_early_cannot_end_a_new_click(self):
         create, lock, rivals = os.open, fcntl.flock, []
+        self.addCleanup(lambda: [os.close(rival) for rival in rivals])
 
         def create_with_rival(path, flags, *mode):
             file = create(path, flags, *mode)
