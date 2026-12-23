@@ -8,7 +8,7 @@ A lot of companies are building their own agents, and a lunch app's agent, for e
 
 This is the agent in this repository, at the moment Ana decides what to tell a lunch app called Bento. It drafted two sentences from its notes about her, and she took one out. She can share the answer once or let her angel keep it current, and she can stop whenever she likes. You can [run this agent on your own computer](sdks/README.md#try-it-locally) with a small example app. The example uses fixed text, so it needs no AI model or account.
 
-OpenAngel 0.2 is a draft. The latest published draft is [`v0.2.0-draft.6`](https://github.com/ogabrielluiz/openangel/releases/tag/v0.2.0-draft.6). [CHANGELOG.md](CHANGELOG.md) says what each draft changed. [INTEROPERABILITY.md](INTEROPERABILITY.md) has test results by draft.
+OpenAngel 0.2 is a draft. This checkout describes [`v0.2.0-draft.7`](CHANGELOG.md#v020-draft7-2026-12-23-utc). See [published drafts](https://github.com/ogabrielluiz/openangel/releases), [changes by draft](CHANGELOG.md) and [interoperability results](INTEROPERABILITY.md).
 
 ## What Bento gets
 
@@ -28,7 +28,7 @@ Read [how it works](docs/overview.md), with the flow and the lunch example, then
 
 Writing your own agent? [Run your first check](docs/implement.md) with a working peer, then replace one side with your code. You can start with one HTTP route.
 
-Building an app? Try the [TypeScript and Python SDKs](sdks/README.md) in the working tree. Both examples show **Connect with OpenAngel**, let the owner register the app, then ask separately about reading preferences. The SDKs also accept credentials provisioned by an operator. The [registration experiment](docs/registration.md) is optional and came after Draft 6.
+Building an app? Try the [TypeScript and Python SDKs](sdks/README.md). Both examples show **Connect with OpenAngel**, let the owner register the app, then ask separately about reading preferences. The SDKs also accept credentials provisioned by an operator. The [registration experiment](docs/registration.md) is optional.
 
 To try two apps with one personal agent, run the [private HTTPS exercise](demo/https/README.md). A meal planner and a shopping assistant get different answers. One new note changes both, and the owner can stop either connection separately.
 
@@ -68,7 +68,7 @@ The walkthrough starts the Rust personal agent and Bento on loopback with a scri
 - Run `make registration-check` to exercise [optional app registration](docs/registration.md) with a real personal agent.
 - Run `make recipient-check-reference` or `make recipient-check-bento` to check what a company agent sends, keeps and deletes. [Recipient check instructions](conformance/README.md#recipient-check).
 - Run `make deletion-check` to restore a stale file after each deletion in both example company agents. [How to check other copies and backups](docs/deletion.md).
-- In the development checkout, run `make personal-check` to check the personal agent's wire replies through expiry, answer removal, replacement and revocation using local owner test controls. [Personal check instructions and scope](conformance/README.md#personal-agent-check).
+- Run [`make personal-check`](conformance/README.md#personal-agent-check) to check expiry, answer removal, replacement, revocation and the sample personal agent's [limit on open requests](conformance/README.md#checking-a-known-request-limit).
 - Run `make browser-check` to exercise the person's actual buttons in Chrome and inspect what Bento holds after each step. [Browser check prerequisites and instructions](conformance/CHROME.md).
 
 ## Contribute

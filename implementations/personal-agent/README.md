@@ -10,7 +10,7 @@ make serve DATA_DIR=data
 
 The default listener is `127.0.0.1:8787`. The binary accepts `serve --listen <address> --data-dir <path>`. Use a loopback address and port `0` to let the OS pick a free port. The server prints the bound address and owner token file path. For deployment, put the loopback listener behind an HTTPS reverse proxy.
 
-The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and SQLite. The agent opens a new database or one with the current schema version. Draft 4 uses schema version 20, so a draft 3 database requires a new data directory. To use this release with an older database, keep the old directory and start with a new data directory. If the database was written by a newer version, open it with that version.
+The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and SQLite. The agent opens a new database or one with the current schema version. Drafts 4 to 7 use schema version 20, so this release opens a data directory from draft 6. A draft 3 database is older. Keep that directory and start with a new data directory. If the database was written by a newer version, open it with that version.
 
 
 ## Optional app registration

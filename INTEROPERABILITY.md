@@ -5,7 +5,20 @@ The repository contains a Rust personal agent and two company agents, Bento (Typ
 - **Go personal agent.** An independent AI implementer used the 0.2 specification, the recorded examples and a description of the test controls. The implementer had no access to the Rust personal agent or the recipient check's source. The person entered the text directly.
 - **Python personal agent and Node.js lunch app.** The draft 5 follow-up paired these two new implementations with each other and with each earlier implementation of the opposite role.
 
-## Working tree after draft 6
+## `v0.2.0-draft.7` (2026-12-23 UTC)
+
+On 18 December 2026 UTC we tested the [implementation at `366802e`](https://github.com/ogabrielluiz/openangel/tree/366802e543e38acd12c2cbd3de9cdd415b35a7de) on macOS with fictional data. Only documentation changed between this run and the release candidate. The checks used the Rust personal agent. The [message schemas](schema/) and [recorded exchanges](examples/README.md) match Draft 6.
+
+| Company agent | Steps with the Rust personal agent | Steps with scripted replies | One-file restore cases |
+| --- | --- | --- | --- |
+| Rust reference recipient | 32/32 | 39/39 | 5/5 |
+| Bento (TypeScript) | 32/32 | 39/39 | 5/5 |
+
+The [personal check](conformance/README.md#personal-agent-check) passed all six checks, including the sample's five-request limit. The checker reported the expected failure in each of its 194 test cases across 85 deliberate faults. The [restore cases](conformance/README.md#deletion-and-recovery-check) replaced the answer file while the current record stayed intact. They do not establish protection against simultaneous rollback of both files, backup retention or physical erasure.
+
+In Chrome 159.0.8154.110 the driver approved the preview for Bento, checked the update and stopped sharing. Bento cleared the text on its first read after the stop. The TypeScript and Python Reading Room examples each passed registration, consent, selection, update and revocation. These scripted browser runs used the optional registration experiment for Reading Room.
+
+To repeat the runs, follow the [release checklist](docs/releasing.md) for setup, the full checks, the walkthrough and both Chrome checks.
 
 ### Open request limits
 

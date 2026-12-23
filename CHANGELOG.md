@@ -13,7 +13,13 @@ Each entry says who has to act on it:
 
 ## Unreleased
 
-- **Personal agent.** [Proposal 0003](proposals/0003-when-a-request-counts-as-open.md) clarifies the [limit on open requests](spec/openangel.md#open-request-limits). If you enforce a limit, count a request from creation, even if the company agent loses the 201. Stop counting on approval, refusal or `decideBy`, whichever comes first. A 429 creates no request. Approval frees a place before the first read, which still has the original deadline. The messages are unchanged.
+## v0.2.0-draft.7 (2026-12-23 UTC)
+
+- **Personal agent.** [Proposal 0003](proposals/0003-when-a-request-counts-as-open.md) clarifies the [limit on open requests](spec/openangel.md#open-request-limits). If you enforce a limit, count a request from creation, even if the company agent loses the 201. Stop counting on approval, refusal or `decideBy`, whichever comes first. Count per company. A different token, account or browser for the same company does not give it a separate limit. A 429 creates no request. Approval frees a place before the first read, which still has the original deadline. The messages are unchanged.
+
+- **No action.** The [retry experiment](experiments/request-retry/README.md) tests recovering a lost reply with a key. It needs a separate build and disposable storage. [Proposals 0001 and 0002](proposals/README.md#proposals) remain open.
+
+- **No action.** The [vocabulary experiment](experiments/vocabulary/README.md) tests whether two apps with different terms can use an approved answer for the stated purpose. The apps keep their own mappings. No shared vocabulary or field was added.
 
 - **No action.** A [two-app example](demo/suggestions/README.md) tests how Parks and a council use the same suggestion. Run `make suggestion-check` to catch a lookup that treats a suggestion as a vote. The Python [Reading Room](sdks/examples/reading_room.py) now starts on loopback without a reverse hostname lookup.
 
@@ -48,7 +54,7 @@ This is the first public release since draft 3. It includes the changes recorded
 
 ## v0.2.0-draft.5 (2026-12-11)
 
-Tagged locally. Not yet published.
+Tagged locally and never published on its own. Draft 6 includes these changes.
 
 ### Repository
 
@@ -73,7 +79,7 @@ Tagged locally. Not yet published.
 
 ## v0.2.0-draft.4 (6e0a49f, 2026-12-10)
 
-Tagged locally. Not yet published.
+Tagged locally and never published on its own. Draft 6 includes these changes.
 
 ### Protocol text
 
