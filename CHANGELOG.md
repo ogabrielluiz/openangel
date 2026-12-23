@@ -31,7 +31,7 @@ Each entry says who has to act on it:
 
 - **No action.** A [private HTTPS exercise](demo/https/README.md) connects two apps to a personal agent on another machine. The [recorded runs](demo/https/results/README.md) cover separate consents, a shared edit, an outage, revocation and restart. A [single-machine test](demo/https/results/README.md#fifteen-hours-with-the-app-tabs-closed) checks automatic renewal with both app tabs closed for 15 hours. Run `make https-lab-test` to check the records offline.
 
-- **No action.** The README, the overview and the specification's abstract now describe OpenAngel in the same way. The abstract said that the person approves a question before the company asks it. In 0.2 the company asks first, and then the person decides. No rule changed.
+- **No action.** The README now opens with guardian angels, the idea OpenAngel is for, and shows the decision screen. The overview and the specification's abstract now say that the person decides what their agent shares, and for what purpose. The abstract said that the person approves a question before the company asks it. In 0.2 the company asks first, and then the person decides. No rule changed.
 
 ## v0.2.0-draft.6 (2026-12-12 UTC)
 

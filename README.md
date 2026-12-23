@@ -1,24 +1,26 @@
 # OpenAngel 0.2
 
-OpenAngel is an open protocol that lets people decide what their personal agent shares with each app, and for what purpose.
+OpenAngel is an open protocol for guardian angels, the personal AI agents that will know you well and work for you. The idea comes from [Gwern Branwen's essay](https://gwern.net/guardian-angel). We want everyone to be able to have one they trust, and OpenAngel is the part that lets it talk to the apps and companies they deal with.
 
-After a person connects their agent to an app, the app asks one question and says what the answer is for. The person reads the exact answer on their own agent's screen, and can edit it, share it or say no.
+A lot of companies are building their own agents, and a lunch app's agent, for example, will want to know what you like to eat. With OpenAngel it asks your angel, and your angel writes a short answer from what it knows about you. You read the answer, change it if you like, and decide whether the app gets it. You can connect the same angel to many apps, and each one gets an answer to its own question.
+
+![Ana's decision screen. Bento, a lunch app, asks what it should know about her weekday lunch tastes so it can recommend meals. Her agent drafted two sentences and she removed one. Bento receives only "I like Thai curries and noodle soups for lunch."](docs/images/decision-screen.png)
+
+This is the agent in this repository, at the moment Ana decides what to tell a lunch app called Bento. It drafted two sentences from its notes about her, and she took one out. She can share the answer once or let her angel keep it current, and she can stop whenever she likes. You can [run this agent on your own computer](sdks/README.md#try-it-locally) with a small example app. The example uses fixed text, so it needs no AI model or account.
 
 OpenAngel 0.2 is a draft. The latest published draft is [`v0.2.0-draft.6`](https://github.com/ogabrielluiz/openangel/releases/tag/v0.2.0-draft.6). [CHANGELOG.md](CHANGELOG.md) says what each draft changed. [INTEROPERABILITY.md](INTEROPERABILITY.md) has test results by draft.
 
-## Example
+## What Bento gets
 
-Ana's personal agent is an AI assistant that keeps notes on what she likes. She connects it to Bento, a lunch app. Bento asks, "What should we know about your weekday lunch tastes to recommend meals?"
+The answer is the only personal content Bento gets. It does not get Ana's notes or conversations, and her angel does not tell it that she took a sentence out. The overview lists [what else Bento can learn](docs/overview.md#what-bento-can-learn).
 
-| The only personal content Bento gets | What Bento does not get |
-| --- | --- |
-| "I like Thai curries and noodle soups for lunch." | Ana's notes and conversations, and anything she took out before sharing |
+Bento may use the answer only to recommend weekday lunches. The answer comes with a use-by time, and Bento has to check with Ana's angel before then to keep using it. If Ana stops sharing, Bento finds out at its next check. It then has to stop using the answer and [delete it](docs/overview.md#what-gets-deleted), and it has to do the same when the use-by time passes. A backup can keep a copy for a limited time. The protocol [cannot check](docs/overview.md#what-can-be-checked-and-what-is-trusted) that Bento follows these rules.
 
-Ana can share that one answer for a set time, or let her agent keep it current. If her agent keeps it current, it can update the answer when her notes change, and Bento can receive the new version before Ana sees it. She can stop sharing at any time. Another app needs its own question and its own yes.
+If Ana lets her angel keep the answer current, the answer can change when her notes do, and Bento can get the new version before Ana sees it. Another app needs its own question and its own yes.
 
-The specification sets rules for Bento. Bento may use the answer only to recommend weekday lunches. The answer comes with a use-by time, and Bento has to check with Ana's agent before then to keep using it. When a check shows that Ana stopped sharing, or the use-by time passes, Bento has to stop using the answer and [delete it](docs/overview.md#what-gets-deleted). A backup can keep a copy for a limited time. The protocol [cannot check](docs/overview.md#what-can-be-checked-and-what-is-trusted) that Bento follows these rules.
+The protocol covers what Bento receives. [Where Ana's angel runs its AI model](docs/overview.md#hosted-models) is up to her.
 
-The specification calls the software on Bento's side the **company agent**.
+The specification calls Ana's angel her **personal agent**, and the software on Bento's side the **company agent**.
 
 ## Start here
 
@@ -79,7 +81,7 @@ Start with a [good first issue](https://github.com/ogabrielluiz/openangel/labels
 
 ## Name
 
-The name draws on the guardian angel idea in Scott Alexander's [Against Against Handover](https://www.astralcodexten.com/p/against-against-handover) and Gwern's [Guardian Angels](https://gwern.net/guardian-angel).
+The name draws on the guardian angel idea in Scott Alexander's [Against Against Handover](https://www.astralcodexten.com/p/against-against-handover) and Gwern's [Guardian Angels](https://gwern.net/guardian-angel). Neither author is involved in OpenAngel.
 
 ## License
 
