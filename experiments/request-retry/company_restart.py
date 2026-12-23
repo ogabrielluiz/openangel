@@ -26,12 +26,14 @@ def company_process(wire, credentials, action, *, resume=False, crash=False):
     spawn = multiprocessing.get_context("spawn")
     reader, writer = spawn.Pipe(duplex=False)
     process = spawn.Process(target=company, args=(writer, wire.origin, credentials, action, resume))
+    started = threading.Event()
     with reader, writer:
         if crash:
             wire.drop = 1
-            wire.on_drop = process.kill
+            wire.on_drop = lambda: started.wait(5) and process.kill()
         try:
             process.start()
+            started.set()
             writer.close()
             process.join(timeout=10)
             if process.is_alive():
@@ -133,6 +135,21 @@ class CompanyRestart(unittest.TestCase):
             self.assertTrue(company_process(wire, credentials, action, resume=True) == ("stopped", None))
             self.assertEqual([r[2] for r in wire.requests], [201, 201])
             self.assertTrue(wire.requests[0] == wire.requests[1])
+            self.assertEqual(history(agent), ["requested"])
+
+    def test_a_restart_can_renew_once_and_keeps_the_key(self):
+        with run(self.program) as agent, relay(agent) as wire, tempfile.TemporaryDirectory() as folder:
+            credentials = basic("guide", register(agent))
+            action = Path(folder) / "action"
+            company_process(wire, credentials, action, crash=True)
+            wire.reject = True
+            outcome, reply = company_process(wire, credentials, action, resume=True)
+            self.assertEqual(outcome, "open")
+            self.assertEqual([r[2] for r in wire.requests], [201, 401, 201])
+            self.assertTrue(reply == wire.requests[0][3])
+            self.assertTrue(all(r[1] == wire.requests[0][1] for r in wire.requests))
+            self.assertTrue(company_process(wire, credentials, action, resume=True) == ("stopped", None))
+            self.assertEqual(wire.tokens, 3)
             self.assertEqual(history(agent), ["requested"])
 
     def test_a_restart_cannot_renew_twice_or_change_profiles(self):

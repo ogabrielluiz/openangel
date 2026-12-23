@@ -1,8 +1,10 @@
 """Behavior at the boundary between the prototype and the SDK transport."""
 
 import base64
+import fcntl
 import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -157,6 +159,56 @@ class PendingTest(unittest.TestCase):
         with patch.object(peer, "send", side_effect=exchange):
             peer.start(**self.inputs)
         self.assertEqual(submitted, [account, account])
+
+    def test_a_crash_while_renewing_cannot_renew_again(self):
+        records = []
+
+        def exchange(origin, path, **kwargs):
+            if path == peer.KEYED:
+                return 401, None
+            records.append(self.action.read_bytes())
+            return trial()
+
+        with patch.object(peer, "send", side_effect=exchange):
+            peer.start(**self.inputs)
+        _, while_renewing = records
+        self.action.write_bytes(while_renewing)
+        with patch.object(peer, "send", side_effect=[trial(), (401, None)] * 2) as send:
+            self.assertEqual(peer.start(**self.inputs, resume=True), ("stopped", None))
+            self.assertEqual(send.call_count, 2)
+
+    def test_a_resume_cannot_take_the_record_of_a_live_attempt(self):
+        rivals = []
+
+        def exchange(origin, path, **kwargs):
+            if path != peer.KEYED:
+                return trial()
+            record = self.action.read_bytes()
+            with patch.object(peer, "send", return_value=(0, None)) as send:
+                rivals.append(peer.start(**self.inputs, resume=True))
+                send.assert_not_called()
+            self.assertTrue(record and self.action.read_bytes() == record)
+            return 201, None
+
+        with patch.object(peer, "send", side_effect=exchange):
+            peer.start(**self.inputs)
+        self.assertEqual(rivals, [("stopped", None)])
+
+    def test_a_resume_that_comes_too_early_cannot_end_a_new_click(self):
+        create = os.open
+
+        def create_with_rival(path, flags, *mode):
+            file = create(path, flags, *mode)
+            if flags & os.O_EXCL:
+                rival = create(path, os.O_RDWR)
+                fcntl.flock(rival, fcntl.LOCK_EX)
+                threading.Timer(0.05, os.close, (rival,)).start()
+            return file
+
+        with patch("pending.os.open", create_with_rival):
+            with patch.object(peer, "send", side_effect=[trial(), (201, None)]) as send:
+                peer.start(**self.inputs)
+                self.assertEqual(send.call_count, 2)
 
     def test_a_completed_attempt_cannot_be_resumed(self):
         for response in ((0, None), (201, None), (409, None), (429, None), (503, None)):

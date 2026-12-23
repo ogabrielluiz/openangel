@@ -47,7 +47,8 @@ def claim(action, session, origin, credentials, terms, resume):
     if not resume:
         flags |= os.O_CREAT | os.O_EXCL
     with os.fdopen(os.open(path, flags, 0o600), "r+b", buffering=0) as file:
-        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # An early resume can lock the new file first. It finds no record and lets go, so the new click waits.
+        fcntl.flock(file, fcntl.LOCK_EX | (fcntl.LOCK_NB if resume else 0))
         info = os.fstat(file.fileno())
         if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
                 or info.st_uid != os.getuid() or info.st_mode & 0o077):

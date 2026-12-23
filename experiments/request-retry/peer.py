@@ -92,12 +92,14 @@ def _submit(origin, credentials, terms, *, pending=None, saved=None):
     if grant.path == KEYED:
         retry_key, renewed = saved or (key(grant.prefix), False)
         body = {"key": retry_key, "request": terms}
+        if pending:
+            pending.remember(retry_key, renewed)
     while True:
-        if pending and grant.path == KEYED and not retried:
-            pending.remember(body["key"], renewed)
         status, reply = send(origin, grant.path, body=body, authorization=grant.token, success=201)
         if status == 401 and not renewed:
             renewed = True
+            if pending and grant.path == KEYED and not retried:
+                pending.remember(retry_key, renewed)
             fresh = authorize(origin, credentials)
             if not fresh or fresh.path != grant.path:
                 return "incompatible", None
