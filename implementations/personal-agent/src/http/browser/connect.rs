@@ -33,9 +33,15 @@ fn chosen<T: Display + FromStr + Ord>(fields: &Fields, name: &'static str) -> Re
 fn mode(fields: &Fields) -> Option<Sharing> {
     match fields.one("mode") {
         Some("once") => Some(Sharing::ShareOnce),
+        Some("current") if sends_unseen(fields) => Some(Sharing::KeepCurrentUnseen),
         Some("current") => Some(Sharing::KeepCurrent),
         _ => None,
     }
+}
+
+// The cleared box leaves only the hidden "no". Any other form keeps the safe choice.
+fn sends_unseen(fields: &Fields) -> bool {
+    fields.values("see-first").eq(["no"])
 }
 
 fn nothing(session: &Session) -> Response {

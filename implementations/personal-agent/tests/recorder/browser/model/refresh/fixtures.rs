@@ -21,10 +21,54 @@ pub(super) async fn share(visit: &Visit, model: &Listener, token: &str) -> (Stri
     share_draft(visit, model, token, "keep=0", [vec![1], vec![2]]).await
 }
 
+/// What a browser posts while the box is ticked.
+const SEEN_FIRST: &str = "mode=current&see-first=no&see-first=yes";
+
+pub(super) async fn start_seen_first(model: &Listener) -> (Visit, String, String) {
+    start(model, SEEN_FIRST).await
+}
+
+/// Both sentences are shared, and the next text is due.
+pub(super) async fn start(model: &Listener, choice: &str) -> (Visit, String, String) {
+    let visit = visit(model, Duration::from_secs(2)).await;
+    let token = BENTO.token(visit.http()).await;
+    let (id, request) = share_as(
+        &visit,
+        model,
+        &token,
+        choice,
+        "keep=0&keep=1",
+        [vec![1], vec![2]],
+    )
+    .await;
+    due(&visit, &id, &request, &token).await;
+    (visit, token, id)
+}
+
+/// The agent writes one sentence from one new note. Only the person's choice holds it back.
+pub(super) async fn write(model: &Listener, text: &str, note: i64) {
+    reply(
+        &mut model.accept().await,
+        json!({"sentences":[{"text":text,"notes":[note]}]}),
+    )
+    .await;
+}
+
 pub(super) async fn share_draft(
     visit: &Visit,
     model: &Listener,
     token: &str,
+    selection: &str,
+    citations: [Vec<i64>; 2],
+) -> (String, String) {
+    share_as(visit, model, token, UNSEEN, selection, citations).await
+}
+
+pub(super) async fn share_as(
+    visit: &Visit,
+    model: &Listener,
+    token: &str,
+    choice: &str,
     selection: &str,
     citations: [Vec<i64>; 2],
 ) -> (String, String) {
@@ -46,7 +90,7 @@ pub(super) async fn share_draft(
         .post(
             &path,
             &format!(
-                "{}&decision=share&mode=current&{selection}",
+                "{}&decision=share&{choice}&{selection}",
                 checked_preview(&markup)
             ),
         )
@@ -78,27 +122,34 @@ pub(super) async fn held_page(visit: &Visit, path: &str) -> Response {
 }
 
 pub(super) fn held_id(markup: &str) -> &str {
-    markup
-        .split_once("name=\"text\" value=\"")
-        .unwrap()
-        .1
-        .split('"')
-        .next()
-        .unwrap()
+    posted(markup, "text").unwrap()
+}
+
+/// Presses a button beside the waiting text, on a page that can be out of date.
+pub(super) async fn press(visit: &Visit, path: &str, markup: &str, action: &str) -> Response {
+    let hidden = ["csrf", "text", "words", "newest-note"];
+    let hidden = hidden.map(|name| (name, unescaped(posted(markup, name).unwrap())));
+    let hidden = serde_urlencoded::to_string(hidden).unwrap();
+    let form = format!("{hidden}&held={action}");
+    visit.post(&format!("{path}/held"), &form).await
+}
+
+/// The value that a browser takes from the markup.
+fn unescaped(value: &str) -> String {
+    let value = value.replace("&lt;", "<").replace("&gt;", ">");
+    let value = value.replace("&quot;", "\"").replace("&#x27;", "'");
+    value.replace("&amp;", "&")
 }
 
 pub(super) async fn decide(visit: &Visit, path: &str, markup: &str, action: &str) {
-    let response = visit
-        .post(
-            &format!("{path}/held"),
-            &format!(
-                "csrf={}&text={}&held={action}",
-                csrf(markup),
-                held_id(markup)
-            ),
-        )
-        .await;
-    assert_eq!(response.status(), 303);
+    assert_eq!(press(visit, path, markup, action).await.status(), 303);
+}
+
+/// Presses Send on a page whose text no longer waits.
+pub(super) async fn send_too_late(visit: &Visit, path: &str, markup: &str) -> Response {
+    let response = press(visit, path, markup, "send").await;
+    assert_eq!(response.status(), 200);
+    response
 }
 
 pub(super) async fn current(visit: &Visit, id: &str, token: &str, received: u32) -> Value {
@@ -107,6 +158,24 @@ pub(super) async fn current(visit: &Visit, id: &str, token: &str, received: u32)
         .expect(200)
         .body["answer"]
         .clone()
+}
+
+/// Bento reads a version, and says at its next read that the version arrived.
+pub(super) async fn receive(visit: &Visit, id: &str, token: &str, version: u32) {
+    for received in [version - 1, version] {
+        let answer = current(visit, id, token, received).await;
+        assert_eq!(answer["version"], version);
+    }
+}
+
+/// The person types an answer, and it arrives.
+pub(super) async fn type_text(visit: &Visit, id: &str, token: &str, text: &str) {
+    let path = format!("/owner/answers/{id}");
+    let typed = visit
+        .http()
+        .owner(Method::POST, &path, json!({"text": text}));
+    let version = typed.await.expect(200).body["version"].as_u64().unwrap();
+    receive(visit, id, token, version as u32).await;
 }
 
 pub(super) async fn due(visit: &Visit, id: &str, request: &str, token: &str) {

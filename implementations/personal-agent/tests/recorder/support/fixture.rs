@@ -29,6 +29,7 @@ pub const TIFFIN: Fixture = Fixture {
 pub enum Sharing {
     ShareOnce,
     KeepCurrent,
+    KeepCurrentUnseen,
 }
 
 #[derive(Clone, Copy)]

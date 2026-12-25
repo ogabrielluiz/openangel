@@ -23,6 +23,8 @@ mod session;
 const FIRST: &str = "I like Thai curries and noodle soups for lunch.";
 const SECOND: &str = "I usually enjoy extra heat.";
 const CONNECT: &str = "/openangel/connect/";
+/// Keep current with the box cleared. A new text can take effect before the person has seen it.
+const UNSEEN: &str = "mode=current&see-first=no";
 
 struct Script {
     calls: AtomicUsize,
@@ -124,24 +126,17 @@ async fn page(response: Response, status: u16) -> String {
     response.text().await.unwrap()
 }
 
+fn posted<'a>(markup: &'a str, name: &str) -> Option<&'a str> {
+    let (_, rest) = markup.split_once(&format!("name=\"{name}\" value=\""))?;
+    rest.split('"').next()
+}
+
 fn csrf(markup: &str) -> &str {
-    markup
-        .split_once("name=\"csrf\" value=\"")
-        .unwrap()
-        .1
-        .split('"')
-        .next()
-        .unwrap()
+    posted(markup, "csrf").unwrap()
 }
 
 fn preview_id(markup: &str) -> &str {
-    markup
-        .split_once("name=\"preview\" value=\"")
-        .unwrap()
-        .1
-        .split('"')
-        .next()
-        .unwrap()
+    posted(markup, "preview").unwrap()
 }
 
 fn checked_preview(markup: &str) -> String {

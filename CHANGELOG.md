@@ -15,7 +15,9 @@ Each entry says who has to act on it:
 
 - **No action.** The [retry experiment](experiments/request-retry/README.md#what-survives-a-restart) can recover the original request after the company agent restarts. The personal agent limits how many replies it stores per company. [Proposal 0002](proposals/0002-lost-reply-to-a-new-request.md) remains open. The default builds and SDKs are unchanged.
 
-- **No action.** The [Rust personal agent](implementations/personal-agent/README.md) starts again after it was killed while it saved something. Before, it could refuse its own data directory and ask for a new one, although nothing in it was lost. A directory that was refused opens again.
+- **No action.** The [Rust personal agent](implementations/personal-agent/README.md#run-locally) follows the open [proposal 0012](proposals/0012-see-each-new-text-first.md). It does not open a data directory of draft 7. [Stop each permission in the old agent first](implementations/personal-agent/README.md#move-from-an-earlier-draft). Then start with a new directory and connect each company again.
+
+- **No action.** The [Rust personal agent](implementations/personal-agent/README.md) starts again after it was killed while it saved something. Before, it could refuse its own data directory and ask for a new one, although nothing in it was lost.
 
 ## v0.2.0-draft.7 (2026-12-23 UTC)
 

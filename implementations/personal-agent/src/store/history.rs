@@ -199,15 +199,48 @@ pub(super) fn recent_reads(
     })
 }
 
+fn last_at(
+    conn: &Connection,
+    id: &PermissionId,
+    kind: EventKind,
+) -> rusqlite::Result<Option<Timestamp>> {
+    Ok(events_of(conn, id, kind, 1, |record| Some(record.at))?
+        .into_iter()
+        .next())
+}
+
 pub(super) fn set_aside_at(
     conn: &Connection,
     id: &PermissionId,
 ) -> rusqlite::Result<Option<Timestamp>> {
-    Ok(
-        events_of(conn, id, EventKind::SetAside, 1, |record| Some(record.at))?
-            .into_iter()
-            .next(),
-    )
+    last_at(conn, id, EventKind::SetAside)
+}
+
+pub(super) fn last_asked_at(
+    conn: &Connection,
+    id: &PermissionId,
+) -> rusqlite::Result<Option<Timestamp>> {
+    last_at(conn, id, EventKind::Held)
+}
+
+/// The version that a waiting text became when the person sent it.
+pub(super) fn sent_version(
+    conn: &Connection,
+    id: &PermissionId,
+    held: &str,
+) -> rusqlite::Result<Option<VersionNumber>> {
+    let sent = events_of(
+        conn,
+        id,
+        EventKind::HeldSent,
+        u32::MAX,
+        |record| match record.event {
+            Event::HeldSent { id, version } => Some((id, version)),
+            _ => None,
+        },
+    )?;
+    let sent = sent.into_iter().find(|(id, _)| id == held);
+    Ok(sent.map(|(_, version)| version))
 }
 
 #[cfg(test)]

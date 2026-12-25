@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -7,6 +7,9 @@ use crate::ports::{CitedSentence, DraftNote, DraftOutput};
 use super::{AnswerText, Approval, Decision, RequestId, Sharing};
 
 pub(crate) type NoteIds = BTreeSet<i64>;
+
+/// Each text that the person refused, with the newest note it was written from.
+pub(crate) type RefusedTexts = BTreeMap<String, i64>;
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Sentence {

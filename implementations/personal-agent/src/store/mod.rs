@@ -17,7 +17,7 @@ mod session;
 pub(crate) use session::{Change, SESSION_LIFETIME, Session, clear_sessions};
 
 pub(crate) use company::{CompanyStore, TokenFailure, TokenStore};
-pub(crate) use held::{HeldDecision, HeldText};
+pub(crate) use held::{HeldDecision, HeldOutcome, HeldText};
 pub(crate) use history::{Event, HistoryPage};
 pub(crate) use owner::{PermissionFacts, ReadRecord, Standing};
 pub(crate) use refresh::Attempt;
@@ -82,14 +82,13 @@ impl Store {
     }
 }
 
-const BASE_SCHEMA_VERSION: i64 = 20;
+const BASE_SCHEMA_VERSION: i64 = 21;
 #[cfg(not(feature = "request-retry"))]
 const SCHEMA_VERSION: i64 = BASE_SCHEMA_VERSION;
 #[cfg(feature = "request-retry")]
 const SCHEMA_VERSION: i64 = BASE_SCHEMA_VERSION * 10 + 3;
 
-const UNSUPPORTED_DATABASE: &str =
-    "Unsupported OpenAngel database format. Use a new data directory and approve new permissions.";
+const UNSUPPORTED_DATABASE: &str = "Unsupported OpenAngel database format. If an earlier version made this data directory, stop each permission there first. Then use a new data directory and approve new permissions. The README says how to move.";
 
 #[cfg(not(feature = "request-retry"))]
 const SCHEMA: &str = include_str!("schema.sql");

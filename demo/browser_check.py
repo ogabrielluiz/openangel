@@ -144,13 +144,22 @@ def check(folder, stack, go_binary, chrome, observations):
     if rust:
         page.get_by_label("Tell your agent").fill(SOUPS)
         submit(page, "Keep this note")
+
+        def waiting():
+            page.reload()
+            return page.get_by_text("A new text is waiting for you", exact=True).count()
+
+        wait_for("the new text to wait for the person", waiting, 2 * LASTS)
+        page.get_by_role("link", name=re.compile("Bento")).click()
+        expect(page.get_by_text(SOUPS, exact=True)).to_be_visible()
+        require(recipient_state(state_file)[1] == FIRST, "Bento held a text that the person had not sent.")
+        observations["bento_waits_for_send"] = True
+        submit(page, "Send to Bento")
     else:
         page.get_by_role("textbox", name="New text").fill(SOUPS)
         submit(page, "Use this text from now on")
     require(verify_held(state_file, 2, SOUPS) == permission, "The update belonged to a different permission.")
     observations["bento_v2_matches_update"] = True
-    if rust:
-        page.get_by_role("link", name=re.compile("Bento")).click()
     observations["stop_http"] = submit(page, "Stop sharing")
 
     def revoked():

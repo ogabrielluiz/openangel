@@ -219,7 +219,7 @@ impl Current {
             .header(header::COOKIE, &agent.cookie)
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
             .body(format!(
-                "{}&decision=share&mode=current&{keep}",
+                "{}&decision=share&{UNSEEN}&{keep}",
                 checked_preview(&markup)
             ))
             .send()

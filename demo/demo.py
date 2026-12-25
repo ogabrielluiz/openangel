@@ -10,6 +10,7 @@ import signal
 import sys
 import time
 import traceback
+from typing import NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
 from demo_interactive import walk
@@ -27,12 +28,29 @@ REVOKED = "You stopped sharing. Bento deleted the text it held."
 CLEAN = "PASS: no removed sentence or spice words in any agent version or observed Bento state."
 
 
+class Run(NamedTuple):
+    """One scripted run. `waits` is the reason the text of step 4 is held, or None when the agent sends it."""
+    says: str
+    see_first: bool
+    shared_note: bool
+    waits: str | None
+
+
+SCRIPTED = (
+    Run("each new text waits for Send. This is the default.", True, False, "unseen"),
+    Run("new texts can go out unseen, so the agent writes version 2 by itself.", False, False, None),
+    Run("new texts can go out unseen, but a kept sentence shares a note with the removed one, "
+        "so the agent holds version 2.", False, True, "withoutNote"),
+)
+
+
 class ShareForm(HTMLParser):
     def __init__(self, markup):
         super().__init__()
         self.sentences = {}
         self.kept = []
         self.mode = None
+        self.see_first = None
         self.feed(markup)
 
     def handle_starttag(self, tag, attributes):
@@ -46,6 +64,8 @@ class ShareForm(HTMLParser):
                 self.kept.append(index)
         if fields.get("name") == "mode" and "checked" in fields:
             self.mode = fields["value"]
+        if fields.get("name") == "see-first" and fields["type"] == "checkbox":
+            self.see_first = "checked" in fields
 
 
 def page_text(markup):
@@ -102,6 +122,7 @@ def first_draft(demo, path, requested):
 def preview(demo, path, requested):
     page, draft = first_draft(demo, path, requested)
     require(draft.mode == "once", "Share once was not selected by default.")
+    require(draft.see_first is True, "Seeing each new text first was not the default.")
     say("2. Draft. " + " ".join(draft.sentences.values()))
     index = next((i for i, sentence in draft.sentences.items() if has_spice(sentence)), None)
     require(index is not None, "The draft has no sentence about spice.")
@@ -124,9 +145,11 @@ def preview(demo, path, requested):
     return page, kept, expected
 
 
-def share(demo, path, page, kept):
+def share(demo, path, page, kept, see_first):
+    # A browser sends the hidden "no", and after it the "yes" of a ticked box.
+    seen = ["no", "yes"] if see_first else ["no"]
     _, headers, _ = demo.agent_form(
-        path, page, {"decision": "share", "mode": "current", "keep": kept}, 200,
+        path, page, {"decision": "share", "mode": "current", "see-first": seen, "keep": kept}, 200,
     )
     refresh = headers.get("Refresh", "")
     prefix = "0; url=" + demo.bento + "/settings/return?"
@@ -243,7 +266,7 @@ def send_held(demo, permission, path, held):
     return sent
 
 
-def refresh(demo, permission, path, scripted, held_step4):
+def refresh(demo, permission, path, scripted, run):
     demo.add_note(SOUPS)
     rows, _, _ = demo.snapshot()
     before = len(demo.model_lines())
@@ -254,10 +277,11 @@ def refresh(demo, permission, path, scripted, held_step4):
     index = later_draft(demo, permission, before)
     result = refresh_result(demo, permission, arrived["row"], index, may_be_unchanged=False)
     held = result["kind"] == "held"
-    if scripted:
-        require(held == held_step4, "The scripted step 4 text was held." if held
-                else "The scripted step 4 text was not held.")
+    require(held == (run.waits is not None), "The text of step 4 was held." if held
+            else "The text of step 4 took effect before anyone saw it.")
     if held:
+        require(not scripted or result["reason"] == run.waits,
+                f"The scripted step 4 text was held for another reason: {result['reason']}.")
         result = send_held(demo, permission, path, result)
     else:
         require(result["version"] == 2 and result["author"] == "personalAgent",
@@ -313,14 +337,18 @@ def disconnect(demo, permission, path):
     say(f"6. Bento holds no text. {REVOKED} " + pick(demo, (PLAIN,)))
 
 
-def play(demo, *, scripted, held_step4):
+def play(demo, run, *, scripted):
     path, requested = connects(demo)
     page, kept, expected = preview(demo, path, requested)
-    permission = share(demo, path, page, kept)
+    permission = share(demo, path, page, kept, run.see_first)
     bento_holds(demo, permission, 1, expected)
     say(f"3. Kept current and shared. {expected} " + pick(demo, (CURRY,) if scripted else ()))
     path = f"/permissions/{permission}"
-    current = refresh(demo, permission, path, scripted, held_step4)
+    choice = ("You see each new text before Bento can read it." if run.see_first
+              else "Bento can read a new text before you have seen it.")
+    require(choice in page_text(demo.agent_page(path)), "The permission page did not show the choice made.")
+    say(f"   The agent's page says: {choice}")
+    current = refresh(demo, permission, path, scripted, run)
     remove_stays_out(demo, permission, path, current, scripted)
     disconnect(demo, permission, path)
     demo.snapshot()
@@ -333,14 +361,14 @@ def key_file_of(path):
     return path or None
 
 
-def run(args, held_step4):
+def start(args, run):
     """One run: both programs started, the six steps, both programs stopped and the data removed."""
     scripted = args.mode == "check"
     live = LiveModel(args.endpoint, args.model) if args.mode == "live" else None
     with ExitStack() as stack:
         folder = stack.enter_context(scratch())
         if scripted:
-            endpoint, sent = stack.enter_context(scripted_model(fail_once=True, shared_note=held_step4))
+            endpoint, sent = stack.enter_context(scripted_model(fail_once=True, shared_note=run.shared_note))
             demo = Demo(folder, stack, endpoint, "scripted")
         else:
             demo = Demo(folder, stack, args.endpoint, args.model, key_file_of(args.key_file))
@@ -351,11 +379,11 @@ def run(args, held_step4):
         if live:
             demo.on_model_lines = live.observe
         try:
-            play(demo, scripted=scripted, held_step4=held_step4)
+            play(demo, run, scripted=scripted)
             if scripted:
                 # Wall 1, seen from the model's side: the first call may hold every note, no later one
                 # a note of the removed sentence.
-                taken_out = {NOTES[2], NOTES[1]} if held_step4 else {NOTES[2]}
+                taken_out = {NOTES[2], NOTES[1]} if run.shared_note else {NOTES[2]}
                 require(len(sent) >= 3 and all(not taken_out & notes for notes in sent[1:]),
                         "A note of the removed sentence was sent to the model again.")
                 say("   No later call to the model held a note of the removed sentence.")
@@ -377,12 +405,11 @@ def main():
     args = parser.parse_args()
     started = time.monotonic()
     if args.mode == "check":
-        say("Scripted run 1 of 2: the agent writes version 2 by itself.")
-        run(args, held_step4=False)
-        say("Scripted run 2 of 2: a kept sentence shares a note with the removed one, so the agent holds version 2.")
-        run(args, held_step4=True)
+        for number, run in enumerate(SCRIPTED, 1):
+            say(f"Scripted run {number} of {len(SCRIPTED)}: {run.says}")
+            start(args, run)
     else:
-        run(args, held_step4=None)
+        start(args, SCRIPTED[0])
     if args.mode == "interactive":
         return
     say(f"Demo finished in {time.monotonic() - started:.2f}s.")

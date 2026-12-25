@@ -26,8 +26,10 @@ async fn a_token_covers_one_company_and_can_precede_approval() {
     assert_eq!(mint.response["headers"]["pragma"], "no-cache");
     assert_eq!(mint.response["headers"]["content-type"], "application/json");
 
+    // The reply never tells whether the person sees each new text first.
     for (mode, ask_by) in [
         (Sharing::KeepCurrent, Value::Null),
+        (Sharing::KeepCurrentUnseen, Value::Null),
         (
             Sharing::ShareOnce,
             json!(server.clock.now() + TimeDelta::seconds(15)),

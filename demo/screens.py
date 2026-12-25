@@ -117,11 +117,15 @@ def show_screens(agent, folder, bento_port):
     csrf = re.search(r'name="csrf" value="([^"]+)"', preview).group(1)
     preview_id = re.search(r'name="preview" value="([^"]+)"', preview).group(1)
 
-    headers, html = agent.call(path, method="POST",
-                               headers={"Cookie": agent.cookie, "Sec-Fetch-Site": "same-origin",
-                                        "Origin": "null"},
-                               form={"csrf": csrf, "preview": preview_id,
-                                     "decision": "share", "mode": "once", "keep": "0"})
+    def press(decision, mode):
+        return agent.call(path, method="POST",
+                          headers={"Cookie": agent.cookie, "Sec-Fetch-Site": "same-origin",
+                                   "Origin": "null"},
+                          form={"csrf": csrf, "preview": preview_id,
+                                "decision": decision, "mode": mode, "keep": "0"})
+
+    save(folder, "share-current", press("look", "current")[1])
+    headers, html = press("share", "once")
     save(folder, "back", html)
     destination = headers["Refresh"].removeprefix("0; url=")
     parsed = urllib.parse.urlsplit(destination)

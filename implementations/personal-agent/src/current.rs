@@ -1,7 +1,7 @@
 use chrono::TimeDelta;
 
 use crate::domain::{
-    ConnectionState, HoldReason, NoteIds, PermissionState, Timestamp, VersionNumber,
+    ConnectionState, HoldReason, NoteIds, PermissionState, RefusedTexts, Timestamp, VersionNumber,
 };
 
 #[derive(Clone, Copy)]
@@ -29,11 +29,14 @@ pub(crate) struct State<'a> {
     pub(crate) highest_sent: VersionNumber,
     pub(crate) latest_effective_at: Timestamp,
     pub(crate) lasts: TimeDelta,
+    pub(crate) last_asked: Option<Timestamp>,
+    pub(crate) sends_unseen: bool,
     pub(crate) revision: i64,
     pub(crate) failed_call: Option<FailedCall>,
     pub(crate) typed: bool,
     pub(crate) removed: bool,
     pub(crate) compared_notes: &'a NoteIds,
+    pub(crate) refused: &'a RefusedTexts,
     pub(crate) available: &'a NoteIds,
     pub(crate) last_empty: Option<&'a NoteIds>,
 }
@@ -115,15 +118,26 @@ impl State<'_> {
         ) && highest_received(self.connection) == VersionNumber::ZERO
     }
 
+    // Rules 10 and 14: these texts wait for the person whatever they say.
+    // Rule 12 also makes the agent ask, but only after it has a text.
+    fn next_text_asks(self) -> bool {
+        let set_aside = matches!(self.standing, Standing::PersonAside { .. });
+        !self.first_approval_needed() && (set_aside || !self.sends_unseen)
+    }
+
     fn due(self, now: Timestamp) -> Timestamp {
         // Rules 3 and 10: a sent first version can start the wait before receipt.
         let wait_from_latest = matches!(self.standing, Standing::Answer { .. })
             || (self.first_approval_needed() && self.highest_sent != VersionNumber::ZERO);
-        if wait_from_latest {
+        let due = if wait_from_latest {
             self.latest_effective_at + self.lasts
         } else {
             now
-        }
+        };
+        // Rule 10: the agent asks at most once in each period.
+        self.last_asked
+            .filter(|_| self.next_text_asks())
+            .map_or(due, |asked| due.max(asked + self.lasts))
     }
 }
 
@@ -132,6 +146,10 @@ pub(crate) fn plan(state: State<'_>, now: Timestamp) -> Plan {
     let waiting_for_receipt = matches!(state.standing, Standing::Answer { version, .. }
         if !arrived(state.connection, version));
     if waiting_for_receipt {
+        return Plan::Nothing;
+    }
+    // Rule 10: the person refused a text that was written from the same notes.
+    if state.refused.values().max() >= state.available.last() {
         return Plan::Nothing;
     }
     // Rule 11, with the first approval exception in rule 3.
@@ -181,7 +199,8 @@ pub(crate) fn settle(state: State<'_>, reply: Reply<'_>, now: Timestamp) -> Sett
         matches!(state.standing, Standing::Answer { text: current, .. } if current == text);
     let same_citations = matches!(state.standing, Standing::Answer { cited: prior, .. }
         if !cited.is_empty() && prior == cited);
-    if same_text || same_citations {
+    // Rule 10: the person already refused this text, whatever the reason for asking was.
+    if same_text || same_citations || state.refused.contains_key(text) {
         return Settlement::Remember;
     }
     // Rules 6 and 12: the check takes precedence over the other hold reasons.
@@ -204,6 +223,10 @@ pub(crate) fn settle(state: State<'_>, reply: Reply<'_>, now: Timestamp) -> Sett
         if !cited.is_subset(state.available));
     if missing_a_cited_note {
         return Settlement::Hold(HoldReason::WithoutNote);
+    }
+    // Rule 10: the person sees each text first, unless they chose otherwise.
+    if !state.sends_unseen {
+        return Settlement::Hold(HoldReason::Unseen);
     }
     Settlement::Publish
 }

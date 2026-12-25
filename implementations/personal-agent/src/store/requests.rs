@@ -209,8 +209,14 @@ pub(super) fn decide_request(
             };
             let ask_by = sharing.ask_by(now, request.details.terms.lasts);
             tx.execute(
-                "INSERT INTO permissions (id, ask_by, request_id) VALUES (?1, ?2, ?3)",
-                params![permission, ask_by.map(Millis), request.id],
+                "INSERT INTO permissions (id, ask_by, sends_unseen, request_id)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    permission,
+                    ask_by.map(Millis),
+                    sharing.sends_unseen(),
+                    request.id
+                ],
             )?;
             record(
                 tx,

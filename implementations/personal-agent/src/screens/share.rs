@@ -71,7 +71,11 @@ pub(crate) fn render(data: &SharePage, csrf: &str) -> Rendered {
     let lasts = period_words(details.terms.lasts);
     let stop_line = stop_line(request.company.name.as_str(), details.terms.stop_within);
     let once = checked(matches!(data.mode, Some(Sharing::ShareOnce)));
-    let current = checked(matches!(data.mode, Some(Sharing::KeepCurrent)));
+    let current = checked(matches!(
+        data.mode,
+        Some(Sharing::KeepCurrent | Sharing::KeepCurrentUnseen)
+    ));
+    let see_first = checked(!matches!(data.mode, Some(Sharing::KeepCurrentUnseen)));
     let (preview, sources) = match &data.state {
         ShareState::Ready { preview, .. } => (
             markup!(
@@ -188,7 +192,9 @@ pub(crate) fn render(data: &SharePage, csrf: &str) -> Rendered {
     <fieldset class="opts"{locked}>
       <legend class="label">How long</legend>
       <label class="opt"><input type="radio" name="mode" value="once"{once}><b>Share once</b><span>{company} can use this text for {lasts}. Then the sharing ends.</span></label>
-      <label class="opt"><input type="radio" name="mode" value="current"{current}><b>Keep current every {lasts}</b><span>New preferences that answer this question can appear in the answer without asking each time.</span></label>
+      <label class="opt"><input type="radio" name="mode" value="current"{current}><b>Keep current every {lasts}</b><span>Your agent can write a new text when your preferences change.</span></label>
+      <input type="hidden" name="see-first" value="no">
+      <label class="opt opt--more current-only"><input type="checkbox" name="see-first" value="yes"{see_first}><b>Show me each new text first</b><span>Without this, {company} can read a new text before you have seen it.</span></label>
     </fieldset>
     <div class="go">
       <p class="terms">{stop_line}</p>
@@ -216,6 +222,7 @@ pub(crate) fn render(data: &SharePage, csrf: &str) -> Rendered {
         locked,
         once,
         current,
+        see_first,
         lasts,
         stop_line,
         nothing_note,

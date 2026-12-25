@@ -2,6 +2,10 @@
 
 The personal agent serves [OpenAngel 0.2](../../spec/openangel.md). A company obtains a bearer token, sends a request, and reads the resulting permission after the person agrees. The [recorded exchanges](../../examples/lunch-paragraph/README.md) show the company messages and the address the browser returns to. The person reviews the request and decides what to share in their agent's browser pages.
 
+The sample also follows these open proposals. The specification does not have their rules yet.
+
+- [The person sees each new text first](../../proposals/0012-see-each-new-text-first.md)
+
 ## Run locally
 
 ```sh
@@ -10,8 +14,19 @@ make serve DATA_DIR=data
 
 The default listener is `127.0.0.1:8787`. The binary accepts `serve --listen <address> --data-dir <path>`. Use a loopback address and port `0` to let the OS pick a free port. The server prints the bound address and owner token file path. For deployment, put the loopback listener behind an HTTPS reverse proxy.
 
-The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and SQLite. The agent opens a new database or one with the current schema version. Drafts 4 to 7 use schema version 20, so this release opens a data directory from draft 6. A draft 3 database is older. Keep that directory and start with a new data directory. If the database was written by a newer version, open it with that version.
+The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and SQLite. The agent opens a new database or one with the current schema version, 21. Drafts 4 to 7 use version 20, so this release does not open their data directories. See [how to move from an earlier draft](#move-from-an-earlier-draft). If a newer version wrote the database, open it with that version.
 
+### Move from an earlier draft
+
+The new agent starts empty. It does not take over your notes, companies, permissions or history, and it cannot stop a permission that the old agent gave. So do the first three steps with the old version, before you update the code.
+
+1. In the old agent, open each active permission and press **Stop sharing**. If that agent does not start and says `Unsupported OpenAngel database format`, run `sqlite3 data/openangel.sqlite "PRAGMA integrity_check"` once and start it again.
+2. Leave the old agent running until each of those pages lists a later read, marked **Nothing**. The company then knows that you stopped. An app on one of the SDKs normally reads again within half the period that the page names, or at once when it calls `sync()`. A company that does not read again has to stop using your answer within that period.
+3. Stop the old agent, and keep its data directory.
+4. Start the new agent with a new data directory. Add your notes and your companies again.
+5. Give each company its new credentials, and connect again from its app.
+
+An app on one of the SDKs refuses to ask again if it has not read that its permission is over. It also refuses if its client id is new, or if the new agent has another address. It then needs [a new receipt file](../../sdks/README.md#storage-and-trust).
 
 ## Optional app registration
 
@@ -19,7 +34,7 @@ The public `GET /openangel/discovery` document describes this agent's endpoints.
 
 ## Browser pages
 
-Sign in with the code in the data directory's `sign-in-code` file. Deleting that file and restarting the agent issues a new code and signs every browser out. Open `/openangel/connect/{request}` to review a company's question, choose which sentences to share, and choose whether to share once or keep the answer current. The screen shows the periods the company asked for. The home page lists permissions and links to their details and stop controls.
+Sign in with the code in the data directory's `sign-in-code` file. Deleting that file and restarting the agent issues a new code and signs every browser out. Open `/openangel/connect/{request}` to review a company's question, choose which sentences to share, and choose whether to share once or keep the answer current. The screen shows the periods the company asked for. The home page lists permissions and links to their details and stop controls. It says **A new text is waiting for you** next to a company while a text needs your approval.
 
 Use **Tell your agent** and **Keep this note** on the home page to add a private note. The agent trims the surrounding whitespace and requires one nonempty line of at most 500 Unicode code points. The notes appear newest first. For an answer you keep current, a new note can contribute to a later version under the usual sharing rules. `POST /owner/notes` does not apply the one-line, 500-code-point rule. It takes any text that is not blank, within its 64 KiB body limit, so a note added there can be longer than the page allows.
 
@@ -30,29 +45,38 @@ To leave out one preference when a sentence combines several, open **Leave out a
 The browser pages use the listen address as their origin. Set `--origin` to the agent's own HTTPS origin when it sits behind a proxy. The origin must have no credentials, path, query, or fragment.
 The pages use the machine's time zone by default. Set `--time-zone UTC` or supply a fixed offset such as `--time-zone=-03:00`.
 
-Run `make screens` from the repository root to see the pages. It starts the personal agent and a stand-in for Bento's return page (not the app in `implementations/bento/`). It saves six pages and four renders of each under `target/`, prints the address of a second request that is still open and the sign-in code, and serves both sides until interrupted. Rendering needs Google Chrome and the macOS `sips` tool, so it runs on macOS only. Use `make screens CHROME=/path/to/chrome` to override the default Chrome path in `/Applications`.
+Run `make screens` from the repository root to see the pages. It starts the personal agent and a stand-in for Bento's return page (not the app in `implementations/bento/`). It saves seven pages and four renders of each under `target/`, prints the address of a second request that is still open and the sign-in code, and serves both sides until interrupted. Rendering needs Google Chrome and the macOS `sips` tool, so it runs on macOS only. Use `make screens CHROME=/path/to/chrome` to override the default Chrome path in `/Applications`.
 
 ## Keep an answer current
 
 The first shared version is exactly what you approve. If you choose **Keep current**,
-a later text can reach the company before you have seen it. When you removed nothing,
-the agent skips the check. When the check says a text is clear, the agent can send
-it without asking you.
+the agent can write a new text when your notes change. It shows you each new text, and
+the company gets it only if you send it. Until then the company reads the current one.
 
-You decide whether to share each of these texts.
+To let new texts go out by themselves, clear **Show me each new text first** before you
+share. A new text can then reach the company before you have seen it. The permission page
+shows which one you chose. The company cannot tell. To change it, stop sharing.
+When the page lists a later read, marked **Nothing**, the company knows that you stopped.
+Then connect again.
 
-- The first text.
+These texts wait for you even when the box is clear.
+
 - Every new text after you typed an answer yourself.
 - Every new text after you set the answer aside.
 - Every text the check is unsure of or cannot check.
 - Every text written without a note your current answer comes from.
 
+When you removed nothing, the agent skips the check.
+
 The agent calls its model only when it has a note it may send that is newer
 than every note it used last time. If you
 set the first answer aside before the company said any version arrived, the
-agent can write from the same notes and ask you to approve the text. A new
-text waits until the company says it got the current one and until
-`lastsSeconds` have passed since that one took effect. A company read never waits for the model.
+agent can write from the same notes and ask you to approve the text, unless you
+declined a text that came from them. A new text waits until the company says it
+got the current one and until
+`lastsSeconds` have passed since that one took effect. If you see each new text first, or
+if you set the answer aside, the agent also waits `lastsSeconds` after it last asked you.
+A company read never waits for the model.
 A draft with the same text or the same cited notes leaves the current version
 in place.
 
@@ -69,8 +93,9 @@ characters always fit), type an answer yourself (every later text then waits
 for you), or stop sharing. A new note that finds no room brings no call by
 itself. Only a note longer than 4,000 characters can find no room. A note behind
 the current answer can also say something you removed if the removed
-sentence cited a different note. Whenever that note is sent, the check is the
-only safeguard against a version that repeats what you removed.
+sentence cited a different note. Whenever that note is sent, only the check can
+keep a new text from repeating what you removed. If you see each new text first,
+you can catch it too.
 
 If you excluded a note or removed a sentence, the agent asks the model whether
 each new sentence tells what you removed. The check receives the excluded note
@@ -81,10 +106,19 @@ answer the check, so every later proposed version waits for you on a permission
 with a removed sentence.
 
 The permission page shows the waiting text and why it needs your approval.
-Choose **Send to** and the company's name to send that text at once and restart the wait. Choose
-**Don't send** to leave the current answer in place. The agent won't write
-again from the same notes after you decline a text. You can also stop sharing
-from the page. The owner's JSON routes let you write an answer yourself or
+Choose **Send to** and the company's name to send that text at once and restart the wait. If
+the text is no longer waiting, or the agent cannot save your choice, the agent says
+that nothing was sent.
+
+Choose **Don't send** to leave the current answer in place. It counts even if the text
+is no longer waiting. The agent won't write again from the same notes after you decline
+a text. It won't send that text later or ask you about it again, unless you type the
+same words yourself. If you already share that text, the agent tells you so.
+
+Both buttons appear a second after the page. A click can bring a page with another
+text, and the second click of a double click cannot decide on that one.
+
+You can also stop sharing from the page. The owner's JSON routes let you write an answer yourself or
 set it aside. Revising, setting the answer aside, or stopping sharing throws
 away any waiting text and any text the agent was writing.
 
@@ -265,7 +299,7 @@ Use the browser to decide. For scripts in tests, start the agent with `OPENANGEL
 {"decision":"doNotShare"}
 ```
 
-A share decision requires `mode`. Use `shareOnce` to share once. A yes creates the permission and its first version in a single transaction. Both decisions return 200 with a `returnTo` URL containing `request` and, after a yes, `permission`. Send the browser to that address. The company first reads the permission with `?request=<handle>` before `decideBy`, then sends its highest retained version as `?received=<version>`. An unread permission is removed at `decideBy`.
+A share decision requires `mode`. Use `shareOnce` to share once, `keepCurrent` to see each new text first, or `keepCurrentUnseen` to let new texts go out unseen. A yes creates the permission and its first version in a single transaction. Both decisions return 200 with a `returnTo` URL containing `request` and, after a yes, `permission`. Send the browser to that address. The company first reads the permission with `?request=<handle>` before `decideBy`, then sends its highest retained version as `?received=<version>`. An unread permission is removed at `decideBy`.
 
 Both periods are whole seconds from 1 to 2592000. A share-once permission expires `lastsSeconds` after the first approval. In either mode each answer has a `useBy` of the read time plus `stopWithinSeconds`, capped at the permission's expiry when it has one.
 
@@ -281,6 +315,6 @@ Both periods are whole seconds from 1 to 2592000. A share-once permission expire
 | `GET /owner/history` | Read flat activity records for requests, decisions, reads, versions, held text and its outcome, answers set aside, revocations, expiries, and unread permissions removed at `decideBy`. |
 | `GET /owner/notes`, `POST /owner/notes` | List private notes or add one with `{"text":"..."}`. |
 
-A read row records `version` sent, `received` reported by the company, and `highestReceived` accepted so far. A reported value above the highest version already sent is recorded and does not advance `highestReceived`. Version rows preserve the exact text, including for permissions removed before their first read. A `held` row records the proposed text, its ID, and the reason. The resulting row is `heldSent`, `heldDropped`, or `heldDiscarded` if another owner action superseded it. The hold reasons are `unsure`, `personAside`, `typed`, and `withoutNote`. `setAside` records the owner's action.
+A read row records `version` sent, `received` reported by the company, and `highestReceived` accepted so far. A reported value above the highest version already sent is recorded and does not advance `highestReceived`. Version rows preserve the exact text, including for permissions removed before their first read. A `held` row records the proposed text, its ID, and the reason. The resulting row is `heldSent`, `heldDropped`, or `heldDiscarded` if another owner action superseded it. The hold reasons are `unsure`, `personAside`, `typed`, `withoutNote`, and `unseen`. `setAside` records the owner's action.
 
 History returns `entries` and `after`. Pass `?after=<row>` with the returned row number for the next page. A null value means the page contains the newest row. The default page holds 50 entries and the maximum is 100.

@@ -2,6 +2,7 @@ use chrono::TimeDelta;
 
 use super::*;
 
+mod asking;
 mod newer_notes;
 mod retry;
 mod table;
@@ -19,6 +20,8 @@ struct Facts {
     held: bool,
     typed: bool,
     removed: bool,
+    sends_unseen: bool,
+    asked_at: Option<Timestamp>,
     sent: u32,
     received: u32,
     effective_at: Timestamp,
@@ -26,6 +29,7 @@ struct Facts {
     revision: i64,
     failed_revision: i64,
     written_from: NoteIds,
+    refused: RefusedTexts,
     cited: NoteIds,
     available: NoteIds,
     last_empty: Option<NoteIds>,
@@ -40,6 +44,8 @@ impl Facts {
             held: false,
             typed: false,
             removed: false,
+            sends_unseen: true,
+            asked_at: None,
             sent: 2,
             received: 2,
             effective_at: origin(),
@@ -47,6 +53,7 @@ impl Facts {
             revision: 1,
             failed_revision: 1,
             written_from: NoteIds::from([1]),
+            refused: RefusedTexts::new(),
             cited: NoteIds::from([1]),
             available: NoteIds::from([1]),
             last_empty: None,
@@ -137,6 +144,8 @@ fn state(facts: &Facts) -> State<'_> {
         },
         latest_effective_at: facts.effective_at,
         lasts: TimeDelta::seconds(60),
+        last_asked: facts.asked_at,
+        sends_unseen: facts.sends_unseen,
         revision: facts.revision,
         failed_call: facts.failed_at.map(|at| FailedCall {
             revision: facts.failed_revision,
@@ -145,6 +154,7 @@ fn state(facts: &Facts) -> State<'_> {
         typed: facts.typed,
         removed: facts.removed,
         compared_notes: &facts.written_from,
+        refused: &facts.refused,
         available: &facts.available,
         last_empty: facts.last_empty.as_ref(),
     }
@@ -169,6 +179,11 @@ fn step_enforces_receipt_wait_and_consent() {
         Step::Hold(HoldReason::Unsure)
     );
     assert_eq!(decision(&facts, now, draft(Check::Clear)), Step::Publish);
+    facts.sends_unseen = false;
+    assert_eq!(
+        decision(&facts, now, draft(Check::Clear)),
+        Step::Hold(HoldReason::Unseen)
+    );
     facts.typed = true;
     assert_eq!(
         decision(&facts, now, draft(Check::Clear)),

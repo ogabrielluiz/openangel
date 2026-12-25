@@ -95,13 +95,20 @@ async fn the_first_button_and_other_nondecisions_echo_the_posted_choices() {
             .1
             .starts_with(" class=\"guard\" name=\"decision\" value=\"look\"")
     );
-    for decision in ["&decision=look", "", "&decision=unknown"] {
+    assert!(initial.contains("name=\"see-first\" value=\"yes\" checked>"));
+    for (decision, see_first, box_state) in [
+        ("&decision=look", "&see-first=no&see-first=yes", " checked>"),
+        ("&decision=look", "&see-first=no", ">"),
+        ("", "", " checked>"),
+        ("&decision=unknown", "&see-first=no", ">"),
+    ] {
         let body = format!(
-            "{}&mode=current&keep=1{decision}",
+            "{}&mode=current{see_first}&keep=1{decision}",
             checked_preview(&initial)
         );
         let markup = page(visit.post(&path, &body).await, 200).await;
         assert!(markup.contains("value=\"current\" checked"));
+        assert!(markup.contains(&format!("name=\"see-first\" value=\"yes\"{box_state}")));
         assert!(
             markup
                 .lines()
@@ -120,6 +127,70 @@ async fn the_first_button_and_other_nondecisions_echo_the_posted_choices() {
                 .status,
             200
         );
+    }
+}
+
+#[tokio::test]
+async fn only_a_cleared_box_lets_texts_go_out_unseen() {
+    const SEEN: &str = "You see each new text before Bento can read it.";
+    const UNSEEN: &str = "Bento can read a new text before you have seen it.";
+    let visit = Visit::start(Script::new(&[FIRST])).await;
+    let token = BENTO.token(visit.http()).await;
+    for (choice, mode, shown) in [
+        ("mode=once", "shareOnce", None),
+        ("mode=once&see-first=no", "shareOnce", None),
+        ("mode=current", "keepCurrent", Some(SEEN)),
+        (
+            "mode=current&see-first=no&see-first=yes",
+            "keepCurrent",
+            Some(SEEN),
+        ),
+        ("mode=current&see-first=yes", "keepCurrent", Some(SEEN)),
+        ("mode=current&see-first=maybe", "keepCurrent", Some(SEEN)),
+        (
+            "mode=current&see-first=no&see-first=no",
+            "keepCurrent",
+            Some(SEEN),
+        ),
+        (
+            "mode=current&see-first=no",
+            "keepCurrentUnseen",
+            Some(UNSEEN),
+        ),
+    ] {
+        let id = request(visit.http(), &token).await;
+        let path = format!("{CONNECT}{id}");
+        let markup = page(visit.get(&path).await, 200).await;
+        let body = format!(
+            "{}&decision=share&{choice}&keep=0",
+            checked_preview(&markup)
+        );
+        let (_, permission) = destination(visit.post(&path, &body).await, &id).await;
+        let permission = permission.unwrap();
+        let details = page(visit.get(&format!("/permissions/{permission}")).await, 200).await;
+        for text in [SEEN, UNSEEN] {
+            assert_eq!(details.contains(text), shown == Some(text), "{choice}");
+        }
+        let listed = visit
+            .http()
+            .owner(Method::GET, "/owner/permissions", Value::Null)
+            .await
+            .expect(200);
+        let listed = listed.body["permissions"].as_array().unwrap().clone();
+        let listed = listed.iter().find(|item| item["id"] == permission).unwrap();
+        assert_eq!(listed["mode"], mode, "{choice}");
+        let history = visit.http().history().await;
+        let shared = history
+            .iter()
+            .find(|row| row["kind"] == "shared" && row["permission"] == permission)
+            .unwrap();
+        assert_eq!(shared["mode"], mode, "{choice}");
+        // Leave room below the limit on open requests and a fresh first read window.
+        visit
+            .http()
+            .read_with_request(&permission, &token, &id)
+            .await
+            .expect(200);
     }
 }
 

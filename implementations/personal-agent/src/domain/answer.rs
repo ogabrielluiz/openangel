@@ -7,4 +7,5 @@ pub(crate) enum HoldReason {
     Typed,
     PersonAside,
     WithoutNote,
+    Unseen,
 }
