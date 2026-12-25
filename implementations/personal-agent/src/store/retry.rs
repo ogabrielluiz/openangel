@@ -110,7 +110,8 @@ impl CompanyStore {
         let Some(expires) = deadline(key) else {
             return Ok(None);
         };
-        let (mut conn, now) = self.0.access()?;
+        let (mut files, now) = self.0.access()?;
+        let store = &files.store;
         if expires > now + chrono::TimeDelta::seconds(60) {
             return Ok(None);
         }
@@ -119,7 +120,7 @@ impl CompanyStore {
             return Ok(None);
         }
         let retired: Millis =
-            conn.query_row("SELECT retired_through FROM trial_clock", [], |row| {
+            store.query_row("SELECT retired_through FROM trial_clock", [], |row| {
                 row.get(0)
             })?;
         if expires <= retired.0 {
@@ -127,7 +128,7 @@ impl CompanyStore {
         }
 
         let key_hash = digest(key);
-        let saved = conn
+        let saved = store
             .query_row(
                 "SELECT terms_hash, request_id, decide_by FROM trial_replies
                  WHERE client_id = ?1 AND key_hash = ?2",
@@ -140,7 +141,7 @@ impl CompanyStore {
             )
             .optional()?;
         if expires <= now {
-            if saved.is_some() && matches!(retirement.maintain(&conn, now), Cleanup::Deferred) {
+            if saved.is_some() && matches!(retirement.maintain(store, now), Cleanup::Deferred) {
                 self.0.notify_change();
             }
             return Ok(None);
@@ -149,7 +150,7 @@ impl CompanyStore {
         if let Some((known, id, deadline)) = saved {
             return Ok((known == terms_hash).then_some((id, deadline)));
         }
-        self.0.commit(&mut conn, |tx| {
+        self.0.commit(&mut files, |tx| {
             let retained: i64 = tx.query_row(
                 "SELECT COUNT(*) FROM trial_replies WHERE client_id = ?1",
                 [&client],

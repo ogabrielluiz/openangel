@@ -2,6 +2,9 @@ use super::*;
 
 pub(super) const LATER: &str = "These days I prefer soups and sandwiches for weekday lunches.";
 pub(super) const NEXT: &str = "I now like fresh salads for lunch.";
+pub(super) const COAT: &str = "My coat is black.";
+
+pub(super) const STAYS_OUT: &str = "Your agent will not use that text from now on.";
 
 pub(super) async fn reply(call: &mut Call, answer: Value) {
     call.send("200 OK", "", &completion("stop", &answer.to_string()))
@@ -22,7 +25,7 @@ pub(super) async fn share(visit: &Visit, model: &Listener, token: &str) -> (Stri
 }
 
 /// What a browser posts while the box is ticked.
-const SEEN_FIRST: &str = "mode=current&see-first=no&see-first=yes";
+pub(super) const SEEN_FIRST: &str = "mode=current&see-first=no&see-first=yes";
 
 pub(super) async fn start_seen_first(model: &Listener) -> (Visit, String, String) {
     start(model, SEEN_FIRST).await
@@ -121,28 +124,19 @@ pub(super) async fn held_page(visit: &Visit, path: &str) -> Response {
     .await
 }
 
-pub(super) fn held_id(markup: &str) -> &str {
-    posted(markup, "text").unwrap()
-}
-
-/// Presses a button beside the waiting text, on a page that can be out of date.
-pub(super) async fn press(visit: &Visit, path: &str, markup: &str, action: &str) -> Response {
-    let hidden = ["csrf", "text", "words", "newest-note"];
-    let hidden = hidden.map(|name| (name, unescaped(posted(markup, name).unwrap())));
-    let hidden = serde_urlencoded::to_string(hidden).unwrap();
-    let form = format!("{hidden}&held={action}");
-    visit.post(&format!("{path}/held"), &form).await
-}
-
-/// The value that a browser takes from the markup.
-fn unescaped(value: &str) -> String {
-    let value = value.replace("&lt;", "<").replace("&gt;", ">");
-    let value = value.replace("&quot;", "\"").replace("&#x27;", "'");
-    value.replace("&amp;", "&")
-}
-
-pub(super) async fn decide(visit: &Visit, path: &str, markup: &str, action: &str) {
-    assert_eq!(press(visit, path, markup, action).await.status(), 303);
+/// The agent has its draft, and neither sends it nor asks about it.
+pub(super) async fn nothing_comes_of_it(
+    visit: &Visit,
+    model: &Listener,
+    id: &str,
+    token: &str,
+    version: u32,
+) {
+    no_later_call(model).await;
+    let answer = current(visit, id, token, version).await;
+    assert_eq!(answer["version"], version, "{answer}");
+    let shown = page(visit.get(&format!("/permissions/{id}")).await, 200).await;
+    assert!(!shown.contains("Waiting for you"));
 }
 
 /// Presses Send on a page whose text no longer waits.

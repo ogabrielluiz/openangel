@@ -230,7 +230,8 @@ pub(crate) struct Permission {
     pub(crate) highest_sent: VersionNumber,
     pub(crate) ask_by: Option<Timestamp>,
     pub(crate) sends_unseen: bool,
-    pub(crate) text_waiting: bool,
+    /// Why a text waits for the person, if one does.
+    pub(crate) waiting: Option<HoldReason>,
     pub(crate) expired_at: Option<Timestamp>,
     pub(crate) revoked_at: Option<Timestamp>,
 }
@@ -332,7 +333,6 @@ pub(crate) struct VersionNumber(pub(crate) u32);
 
 impl VersionNumber {
     pub(crate) const ZERO: Self = Self(0);
-    pub(crate) const FIRST: Self = Self(1);
 
     pub(crate) fn parse(raw: &str) -> Option<Self> {
         if !(1..=9).contains(&raw.len()) || !raw.bytes().all(|byte| byte.is_ascii_digit()) {

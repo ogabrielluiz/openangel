@@ -6,6 +6,7 @@ use crate::{
 
 use super::{Markup, ScreenZone, markup::markup, message, page, period_words, stop_line};
 
+pub(crate) const STOPPED: &str = "You stopped sharing.";
 pub(crate) const NO_LONGER_WAITING: &str =
     "Nothing was sent, because that text was no longer waiting for you.";
 pub(crate) const STAYS_OUT: &str = "Your agent will not use that text from now on.";
@@ -41,8 +42,8 @@ pub(crate) fn home(
         markup!(r#"<p class="note">You share nothing with any company.</p>"#)
     } else {
         let rows = permissions.iter().rev().map(|permission| {
-            let state = if permission.text_waiting {
-                markup!(r#"<span class="waits">A new text is waiting for you</span>"#)
+            let state = if permission.waiting.is_some() {
+                markup!(r#"<span class="waits">A text is waiting for you</span>"#)
             } else {
                 let title = title(
                     permission.state(now),
@@ -141,7 +142,7 @@ pub(crate) fn render(
     let sees_first = sees_first(state, permission.sends_unseen, company);
     let (panels, decide) = match state {
         PermissionState::KeepingCurrent | PermissionState::SharedOnce(_) => {
-            (Panels::holding(data, zone), stop(permission, csrf))
+            (Panels::holding(data, company, zone), stop(permission, csrf))
         }
         PermissionState::Stopped(at) => (
             Panels::empty(format!(
@@ -248,34 +249,32 @@ struct Panels {
 }
 
 impl Panels {
-    fn holding(data: &PermissionFacts, zone: ScreenZone) -> Self {
-        if let Standing::Answer {
-            version: answer, ..
-        } = &data.standing
-        {
-            let sent = data
-                .reads
-                .first()
-                .is_some_and(|read| read.version == Some(answer.version));
-            let text = answer.text.as_str();
-            let version = label(Some(answer.version));
-            Self {
-                out: markup!(r#"<p class="out">{text}</p>"#, text),
-                version: markup!("<span>{version}</span>", version),
-                gate: if sent {
-                    "Only this was sent"
-                } else {
-                    "Only this can be sent"
-                },
-                note: Markup::default(),
+    fn holding(data: &PermissionFacts, company: &str, zone: ScreenZone) -> Self {
+        let answer = match &data.standing {
+            Standing::Answer { version, .. } => version,
+            Standing::Aside { at } => {
+                let at = zone.time(*at);
+                return Self::empty(format!("You set the answer aside on {at}."));
             }
-        } else {
-            let Standing::Aside { at } = data.standing else {
-                unreachable!("standing is either an answer or set aside")
-            };
-            let at = zone.time(at);
-            let note = format!("You set the answer aside on {at}.");
-            Self::empty(note)
+            Standing::NewestLost => {
+                return Self::empty(format!("{company} gets no answer until you choose."));
+            }
+        };
+        let sent = data
+            .reads
+            .first()
+            .is_some_and(|read| read.version == Some(answer.version));
+        let text = answer.text.as_str();
+        let version = label(Some(answer.version));
+        Self {
+            out: markup!(r#"<p class="out">{text}</p>"#, text),
+            version: markup!("<span>{version}</span>", version),
+            gate: if sent {
+                "Only this was sent"
+            } else {
+                "Only this can be sent"
+            },
+            note: Markup::default(),
         }
     }
 
@@ -378,6 +377,13 @@ fn held_form(held: &HeldText, permission: &str, company: &str, csrf: &str) -> Ma
             "Your agent wrote this without one of the notes your answer comes from. {company} gets it only if you send it."
         ),
         HoldReason::Unseen => format!("{company} gets it only if you send it."),
+        HoldReason::NewestLost => {
+            "Your agent lost your newest text. This is the last one it has. If you don’t send it, your answer is set aside.".to_owned()
+        }
+    };
+    let no = match held.reason {
+        HoldReason::NewestLost => "aside",
+        _ => "drop",
     };
     markup!(
         r#"
@@ -391,7 +397,7 @@ fn held_form(held: &HeldText, permission: &str, company: &str, csrf: &str) -> Ma
           <p class="note">{why}</p>
           <div class="buttons">
             <button class="btn btn--small btn--late" name="held" value="send" hidden>Send to {company}</button>
-            <button class="btn btn--small btn--late" name="held" value="drop" hidden>Don’t send</button>
+            <button class="btn btn--small btn--late" name="held" value="{no}" hidden>Don’t send</button>
           </div>
           <p class="note unstyled">Part of this page did not load. Open it again to choose.</p>
         </form>"#,
@@ -401,6 +407,7 @@ fn held_form(held: &HeldText, permission: &str, company: &str, csrf: &str) -> Ma
         text,
         newest_note = held.newest_note.to_string(),
         why,
-        company
+        company,
+        no
     )
 }

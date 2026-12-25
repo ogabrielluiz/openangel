@@ -2,24 +2,11 @@
 
 use super::*;
 
-const COAT: &str = "My coat is black.";
-
-const STAYS_OUT: &str = "Your agent will not use that text from now on.";
-
 async fn refuse(visit: &Visit, id: &str) {
     let path = format!("/permissions/{id}");
     let waiting = page(held_page(visit, &path).await, 200).await;
     assert!(waiting.contains(LATER));
     decide(visit, &path, &waiting, "drop").await;
-}
-
-/// The agent has its draft, and neither sends it nor asks about it.
-async fn nothing_comes_of_it(visit: &Visit, model: &Listener, id: &str, token: &str, version: u32) {
-    no_later_call(model).await;
-    let answer = current(visit, id, token, version).await;
-    assert_eq!(answer["version"], version, "{answer}");
-    let shown = page(visit.get(&format!("/permissions/{id}")).await, 200).await;
-    assert!(!shown.contains("Waiting for you"));
 }
 
 #[tokio::test]
@@ -99,11 +86,7 @@ async fn the_agent_asks_about_a_refused_text_again_only_after_the_person_approve
     nothing_comes_of_it(&visit, &model, &id, &token, 1).await;
 
     for text in [LATER, "I like rice."] {
-        let answer = format!("/owner/answers/{id}");
-        let typed = visit.http();
-        let typed = typed.owner(Method::POST, &answer, json!({"text": text}));
-        let version = typed.await.expect(200).body["version"].as_u64().unwrap();
-        receive(&visit, &id, &token, version as u32).await;
+        type_text(&visit, &id, &token, text).await;
     }
     visit.server.clock.advance(TimeDelta::seconds(60));
     add(&visit, "My hat is black.").await;

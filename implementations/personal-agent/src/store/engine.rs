@@ -1,8 +1,9 @@
-use rusqlite::Transaction;
-use std::sync::MutexGuard;
+use rusqlite::{Transaction, TransactionBehavior};
+use std::{ops::Deref, sync::MutexGuard};
 use tokio::sync::watch;
 
-use super::*;
+use super::{restore::Record, *};
+use crate::data_dir::Files;
 
 pub(super) struct Engine {
     data: DataDir,
@@ -10,6 +11,21 @@ pub(super) struct Engine {
     clock: Arc<dyn Clock>,
     pub(super) ids: Arc<dyn IdSource>,
     changes: watch::Sender<()>,
+}
+
+/// One change to both files. Whatever is not asked of the record goes to the store.
+pub(super) struct Writing<'a> {
+    store: Transaction<'a>,
+    pub(super) record: Record<'a>,
+    pub(super) ids: &'a dyn IdSource,
+}
+
+impl<'a> Deref for Writing<'a> {
+    type Target = Transaction<'a>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.store
+    }
 }
 
 impl Engine {
@@ -35,20 +51,23 @@ impl Engine {
         self.clock.as_ref()
     }
 
-    pub(super) fn access(&self) -> rusqlite::Result<(MutexGuard<'_, Connection>, Timestamp)> {
-        let mut conn = self.data.database.lock().expect("database mutex poisoned");
+    pub(super) fn access(&self) -> rusqlite::Result<(MutexGuard<'_, Files>, Timestamp)> {
+        let mut files = self.data.files.lock().expect("database mutex poisoned");
         let now = Timestamp::from_timestamp_millis(self.clock.now().timestamp_millis())
             .expect("clock returned an invalid timestamp");
-        let due = due::items(&conn, now.timestamp_millis(), -1)?;
+        if restore::behind(&files)? {
+            self.commit(&mut files, |tx| restore::catch_up(tx, now))?;
+        }
+        let due = due::items(&files.store, now.timestamp_millis(), -1)?;
         if !due.is_empty() {
-            self.commit(&mut conn, |tx| {
+            self.commit(&mut files, |tx| {
                 for (at, item) in due {
                     item.apply(tx, at)?;
                 }
                 Ok::<(), rusqlite::Error>(())
             })?;
         }
-        Ok((conn, now))
+        Ok((files, now))
     }
 
     pub(super) fn read<T, E>(
@@ -58,35 +77,47 @@ impl Engine {
     where
         E: From<rusqlite::Error>,
     {
-        let (conn, now) = self.access()?;
-        conn.pragma_update(None, "query_only", true)?;
-        let result = query(&conn, now);
-        conn.pragma_update(None, "query_only", false)?;
+        let (files, now) = self.access()?;
+        let store = &files.store;
+        store.pragma_update(None, "query_only", true)?;
+        let result = query(store, now);
+        store.pragma_update(None, "query_only", false)?;
         result
     }
 
     pub(super) fn write<T, E>(
         &self,
-        change: impl FnOnce(&Transaction<'_>, Timestamp) -> std::result::Result<T, E>,
+        change: impl FnOnce(&Writing<'_>, Timestamp) -> std::result::Result<T, E>,
     ) -> std::result::Result<T, E>
     where
         E: From<rusqlite::Error>,
     {
-        let (mut conn, now) = self.access()?;
-        self.commit(&mut conn, |tx| change(tx, now))
+        let (mut files, now) = self.access()?;
+        self.commit(&mut files, |tx| change(tx, now))
     }
 
     pub(super) fn commit<T, E>(
         &self,
-        conn: &mut Connection,
-        change: impl FnOnce(&Transaction<'_>) -> std::result::Result<T, E>,
+        files: &mut Files,
+        change: impl FnOnce(&Writing<'_>) -> std::result::Result<T, E>,
     ) -> std::result::Result<T, E>
     where
         E: From<rusqlite::Error>,
     {
-        let tx = conn.transaction()?;
+        let tx = Writing {
+            // With this lock from the start, a program that reads the store cannot make its commit
+            // fail once the record has the change.
+            store: files
+                .store
+                .transaction_with_behavior(TransactionBehavior::Exclusive)?,
+            record: Record::begin(&mut files.record)?,
+            ids: self.ids.as_ref(),
+        };
         let result = change(&tx)?;
-        tx.commit()?;
+        let Writing { store, record, .. } = tx;
+        record.commit(&store)?;
+        // If this one fails, the store is behind the record and catches up before the next read.
+        store.commit()?;
         self.notify_change();
         Ok(result)
     }
@@ -103,8 +134,8 @@ impl Engine {
         let mut changes = self.changes();
         loop {
             let wake = {
-                let (conn, now) = self.access()?;
-                self.schedule.advance(&conn, now)?
+                let (files, now) = self.access()?;
+                self.schedule.advance(&files.store, now)?
             };
             tokio::select! {
                 _ = changes.changed() => {}

@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::ports::{CitedSentence, DraftNote, DraftOutput};
 
@@ -58,8 +60,11 @@ pub(crate) struct Preview {
 }
 
 impl Preview {
+    /// Names exactly what the page shows. After a restore the same revision can hold another text.
     pub(crate) fn id(&self, request: &RequestId) -> String {
-        format!("{}.{}", request.as_str(), self.revision)
+        let contents = Sha256::digest(serde_json::to_vec(self).expect("preview serializes"));
+        let digest = URL_SAFE_NO_PAD.encode(&contents[..12]);
+        format!("{}.{}.{digest}", request.as_str(), self.revision)
     }
 
     pub(crate) fn allowed(&self) -> NoteIds {
@@ -133,6 +138,14 @@ impl Draft {
             sentences,
             written_from,
         })
+    }
+
+    /// A text that is already an answer, as one piece.
+    pub(crate) fn whole(text: AnswerText, notes: NoteIds, written_from: NoteIds) -> Self {
+        Self {
+            sentences: vec![Sentence { text, notes }],
+            written_from,
+        }
     }
 
     pub(crate) fn sentences(&self) -> &[Sentence] {

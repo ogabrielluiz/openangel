@@ -1,4 +1,4 @@
-use super::{owner::permission_facts, provenance::Position, *};
+use super::{owner::permission_facts, *};
 use crate::{
     current::{self, Check, FailedCall, Plan, Reply, Settlement},
     ports::DraftNote,
@@ -26,7 +26,8 @@ impl Candidate {
                 text: version.text.as_str(),
                 cited,
             },
-            Standing::Aside { .. } => current::Standing::PersonAside {
+            // In both, a new text has to have the person's approval.
+            Standing::Aside { .. } | Standing::NewestLost => current::Standing::PersonAside {
                 before_receipt: facts.saved.aside_before_receipt,
             },
         };
@@ -117,7 +118,7 @@ impl Store {
             let none = NoteIds::new();
             let cited = match &facts.standing {
                 Standing::Answer { cited, .. } => cited,
-                Standing::Aside { .. } => &none,
+                Standing::Aside { .. } | Standing::NewestLost => &none,
             };
             let notes = provenance::draft_notes(conn, &excluded, cited)?;
             let available = notes.iter().map(|note| note.number).collect();
@@ -166,30 +167,27 @@ impl Store {
             };
             let id = &facts.permission.id;
             let memory = work.state(&facts, failed_call).memory(expected);
-            let mut position = facts.standing.position();
             match (expected, attempt) {
                 (Settlement::Check, _) => return Ok(()),
-                (Settlement::Hold(reason), Attempt::Draft { draft, .. }) => {
-                    let text_id = format!("h_{}", self.0.ids.opaque());
-                    held::hold(tx, &facts, text_id, draft, reason, now)?;
+                (Settlement::Hold(reason), Attempt::Draft { draft, text, .. }) => {
+                    held::hold(tx, &facts.permission, draft, text.clone(), reason, now)?;
                 }
                 (Settlement::Publish, Attempt::Draft { draft, text, .. }) => {
-                    let version = answers::next_version(tx, id)?;
-                    answers::append_version(
+                    answers::publish(
                         tx,
                         &facts.permission.request,
                         id,
-                        version,
                         text.clone(),
                         now,
                         answers::VersionSource::Agent(&draft.cited()),
+                        memory,
                     )?;
-                    position = Position::Current(version);
+                    return Ok(());
                 }
                 (Settlement::Remember | Settlement::Retry { .. }, _) => {}
                 (Settlement::Hold(_) | Settlement::Publish, _) => return Err(Failure::Internal),
             }
-            provenance::write(tx, id, position, memory)?;
+            provenance::write(tx, id, facts.standing.position(), memory)?;
             Ok(())
         })
     }

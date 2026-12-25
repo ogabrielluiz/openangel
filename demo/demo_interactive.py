@@ -18,10 +18,10 @@ def walk(demo):
     say("3. Choose Keep current, leave “Show me each new text first” ticked, and choose Share.")
     say("   In Bento, open Lunch today to see its pick.")
     say(f"4. On your agent's home page enter “{SOUPS}” and keep the note. Type 30 here.")
-    say("   When your agent's home page says that a new text is waiting, open Bento there, read the text")
+    say("   When your agent's home page says that a text is waiting, open Bento there, read the text")
     say("   and choose Send to Bento. Type 1 when prompted, then reload Bento's lunch page.")
     say(f"5. On your agent's home page enter “{CHILI}” and keep the note. Type 30 here.")
-    say("   If a new text is waiting on the permission page, choose Don’t send.")
+    say("   If a text is waiting on the permission page, choose Don’t send.")
     say("6. Open the agent's permission page and choose Stop sharing. Type 1 when prompted.")
     say("   Reload Bento's settings and lunch pages. Press Ctrl-C here to stop both programs.")
 
@@ -83,7 +83,7 @@ class Events:
             say(f"Your agent wrote version {row['version']} by itself. "
                 "Type 1 to let a day pass: Bento reads again after half a day.")
         elif kind == "held":
-            say("A new text is waiting for you. Open Bento on your agent's home page.")
+            say("A text is waiting for you. Open Bento on your agent's home page.")
         elif kind == "heldSent":
             say(f"You sent the text as version {row['version']}. "
                 "Type 1 to let a day pass: Bento reads again after half a day.")

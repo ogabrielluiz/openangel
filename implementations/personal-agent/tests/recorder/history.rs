@@ -50,6 +50,8 @@ async fn history_records_each_read_with_the_version_received() {
                         .await
                         .expect(204);
                 }
+                let aside = http.owner(Method::DELETE, &answers, Value::Null);
+                aside.await.problem(404);
             }
             Action::Read => {}
         }

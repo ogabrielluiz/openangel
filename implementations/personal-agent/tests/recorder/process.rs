@@ -310,26 +310,40 @@ async fn an_incompatible_database_leaves_the_directory_untouched() {
 
 #[tokio::test]
 async fn a_current_version_with_an_altered_schema_is_refused() {
-    for change in [
-        "DROP TABLE notes",
-        "CREATE TABLE extra (value TEXT)",
-        "ALTER TABLE notes ADD COLUMN extra TEXT",
+    let store = (
+        "openangel.sqlite",
+        [
+            "Unsupported OpenAngel database format",
+            "how to go back to a copy",
+        ],
+    );
+    let record = (
+        "record.sqlite",
+        [
+            "The record of your decisions is damaged",
+            "name its file with --record",
+        ],
+    );
+    for ((file, reason_and_advice), change) in [
+        (store, "DROP TABLE notes"),
+        (store, "CREATE TABLE extra (value TEXT)"),
+        (store, "ALTER TABLE notes ADD COLUMN extra TEXT"),
+        (record, "CREATE TABLE extra (value TEXT)"),
     ] {
         let directory = scratch();
         let (agent, _, _) = launch(directory.path()).await;
         drop(agent);
-        let db = rusqlite::Connection::open(directory.path().join("openangel.sqlite")).unwrap();
+        let db = rusqlite::Connection::open(directory.path().join(file)).unwrap();
         db.execute_batch(change).unwrap();
         drop(db);
         let before = snapshot(directory.path());
 
         let (status, stderr) = refusal(spawn(directory.path())).await;
-        assert!(!status.success(), "{change}");
-        assert!(
-            stderr.contains("Unsupported OpenAngel database format"),
-            "{change}: {stderr}"
-        );
-        assert_eq!(snapshot(directory.path()), before, "{change}");
+        assert!(!status.success(), "{file}: {change}");
+        for words in reason_and_advice {
+            assert!(stderr.contains(words), "{file}: {change}: {stderr}");
+        }
+        assert_eq!(snapshot(directory.path()), before, "{file}: {change}");
     }
 }
 
@@ -374,24 +388,57 @@ fn cut_off_a_commit(path: &Path, change: &str) {
     fs::write(journal, undo).unwrap();
 }
 
+const LONG_NOTE: &str =
+    "INSERT INTO notes (id, text, created_at) VALUES ('n', printf('%.9000c', 'x'), 0)";
+
 #[tokio::test]
 async fn a_kill_during_a_commit_does_not_stop_the_next_start() {
-    for first_start in [true, false] {
+    let table = "CREATE TABLE notes (text TEXT NOT NULL)";
+    let decision = "INSERT INTO decisions (request_id) VALUES (printf('%.9000c', 'x'))";
+    for (file, first_start, change) in [
+        ("record.sqlite", true, table),
+        ("openangel.sqlite", true, table),
+        ("openangel.sqlite", false, LONG_NOTE),
+        ("record.sqlite", false, decision),
+    ] {
         let directory = scratch();
-        if !first_start {
-            drop(launch(directory.path()).await);
+        let path = directory.path();
+        // The first start makes the record and then the store.
+        if !first_start || file != "record.sqlite" {
+            drop(launch(path).await);
         }
-        let change = if first_start {
-            "CREATE TABLE notes (text TEXT NOT NULL)"
-        } else {
-            "INSERT INTO notes (id, text, created_at) VALUES ('cut-off', printf('%.9000c', 'x'), 0)"
-        };
-        cut_off_a_commit(&directory.path().join("openangel.sqlite"), change);
+        if first_start && file != "record.sqlite" {
+            fs::remove_file(path.join(file)).unwrap();
+        }
+        cut_off_a_commit(&path.join(file), change);
 
-        let (_agent, http, _) = launch(directory.path()).await;
-        let notes = http.owner(Method::GET, "/owner/notes", Value::Null);
-        let notes = notes.await.expect(200).body.to_string();
-        assert!(!notes.contains("cut-off"), "{notes}");
+        drop(launch(path).await);
+        for (file, cut_off) in [
+            ("openangel.sqlite", "notes WHERE id = 'n'"),
+            ("record.sqlite", "decisions"),
+        ] {
+            let database = rusqlite::Connection::open(path.join(file)).unwrap();
+            let count = format!("SELECT COUNT(*) FROM {cut_off}");
+            let rows: i64 = database.query_row(&count, [], |row| row.get(0)).unwrap();
+            assert_eq!(rows, 0, "{file}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_store_with_a_cut_off_commit_is_still_refused_without_its_record() {
+    let directory = scratch();
+    let path = directory.path();
+    drop(launch(path).await);
+    fs::remove_file(path.join("record.sqlite")).unwrap();
+    cut_off_a_commit(&path.join("openangel.sqlite"), LONG_NOTE);
+    for _ in 0..2 {
+        let (status, stderr) = refusal(spawn(path)).await;
+        assert!(!status.success());
+        assert!(
+            stderr.contains("The record of your decisions is missing"),
+            "{stderr}"
+        );
     }
 }
 
@@ -464,6 +511,138 @@ async fn a_newer_version_in_the_write_ahead_log_is_refused_without_changes() {
         "{error}"
     );
     assert_eq!(snapshot(directory.path()), original);
+}
+
+#[tokio::test]
+async fn a_record_that_does_not_go_with_the_store_is_refused() {
+    let (directory, other) = (scratch(), scratch());
+    let path = directory.path();
+    let record = path.join("record.sqlite");
+    drop(launch(path).await);
+    let before_the_start = fs::read(&record).unwrap();
+    let agent = launch_logged(path, &[]).await;
+    let before_the_yes = fs::read(&record).unwrap();
+    share(&agent.http).await;
+    drop(agent);
+    drop(launch(other.path()).await);
+    let foreign = fs::read(other.path().join("record.sqlite")).unwrap();
+
+    for (contents, reason) in [
+        (None, "The record of your decisions is missing"),
+        (Some(before_the_start), "It is an old copy, or it belongs"),
+        (Some(before_the_yes), "It is an old copy, or it belongs"),
+        (Some(foreign), "It is an old copy, or it belongs"),
+        (
+            Some(b"Not a database".into()),
+            "The record of your decisions is damaged",
+        ),
+    ] {
+        match contents {
+            Some(contents) => fs::write(&record, contents).unwrap(),
+            None => fs::remove_file(&record).unwrap(),
+        }
+        let before = snapshot(path);
+        let (status, stderr) = refusal(spawn(path)).await;
+        assert!(!status.success(), "{reason}");
+        assert!(stderr.contains(reason), "{reason}: {stderr}");
+        assert_eq!(snapshot(path), before, "{reason}");
+    }
+}
+
+/// Both files go back, and the person goes on from there. Then only the store is changed for a newer
+/// one. The record has as many changes by then, and they are other ones. The copies that go back are
+/// from before the start that made the newer store, or from that start.
+#[tokio::test]
+async fn a_record_that_never_had_a_change_of_the_store_is_refused() {
+    for same_start in [false, true] {
+        let directory = scratch();
+        let path = directory.path();
+        let files = ["openangel.sqlite", "record.sqlite"].map(|name| path.join(name));
+        let copy = || files.each_ref().map(|file| fs::read(file).unwrap());
+        drop(launch(path).await);
+        let before = copy();
+        let agent = launch_logged(path, &[]).await;
+        let older = if same_start { copy() } else { before };
+        share(&agent.http).await;
+        drop(agent);
+        let [newer, _] = copy();
+
+        for (file, contents) in files.iter().zip(older) {
+            fs::write(file, contents).unwrap();
+        }
+        let agent = launch_logged(path, &[]).await;
+        share(&agent.http).await;
+        drop(agent);
+        drop(launch(path).await);
+        fs::write(&files[0], newer).unwrap();
+        let (status, stderr) = refusal(spawn(path)).await;
+        assert!(!status.success(), "{same_start}");
+        assert!(
+            stderr.contains("lacks a change that this data has"),
+            "{same_start}: {stderr}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_first_start_that_died_between_the_two_files_can_be_repeated() {
+    let directory = scratch();
+    drop(launch(directory.path()).await);
+    fs::remove_file(directory.path().join("openangel.sqlite")).unwrap();
+    let (_agent, _, _) = launch(directory.path()).await;
+}
+
+/// Bento keeps an answer current, and has read it once.
+async fn share(http: &Http) -> (String, String) {
+    let token = BENTO.token(http).await;
+    let terms = Terms::new(120, 120);
+    let connection = BENTO.connect(http, &token, terms, Sharing::KeepCurrent);
+    (connection.await.id, token)
+}
+
+#[tokio::test]
+async fn a_restore_of_the_whole_directory_brings_nothing_back_if_the_record_is_elsewhere() {
+    let (directory, elsewhere) = (scratch(), scratch());
+    let path = directory.path();
+    let record = elsewhere.path().join("record.sqlite");
+    let flags = ["--record", record.to_str().unwrap()];
+    let agent = launch_logged(path, &flags).await;
+    let (id, token) = share(&agent.http).await;
+    drop(agent);
+    let (_, copy) = snapshot(path);
+    assert!(!copy.contains_key("record.sqlite"));
+
+    let agent = launch_logged(path, &flags).await;
+    let permission = format!("/owner/permissions/{id}");
+    let stop = agent.http.owner(Method::DELETE, &permission, Value::Null);
+    stop.await.expect(204);
+    drop(agent);
+    for file in fs::read_dir(path).unwrap() {
+        fs::remove_file(file.unwrap().path()).unwrap();
+    }
+    for (name, (_, contents)) in copy {
+        fs::write(path.join(name), contents).unwrap();
+    }
+
+    let agent = launch_logged(path, &flags).await;
+    let read = agent.http.read_received(&id, &token, 1).await.expect(200);
+    assert_eq!(read.body["status"], "revoked");
+}
+
+#[tokio::test]
+async fn a_record_that_cannot_be_used_is_named() {
+    let (first, second, elsewhere) = (scratch(), scratch(), scratch());
+    let record = elsewhere.path().join("record.sqlite");
+    let flags = ["--record", record.to_str().unwrap()];
+    let _agent = launch_logged(first.path(), &flags).await;
+    let nowhere = elsewhere.path().join("nowhere/record.sqlite");
+    for (record, reason) in [(&record, "is in use"), (&nowhere, "Cannot open the record")] {
+        let name = record.to_str().unwrap();
+        let (status, stderr) = refusal(spawn_with(second.path(), &["--record", name])).await;
+        assert!(!status.success(), "{reason}");
+        assert!(stderr.contains(reason), "{reason}: {stderr}");
+        assert!(stderr.contains(name), "{reason}: {stderr}");
+    }
 }
 
 #[tokio::test]

@@ -29,18 +29,21 @@ CLEAN = "PASS: no removed sentence or spice words in any agent version or observ
 
 
 class Run(NamedTuple):
-    """One scripted run. `waits` is the reason the text of step 4 is held, or None when the agent sends it."""
+    """One scripted run. `waits` is the reason the text of step 4 is held, or None when the agent sends it.
+    With `goes_back`, the agent goes back to an older copy of its data after the person stops sharing."""
     says: str
     see_first: bool
     shared_note: bool
     waits: str | None
+    goes_back: bool
 
 
 SCRIPTED = (
-    Run("each new text waits for Send. This is the default.", True, False, "unseen"),
-    Run("new texts can go out unseen, so the agent writes version 2 by itself.", False, False, None),
+    Run("each new text waits for Send. This is the default.", True, False, "unseen", False),
+    Run("new texts can go out unseen, so the agent writes version 2 by itself. "
+        "After the stop, the agent goes back to an older copy.", False, False, None, True),
     Run("new texts can go out unseen, but a kept sentence shares a note with the removed one, "
-        "so the agent holds version 2.", False, True, "withoutNote"),
+        "so the agent holds version 2.", False, True, "withoutNote", False),
 )
 
 
@@ -320,8 +323,14 @@ def remove_stays_out(demo, permission, path, previous, scripted):
     bento_holds(demo, permission, 2, previous["text"])
 
 
-def disconnect(demo, permission, path):
+def disconnect(demo, permission, path, goes_back):
+    copy = demo.copy_agent() if goes_back else None
     demo.agent_form(path + "/stop", demo.agent_page(path), {})
+    if copy:
+        demo.restore_agent(copy)
+        require(demo.snapshot()[2], "Bento learned of the stop before the agent went back.")
+        require("You stopped sharing" in page_text(demo.agent_page(path)), "The agent lost the stop.")
+        say("   The agent went back to a copy from before the stop. Its page still says that you stopped.")
     before = demo.snapshot()[0][-1]["row"]
     demo.move(DAY)
 
@@ -350,7 +359,7 @@ def play(demo, run, *, scripted):
     say(f"   The agent's page says: {choice}")
     current = refresh(demo, permission, path, scripted, run)
     remove_stays_out(demo, permission, path, current, scripted)
-    disconnect(demo, permission, path)
+    disconnect(demo, permission, path, run.goes_back)
     demo.snapshot()
 
 

@@ -13,6 +13,7 @@ mod fixtures;
 mod kept;
 mod owner_actions;
 mod refused;
+mod restored;
 mod retries;
 mod seen_first;
 mod timing;

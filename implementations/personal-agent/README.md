@@ -5,6 +5,7 @@ The personal agent serves [OpenAngel 0.2](../../spec/openangel.md). A company ob
 The sample also follows these open proposals. The specification does not have their rules yet.
 
 - [The person sees each new text first](../../proposals/0012-see-each-new-text-first.md)
+- [A restore does not undo a stop or a removal](../../proposals/0013-a-restore-does-not-undo-a-stop.md)
 
 ## Run locally
 
@@ -14,7 +15,7 @@ make serve DATA_DIR=data
 
 The default listener is `127.0.0.1:8787`. The binary accepts `serve --listen <address> --data-dir <path>`. Use a loopback address and port `0` to let the OS pick a free port. The server prints the bound address and owner token file path. For deployment, put the loopback listener behind an HTTPS reverse proxy.
 
-The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and SQLite. The agent opens a new database or one with the current schema version, 21. Drafts 4 to 7 use version 20, so this release does not open their data directories. See [how to move from an earlier draft](#move-from-an-earlier-draft). If a newer version wrote the database, open it with that version.
+The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and two SQLite files. The store, `openangel.sqlite`, holds your notes, the requests, the answers and the history. The record, `record.sqlite`, says what you decided and holds each text that you declined. The agent needs it [after a restore](#back-up-and-restore). Keep both files where only you can read them. The agent opens a new store or one with the current schema version, 21. Drafts 4 to 7 use version 20 and keep no record, so this release does not open their data directories. See [how to move from an earlier draft](#move-from-an-earlier-draft). If a newer version wrote the files, open them with that version.
 
 ### Move from an earlier draft
 
@@ -34,7 +35,7 @@ The public `GET /openangel/discovery` document describes this agent's endpoints.
 
 ## Browser pages
 
-Sign in with the code in the data directory's `sign-in-code` file. Deleting that file and restarting the agent issues a new code and signs every browser out. Open `/openangel/connect/{request}` to review a company's question, choose which sentences to share, and choose whether to share once or keep the answer current. The screen shows the periods the company asked for. The home page lists permissions and links to their details and stop controls. It says **A new text is waiting for you** next to a company while a text needs your approval.
+Sign in with the code in the data directory's `sign-in-code` file. Deleting that file and restarting the agent issues a new code and signs every browser out. Open `/openangel/connect/{request}` to review a company's question, choose which sentences to share, and choose whether to share once or keep the answer current. The screen shows the periods the company asked for. The home page lists permissions and links to their details and stop controls. It says **A text is waiting for you** next to a company while a text needs your approval.
 
 Use **Tell your agent** and **Keep this note** on the home page to add a private note. The agent trims the surrounding whitespace and requires one nonempty line of at most 500 Unicode code points. The notes appear newest first. For an answer you keep current, a new note can contribute to a later version under the usual sharing rules. `POST /owner/notes` does not apply the one-line, 500-code-point rule. It takes any text that is not blank, within its 64 KiB body limit, so a note added there can be longer than the page allows.
 
@@ -138,6 +139,59 @@ The check is a small model's judgment about each sentence separately. Two
 sentences can together tell something that neither tells on its own. It has
 been tried only with one removed sentence and up to twelve notes, not with more
 than one removed sentence, a note with two facts, or larger sets of notes.
+
+## Back up and restore
+
+Copy the store with SQLite's own command. It works while the agent runs. With the
+timeout, it waits up to five seconds if the agent is saving something. The agent waits
+about as long for another program. If one locks the store for longer, the agent can stop
+with `database is locked`. Start it again when that program is done.
+
+```sh
+sqlite3 -cmd ".timeout 5000" data/openangel.sqlite ".backup 'copy.sqlite'"
+```
+
+The copy holds your private notes, so keep it where only you can read it. Leave the
+record out of the backup.
+
+To go back to a copy:
+
+1. Stop the agent.
+2. Put the copy in the place of `openangel.sqlite`. Delete `openangel.sqlite-journal`
+   if it is there.
+3. If you signed a browser out since the copy, delete `sign-in-code`. Otherwise that
+   browser can be signed in again for up to 12 hours.
+4. Start the agent.
+
+Leave `record.sqlite` and `record.sqlite-journal` as they are. The agent writes each
+decision to the record before it changes the store. When it finds that the store is
+behind, it puts these things right before it answers anyone.
+
+- A permission you stopped stays stopped, and an answer you set aside stays aside.
+- A text you declined stays declined, and the agent still waits for a newer note before it
+  writes another one.
+- You cannot decide a request a second time. If the copy is from before you shared, it
+  does not have that permission, and the company has to ask again. An app on one of the
+  SDKs refuses to do that until it gets [a new receipt file](../../sdks/README.md#storage-and-trust).
+- If the copy does not have your newest text, the permission page shows you the last
+  text it has. The company's reads fail with a 503 until you send that text, refuse it,
+  or write another. If you refuse it, your answer is set aside. A company agent keeps its
+  own text until `useBy`, as in any outage.
+- A new version takes a number above every earlier one.
+
+If the copy is from before you shared, you can still press **Stop sharing** or **Don’t send**
+on a page that you have open. The record keeps it, so it also counts if you go on to a newer
+copy. The history shows the stop, unless the copy is from before you added the company.
+
+Everything else since the copy is lost, such as notes, reads and the rest of the history.
+The agent also forgets when it last asked you about a text, so it can ask about another
+one sooner.
+
+The agent does not start without its record, with a damaged or older one, or with the
+record of another store. If the right one is gone, do steps 4 and 5 of
+[the move from an earlier draft](#move-from-an-earlier-draft). The agent cannot tell when
+the store and the record both went back. If you restore whole directories or disks, keep
+the record outside of them and name the file with `--record <FILE>` at every start.
 
 ## Move the clock for a demo
 
@@ -315,6 +369,6 @@ Both periods are whole seconds from 1 to 2592000. A share-once permission expire
 | `GET /owner/history` | Read flat activity records for requests, decisions, reads, versions, held text and its outcome, answers set aside, revocations, expiries, and unread permissions removed at `decideBy`. |
 | `GET /owner/notes`, `POST /owner/notes` | List private notes or add one with `{"text":"..."}`. |
 
-A read row records `version` sent, `received` reported by the company, and `highestReceived` accepted so far. A reported value above the highest version already sent is recorded and does not advance `highestReceived`. Version rows preserve the exact text, including for permissions removed before their first read. A `held` row records the proposed text, its ID, and the reason. The resulting row is `heldSent`, `heldDropped`, or `heldDiscarded` if another owner action superseded it. The hold reasons are `unsure`, `personAside`, `typed`, `withoutNote`, and `unseen`. `setAside` records the owner's action.
+A read row records `version` sent, `received` reported by the company, and `highestReceived` accepted so far. A reported value above the highest version already sent is recorded and does not advance `highestReceived`. Version rows preserve the exact text, including for permissions removed before their first read. A `held` row records the proposed text, its ID, and the reason. The resulting row is `heldSent`, `heldDropped`, or `heldDiscarded` if another owner action superseded it. The hold reasons are `unsure`, `personAside`, `typed`, `withoutNote`, `unseen`, and `newestLost`. `setAside` records the owner's action. `decisionLost` says that you had decided the request, but a restore lost what followed.
 
 History returns `entries` and `after`. Pass `?after=<row>` with the returned row number for the next page. A null value means the page contains the newest row. The default page holds 50 entries and the maximum is 100.

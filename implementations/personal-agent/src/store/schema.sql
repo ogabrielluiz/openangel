@@ -1,4 +1,11 @@
--- A change to this file needs a new SCHEMA_VERSION in mod.rs.
+-- A change to this file needs a new STORE_VERSION in format.rs.
+
+-- One row. The last change to the record that this store has, and the start of the agent that made
+-- it.
+CREATE TABLE known_record (
+    start TEXT NOT NULL,
+    change INTEGER NOT NULL
+);
 
 CREATE TABLE sessions (
     id_hash BLOB PRIMARY KEY NOT NULL,

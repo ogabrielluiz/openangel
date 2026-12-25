@@ -1,6 +1,6 @@
 """Start the two demo programs and use their loopback interfaces."""
 
-from contextlib import contextmanager, suppress
+from contextlib import closing, contextmanager, suppress
 from datetime import datetime, timezone
 from html import unescape
 from http.cookiejar import CookieJar
@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -156,16 +157,16 @@ class Demo:
         self.publish_clock(0)
         bento_listen = bento_address()
         self.bento = f"http://{bento_listen}"
-        data = folder / "data"
-        args = [ROOT / "target/debug/openangel-agent", "serve", "--listen", "127.0.0.1:0",
-                "--data-dir", data, "--clock-offset-file", self.clock, "--draft-endpoint", endpoint,
-                "--draft-model", model, "--draft-timeout-seconds", str(CALL_LIMIT)]
+        self.data = folder / "data"
+        self.agent_args = [
+            ROOT / "target/debug/openangel-agent", "serve", "--data-dir", self.data,
+            "--clock-offset-file", self.clock, "--draft-endpoint", endpoint,
+            "--draft-model", model, "--draft-timeout-seconds", str(CALL_LIMIT)]
         if key_file:
-            args.extend(["--draft-key-file", key_file])
-        self.processes = []
-        agent_env = browser_agent_env()
-        agent_env.pop("OA_FACTS_PATH", None)
-        self.start(stack, "Personal agent", args, self.agent_log, env=agent_env)
+            self.agent_args.extend(["--draft-key-file", key_file])
+        self.stack = stack
+        self.processes = {}
+        self.start_agent("127.0.0.1:0")
 
         def listen_address():
             self.check_processes()
@@ -173,8 +174,8 @@ class Demo:
                              self.agent_log.read_text(), re.MULTILINE)
 
         self.agent = "http://" + wait_for("the personal agent to listen", listen_address)[1]
-        self.owner_token = (data / "owner-token").read_text().strip()
-        self.code = (data / "sign-in-code").read_text().strip()
+        self.owner_token = (self.data / "owner-token").read_text().strip()
+        self.code = (self.data / "sign-in-code").read_text().strip()
         for note in notes:
             self.owner_json("/owner/notes", {"text": note})
         secret = self.owner_json("/owner/clients", {
@@ -190,29 +191,52 @@ class Demo:
         if bento_import is not None:
             bento_args.extend(["--import", bento_import])
         bento_args.append(ROOT / "implementations/bento/src/main.ts")
-        self.start(stack, "Bento", bento_args, self.bento_log, env=env)
-
-        def bento_ready():
-            self.check_processes()
-            try:
-                return self.bento_page("/settings")
-            except URLError:
-                return None
-
-        wait_for("Bento's settings page", bento_ready)
+        self.start("Bento", bento_args, self.bento_log, env)
+        self.wait_for_page("Bento's settings page", self.bento + "/settings")
         say(f"Bento: {self.bento}")
         say(f"Personal agent: {self.agent}")
 
-    def start(self, stack, name, args, log, **options):
-        with log.open("w") as output:
+    def start(self, name, args, log, env):
+        with log.open("a") as output:
             process = subprocess.Popen(args, stdout=output, stderr=output,
-                                       start_new_session=True, **options)
-        stack.callback(stop, process)
-        self.processes.append((name, process))
+                                       start_new_session=True, env=env)
+        self.stack.callback(stop, process)
+        self.processes[name] = process
+
+    def start_agent(self, listen):
+        env = browser_agent_env()
+        env.pop("OA_FACTS_PATH", None)
+        self.start("Personal agent", [*self.agent_args, "--listen", listen], self.agent_log, env)
 
     def check_processes(self):
-        for name, process in self.processes:
+        for name, process in self.processes.items():
             require(process.poll() is None, f"{name} stopped with exit status {process.returncode}.")
+
+    def wait_for_page(self, description, url):
+        def ready():
+            self.check_processes()
+            try:
+                return self.browser.fetch(url)
+            except URLError:
+                return None
+
+        wait_for(description, ready)
+
+    def copy_agent(self):
+        """Copy the agent's store while it runs, as its README says."""
+        copy = self.folder / "copy.sqlite"
+        with (closing(sqlite3.connect(self.data / "openangel.sqlite")) as store,
+              closing(sqlite3.connect(copy)) as target):
+            store.backup(target)
+        return copy
+
+    def restore_agent(self, copy):
+        """Put a copy of the store back and leave the record alone, as the agent's README says."""
+        stop(self.processes["Personal agent"])
+        (self.data / "openangel.sqlite-journal").unlink(missing_ok=True)
+        shutil.copyfile(copy, self.data / "openangel.sqlite")
+        self.start_agent(self.agent.removeprefix("http://"))
+        self.wait_for_page("the personal agent to come back", self.agent + "/sign-in")
 
     def owner_json(self, path, body=None):
         _, _, raw = self.owner.fetch(

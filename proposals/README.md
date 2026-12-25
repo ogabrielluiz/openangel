@@ -56,6 +56,7 @@ The editor decides. See [GOVERNANCE.md](../GOVERNANCE.md).
 | [0010](0010-copies-of-a-deleted-answer.md) | Copies of a deleted answer | in the specification |
 | [0011](0011-owner-approved-registration.md) | Owner-approved app registration | open |
 | [0012](0012-see-each-new-text-first.md) | The person sees each new text first | open |
+| [0013](0013-a-restore-does-not-undo-a-stop.md) | A restore does not undo a stop or a removal | open |
 
 ## Known gaps not yet written up
 

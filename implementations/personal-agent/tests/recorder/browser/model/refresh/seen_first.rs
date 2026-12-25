@@ -13,7 +13,7 @@ async fn a_new_text_takes_effect_only_after_the_person_sends_it() {
     assert!(markup.contains(LATER));
     assert!(markup.contains("Bento gets it only if you send it."));
     let home = record("home-waiting", visit.get("/").await).await;
-    assert!(home.contains("A new text is waiting for you"));
+    assert!(home.contains("A text is waiting for you"));
     assert_eq!(current(&visit, &id, &token, 1).await["version"], 1);
     let history = visit.http().history().await;
     assert!(history.iter().all(|row| row["author"] != "personalAgent"));
@@ -29,7 +29,7 @@ async fn a_new_text_takes_effect_only_after_the_person_sends_it() {
     assert_eq!(answer["version"], 2);
     assert_eq!(written(&visit, &id, 2).await["author"], "person");
     let home = page(visit.get("/").await, 200).await;
-    assert!(!home.contains("A new text is waiting for you"));
+    assert!(!home.contains("A text is waiting for you"));
     // A second press finds the text sent and changes nothing.
     decide(&visit, &path, &markup, "send").await;
     assert_eq!(current(&visit, &id, &token, 2).await["version"], 2);
@@ -107,8 +107,7 @@ async fn sending_a_text_of_a_permission_that_is_gone_says_so() {
     let markup = record("held-missing", late).await;
     assert!(markup.contains(TOO_LATE));
     let refused = press(&visit, &path, &waiting, "drop").await;
-    let refused = page(refused, 404).await;
-    assert!(refused.contains("There is nothing here."));
+    assert!(page(refused, 200).await.contains(STAYS_OUT));
 }
 
 #[tokio::test]

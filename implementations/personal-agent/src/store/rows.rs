@@ -62,7 +62,7 @@ const PERMISSION_FIELDS: &str =
     "SELECT r.*, p.id AS permission_id, c.name AS client_name, p.ask_by,
             p.sends_unseen, p.expiry_recorded, p.revoked_at,
             p.highest_sent, p.connection,
-            EXISTS(SELECT 1 FROM held_texts h WHERE h.permission_id = p.id) AS text_waiting
+            (SELECT h.reason FROM held_texts h WHERE h.permission_id = p.id) AS waiting
        FROM permissions p JOIN requests r ON r.id = p.request_id
        JOIN clients c ON c.id = r.client_id";
 
@@ -103,7 +103,7 @@ fn permission(row: &Row<'_>) -> rusqlite::Result<Permission> {
         request: request_from_row(row)?,
         ask_by: stored::<Option<Millis>>(row, "ask_by")?.map(|at| at.0),
         sends_unseen: stored(row, "sends_unseen")?,
-        text_waiting: stored(row, "text_waiting")?,
+        waiting: stored(row, "waiting")?,
         expired_at: stored::<Option<Millis>>(row, "expiry_recorded")?.map(|at| at.0),
         revoked_at: stored::<Option<Millis>>(row, "revoked_at")?.map(|at| at.0),
         connection: stored(row, "connection")?,
@@ -146,12 +146,16 @@ pub(super) fn load_current(
         "SELECT v.version, v.text, v.effective_at, v.author FROM permissions p JOIN answer_versions v
          ON v.permission_id = p.id AND v.version = p.current_version WHERE p.id = ?1",
         [id],
-        |row| Ok(Version {
-            version: stored(row, "version")?,
-            text: stored(row, "text")?,
-            effective_at: stored::<Millis>(row, "effective_at")?.0,
-            author: stored(row, "author")?,
-        }),
+        version,
     )
     .optional()
+}
+
+pub(super) fn version(row: &Row<'_>) -> rusqlite::Result<Version> {
+    Ok(Version {
+        version: stored(row, "version")?,
+        text: stored(row, "text")?,
+        effective_at: stored::<Millis>(row, "effective_at")?.0,
+        author: stored(row, "author")?,
+    })
 }

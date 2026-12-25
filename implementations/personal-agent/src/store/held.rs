@@ -1,5 +1,11 @@
-use super::{answers, provenance::Position, rows::stored, *};
-use crate::{current::Memory, domain::HoldReason};
+use rusqlite::{Transaction, types::Type};
+
+use super::{
+    engine::Writing,
+    rows::{json, load_current, stored},
+    *,
+};
+use crate::current::Memory;
 
 pub(crate) struct HeldText {
     pub(crate) id: String,
@@ -12,8 +18,14 @@ pub(crate) struct HeldText {
 pub(crate) enum HeldDecision<'a> {
     /// The text with this id goes out if it still waits.
     Send(&'a str),
-    /// These words stay out in any case. The number is that of the newest note behind them.
-    Refuse(AnswerText, i64),
+    /// These words stay out in any case.
+    Refuse {
+        words: AnswerText,
+        /// The number of the newest note behind the words.
+        newest_note: i64,
+        /// The page asked about a lost text, and said that a no sets the answer aside.
+        sets_aside: bool,
+    },
 }
 
 pub(crate) enum HeldOutcome {
@@ -32,84 +44,73 @@ struct Saved {
     revision: i64,
 }
 
-fn load_saved(conn: &Connection, id: &PermissionId) -> Result<Option<Saved>> {
-    let row: Option<(String, String, String, i64)> = conn
-        .query_row(
-            "SELECT id, draft, reason, revision FROM held_texts WHERE permission_id = ?1",
-            [id],
-            |row| {
-                Ok((
-                    stored(row, "id")?,
-                    stored(row, "draft")?,
-                    stored(row, "reason")?,
-                    stored(row, "revision")?,
-                ))
-            },
-        )
-        .optional()?;
-    row.map(|(id, draft, reason, revision)| {
-        let draft: Draft = serde_json::from_str(&draft).map_err(|_| Failure::Internal)?;
-        let reason = serde_json::from_str(&reason).map_err(|_| Failure::Internal)?;
-        let page = HeldText {
-            id,
-            text: draft.answer().ok_or(Failure::Internal)?,
-            reason,
-            newest_note: draft.written_from.last().copied().unwrap_or(0),
-        };
-        Ok(Saved {
-            page,
-            draft,
-            revision,
-        })
-    })
-    .transpose()
+fn load_saved(conn: &Connection, id: &PermissionId) -> rusqlite::Result<Option<Saved>> {
+    conn.query_row(
+        "SELECT id, draft, reason, revision FROM held_texts WHERE permission_id = ?1",
+        [id],
+        |row| {
+            let draft: Draft = json(row, "draft")?;
+            let text = draft.answer().ok_or_else(|| {
+                let empty = "a text that waits for the person is empty".into();
+                rusqlite::Error::FromSqlConversionFailure(1, Type::Text, empty)
+            })?;
+            Ok(Saved {
+                page: HeldText {
+                    id: stored(row, "id")?,
+                    text,
+                    reason: stored(row, "reason")?,
+                    newest_note: draft.written_from.last().copied().unwrap_or(0),
+                },
+                draft,
+                revision: stored(row, "revision")?,
+            })
+        },
+    )
+    .optional()
 }
 
-pub(super) fn load(conn: &Connection, id: &PermissionId) -> Result<Option<HeldText>> {
+pub(super) fn load(conn: &Connection, id: &PermissionId) -> rusqlite::Result<Option<HeldText>> {
     Ok(load_saved(conn, id)?.map(|saved| saved.page))
 }
 
 pub(super) fn hold(
-    tx: &rusqlite::Transaction<'_>,
-    facts: &PermissionFacts,
-    id: String,
+    tx: &Writing<'_>,
+    permission: &Permission,
     draft: &Draft,
+    text: AnswerText,
     reason: HoldReason,
     now: Timestamp,
-) -> Result<()> {
-    let text = draft.answer().ok_or(Failure::Internal)?;
+) -> rusqlite::Result<()> {
+    let id = format!("h_{}", tx.ids.opaque());
     tx.execute(
         "INSERT INTO held_texts (permission_id, id, revision, draft, reason)
-        VALUES (?1, ?2, ?3, ?4, ?5)",
+        SELECT id, ?2, revision, ?3, ?4 FROM permissions WHERE id = ?1",
         params![
-            facts.permission.id,
+            permission.id,
             id,
-            facts.saved.revision,
             serde_json::to_string(draft).expect("draft serializes"),
-            serde_json::to_string(&reason).expect("reason serializes")
+            reason,
         ],
     )?;
     record(
         tx,
-        (&facts.permission).into(),
+        permission.into(),
         now,
         &Event::Held { id, text, reason },
-    )?;
-    Ok(())
+    )
 }
 
 pub(super) fn discard(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Transaction<'_>,
     permission: &Permission,
     now: Timestamp,
-) -> Result<()> {
-    stop_waiting(tx, permission, now, |id| Event::HeldDiscarded { id })?;
-    Ok(())
+) -> rusqlite::Result<()> {
+    stop_waiting(tx, permission, now, |id| Event::HeldDiscarded { id })
 }
 
 /// Takes away the text that waits, if there is one. The history says why.
 fn stop_waiting(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Transaction<'_>,
     permission: &Permission,
     now: Timestamp,
     why: impl FnOnce(String) -> Event,
@@ -127,77 +128,101 @@ fn stop_waiting(
     Ok(())
 }
 
-fn send(
-    tx: &rusqlite::Transaction<'_>,
+/// For a store that catches up with the record. The person can have refused the text that waits in
+/// it. The question about a lost text stands all the same (rule 10).
+pub(super) fn drop_refused(
+    tx: &Transaction<'_>,
     permission: &Permission,
+    refused: &RefusedTexts,
+    now: Timestamp,
+) -> rusqlite::Result<()> {
+    let page = load(tx, &permission.id)?.filter(|page| page.reason != HoldReason::NewestLost);
+    if page.is_some_and(|page| refused.contains_key(page.text.as_str())) {
+        stop_waiting(tx, permission, now, |id| Event::HeldDropped { id })?;
+    }
+    Ok(())
+}
+
+fn send(
+    tx: &Writing<'_>,
+    permission_id: &PermissionId,
     id: &str,
     now: Timestamp,
 ) -> Result<HeldOutcome> {
-    let permission_id = &permission.id;
-    let active = matches!(permission.state(now), PermissionState::KeepingCurrent);
+    let permission = rows::load_permission(tx, permission_id)?.ok_or(Failure::Denied)?;
+    let active = permission.status(now) == Status::Active;
     let revision = provenance::load(tx, permission_id)?.revision;
     let waiting = load_saved(tx, permission_id)?
         .filter(|held| active && held.page.id == id && held.revision == revision);
     let Some(held) = waiting else {
         // A second press on Send finds the text already sent.
         let sent = history::sent_version(tx, permission_id, id)?;
-        let current = rows::load_current(tx, permission_id)?.map(|current| current.version);
+        let current = load_current(tx, permission_id)?.map(|current| current.version);
         return Ok(if active && sent.is_some() && sent == current {
             HeldOutcome::Done
         } else {
             HeldOutcome::NotSent
         });
     };
-    let version = answers::next_version(tx, permission_id)?;
-    answers::append_version(
+    let version = answers::publish(
         tx,
         &permission.request,
         permission_id,
-        version,
         held.page.text,
         now,
         answers::VersionSource::Approved(&held.draft.cited()),
-    )?;
-    provenance::write(
-        tx,
-        permission_id,
-        Position::Current(version),
         Memory::compared(&held.draft.written_from),
     )?;
-    stop_waiting(tx, permission, now, |id| Event::HeldSent { id, version })?;
+    stop_waiting(tx, &permission, now, |id| Event::HeldSent { id, version })?;
     Ok(HeldOutcome::Done)
 }
 
 /// Rule 10: a refusal counts also when the text no longer waits. The agent writes again only after a
-/// note that is newer than those behind the refused text.
+/// note that is newer than those behind the refused text. Rule 15: a refusal counts also when the
+/// store has lost the permission, and so does setting the answer aside.
 fn refuse(
-    tx: &rusqlite::Transaction<'_>,
-    permission: &Permission,
+    tx: &Writing<'_>,
+    id: &PermissionId,
     text: &str,
     newest_note: i64,
+    sets_aside: bool,
     now: Timestamp,
 ) -> Result<HeldOutcome> {
-    let id = &permission.id;
-    let waiting = load_saved(tx, id)?.filter(|held| held.page.text.as_str() == text);
+    tx.record.require(id)?;
+    let waiting = load(tx, id)?.filter(|held| {
+        // Only a page that asked about a lost text can answer that question (rule 1).
+        let asked = sets_aside || held.reason != HoldReason::NewestLost;
+        asked && held.text.as_str() == text
+    });
     // The page can be older than the text that waits, and the same words can rest on newer notes.
-    let newest_waiting = waiting.as_ref().map_or(0, |held| held.page.newest_note);
-    let mut refused = provenance::load(tx, id)?.refused;
+    let newest_waiting = waiting.as_ref().map_or(0, |held| held.newest_note);
+    let mut refused = tx.record.refused_texts(id)?;
     let behind = refused.entry(text.to_owned()).or_default();
     *behind = newest_note.max(newest_waiting).max(*behind);
-    provenance::write_refused(tx, id, &refused)?;
+    provenance::save_refused(tx, id, &refused)?;
 
-    if waiting.is_some() {
-        stop_waiting(tx, permission, now, |id| Event::HeldDropped { id })?;
-        return Ok(HeldOutcome::Done);
+    let Some(permission) = rows::load_permission(tx, id)? else {
+        if sets_aside {
+            tx.record.set_aside(id, now)?;
+        }
+        return Ok(HeldOutcome::StaysOut);
+    };
+    let Some(held) = waiting else {
+        let active = permission.status(now) == Status::Active;
+        let current = load_current(tx, id)?;
+        let readable = active && current.is_some_and(|current| current.text.as_str() == text);
+        return Ok(if readable {
+            HeldOutcome::AlreadySent
+        } else {
+            HeldOutcome::StaysOut
+        });
+    };
+    stop_waiting(tx, &permission, now, |id| Event::HeldDropped { id })?;
+    if held.reason == HoldReason::NewestLost {
+        // There is no text left that the person approved.
+        answers::set_aside(tx, &permission, now)?;
     }
-    let active = permission.status(now) == Status::Active;
-    let current = rows::load_current(tx, id)?;
-    let readable = active && current.is_some_and(|current| current.text.as_str() == text);
-    Ok(if readable {
-        HeldOutcome::AlreadySent
-    } else {
-        HeldOutcome::StaysOut
-    })
+    Ok(HeldOutcome::Done)
 }
 
 impl Store {
@@ -207,14 +232,13 @@ impl Store {
         id: &PermissionId,
         decision: HeldDecision<'_>,
     ) -> Result<HeldOutcome> {
-        self.0.write(|tx, now| {
-            let permission = rows::load_permission(tx, id)?.ok_or(Failure::Denied)?;
-            match decision {
-                HeldDecision::Send(held) => send(tx, &permission, held, now),
-                HeldDecision::Refuse(text, newest_note) => {
-                    refuse(tx, &permission, text.as_str(), newest_note, now)
-                }
-            }
+        self.0.write(|tx, now| match decision {
+            HeldDecision::Send(held_id) => send(tx, id, held_id, now),
+            HeldDecision::Refuse {
+                words,
+                newest_note,
+                sets_aside,
+            } => refuse(tx, id, words.as_str(), newest_note, sets_aside, now),
         })
     }
 }

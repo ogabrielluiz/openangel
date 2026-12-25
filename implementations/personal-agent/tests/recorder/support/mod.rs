@@ -139,8 +139,86 @@ impl Server {
     }
 
     pub async fn restart(&mut self, drafter: Arc<dyn Drafter>, checker: Option<Arc<dyn Checker>>) {
+        self.stop().await;
+        self.start_again(drafter, checker).await;
+    }
+
+    pub fn store_path(&self) -> std::path::PathBuf {
+        self.data.path().join("openangel.sqlite")
+    }
+
+    pub fn copy_store(&self) -> Vec<u8> {
+        let path = self.store_path();
+        let mut store = rusqlite::Connection::open(&path).unwrap();
+        // The agent cannot write to the file while this transaction reads it.
+        let reading = store.transaction().unwrap();
+        reading
+            .query_row("SELECT count(*) FROM requests", [], |_| Ok(()))
+            .unwrap();
+        std::fs::read(path).unwrap()
+    }
+
+    /// From here on the store refuses to commit a change that adds to the history or updates
+    /// `known_record`. A decision updates it, and the record has the decision by then.
+    pub fn stop_saving(&self) {
+        let store = rusqlite::Connection::open(self.store_path()).unwrap();
+        // `known_record` changes last. The first trigger also stops a store that is saved before the
+        // record, when `known_record` has not changed yet.
+        store
+            .execute_batch(
+                "CREATE TABLE refusal (
+                     client TEXT REFERENCES clients(id) DEFERRABLE INITIALLY DEFERRED);
+                 CREATE TRIGGER refuse_early AFTER INSERT ON history
+                 BEGIN INSERT INTO refusal VALUES ('nobody'); END;
+                 CREATE TRIGGER refuse AFTER UPDATE ON known_record
+                 BEGIN INSERT INTO refusal VALUES ('nobody'); END;",
+            )
+            .unwrap();
+    }
+
+    pub fn save_again(&self) {
+        let store = rusqlite::Connection::open(self.store_path()).unwrap();
+        store
+            .execute_batch("DROP TRIGGER refuse_early; DROP TRIGGER refuse; DROP TABLE refusal;")
+            .unwrap();
+    }
+
+    /// Puts an older copy of the store in place and starts again. The record stays as it is.
+    pub async fn restore(&mut self, copy: &[u8]) {
+        self.restore_with(copy, Arc::new(FixedDrafter::default()), None)
+            .await;
+    }
+
+    pub async fn restore_with(
+        &mut self,
+        copy: &[u8],
+        drafter: Arc<dyn Drafter>,
+        checker: Option<Arc<dyn Checker>>,
+    ) {
+        self.stop().await;
+        std::fs::write(self.store_path(), copy).unwrap();
+        self.start_again(drafter, checker).await;
+    }
+
+    pub async fn stop(&mut self) {
         self.shutdown.take().unwrap().send(()).unwrap();
         (&mut self.task).await.unwrap();
+        // Work that is still running can hold the directory a moment longer.
+        let lock = std::fs::File::open(self.data.path().join("lock")).unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while lock.try_lock().is_err() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("the agent kept its data directory after it stopped");
+    }
+
+    pub async fn start_again(
+        &mut self,
+        drafter: Arc<dyn Drafter>,
+        checker: Option<Arc<dyn Checker>>,
+    ) {
         let (http, task, shutdown) = Self::serve(
             &self.data,
             &self.clock,
@@ -167,6 +245,7 @@ impl Server {
     ) -> (Http, JoinHandle<()>, oneshot::Sender<()>) {
         let agent = Agent::open_with_checker(
             data.path(),
+            None,
             clock.clone(),
             ids.clone(),
             drafter,

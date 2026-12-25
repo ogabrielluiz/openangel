@@ -4,8 +4,10 @@ use super::provenance::{Position, SavedInputs};
 use crate::current::{self, Memory};
 
 use super::{
-    answers::{VersionSource, active_permission, append_version, revoke},
-    rows::{Millis, list_permissions, load_company, load_current, load_permission, stored},
+    answers::{VersionSource, active_permission, publish},
+    rows::{
+        Millis, list_permissions, load_company, load_current, load_permission, stored, version,
+    },
     *,
 };
 
@@ -27,15 +29,22 @@ pub(crate) struct PermissionFacts {
 }
 
 pub(crate) enum Standing {
-    Answer { version: Version, cited: NoteIds },
-    Aside { at: Timestamp },
+    Answer {
+        version: Version,
+        cited: NoteIds,
+    },
+    Aside {
+        at: Timestamp,
+    },
+    /// A restore lost the newest text, and the person has not chosen another.
+    NewestLost,
 }
 
 impl Standing {
     pub(super) fn position(&self) -> Position {
         match self {
             Self::Answer { version, .. } => Position::Current(version.version),
-            Self::Aside { .. } => Position::Aside,
+            Self::Aside { .. } | Self::NewestLost => Position::Nothing,
         }
     }
 }
@@ -64,20 +73,19 @@ pub(super) fn permission_facts(
         let cited = provenance::cited(conn, id, version.version)?;
         Standing::Answer { version, cited }
     } else {
-        let at = history::set_aside_at(conn, id)?.ok_or(Failure::Internal)?;
-        Standing::Aside { at }
+        match history::set_aside_at(conn, id)? {
+            Some(at) if permission.waiting != Some(HoldReason::NewestLost) => {
+                Standing::Aside { at }
+            }
+            _ => Standing::NewestLost,
+        }
     };
-    let latest_effective_at = conn.query_row(
-        "SELECT effective_at FROM answer_versions WHERE permission_id = ?1 ORDER BY version DESC LIMIT 1",
-        [id],
-        |row| Ok(stored::<Millis>(row, "effective_at")?.0),
-    )?;
     let removed = provenance::removed(conn, id)?;
     Ok(PermissionFacts {
         permission,
         now,
         standing,
-        latest_effective_at,
+        latest_effective_at: answers::latest(conn, id)?.effective_at,
         last_asked: history::last_asked_at(conn, id)?,
         saved,
         held: held::load(conn, id)?,
@@ -86,14 +94,24 @@ pub(super) fn permission_facts(
     })
 }
 
+pub(crate) enum StopOutcome {
+    Ended,
+    /// Rule 15: only the record has the stop, because the store has lost the permission.
+    EndedInRecord,
+}
+
 impl Store {
-    pub(crate) fn revoke(&self, _: &Change, id: &PermissionId) -> Result<()> {
+    pub(crate) fn revoke(&self, _: &Change, id: &PermissionId) -> Result<StopOutcome> {
         self.0.write(|tx, now| {
-            let permission = load_permission(tx, id)?.ok_or(Failure::Denied)?;
+            let Some(permission) = load_permission(tx, id)? else {
+                tx.record.require(id)?;
+                answers::end_lost(tx, id, now)?;
+                return Ok(StopOutcome::EndedInRecord);
+            };
             if permission.status(now) == Status::Active {
-                revoke(tx, &permission, now)?;
+                answers::end(tx, &permission, now)?;
             }
-            Ok(())
+            Ok(StopOutcome::Ended)
         })
     }
 
@@ -161,51 +179,33 @@ impl Store {
     ) -> Result<VersionNumber> {
         self.0.write(|tx, now| {
             let permission = active_permission(tx, id, now)?;
-            let version = answers::next_version(tx, id)?;
             held::discard(tx, &permission, now)?;
             let removed = provenance::removed(tx, id)?;
             let written_from = provenance::inputs(tx, &taken_out(&removed))?;
-            append_version(
+            publish(
                 tx,
                 &permission.request,
                 id,
-                version,
                 text,
                 now,
                 VersionSource::Typed,
-            )?;
-            provenance::write(
-                tx,
-                id,
-                Position::Current(version),
                 Memory::compared(&written_from),
-            )?;
-            Ok(version)
+            )
         })
     }
 
     pub(crate) fn set_aside(&self, _: &Change, id: &PermissionId) -> Result<()> {
         self.0.write(|tx, now| {
-            let permission = active_permission(tx, id, now)?;
-            let saved = provenance::load(tx, id)?;
-            let had_answer = load_current(tx, id)?.is_some();
-            let aside_before_receipt = current::aside_before_receipt(
-                saved.aside_before_receipt,
-                had_answer,
-                permission.connection,
-            );
-            provenance::write(
-                tx,
-                id,
-                Position::Aside,
-                Memory {
-                    aside_before_receipt,
-                    ..Memory::compared(&saved.compared_notes)
-                },
-            )?;
-            held::discard(tx, &permission, now)?;
-            if had_answer {
-                record(tx, (&permission).into(), now, &Event::SetAside)?;
+            match load_permission(tx, id)? {
+                Some(permission) if permission.status(now) == Status::Active => {
+                    answers::set_aside(tx, &permission, now)?;
+                }
+                Some(_) => return Err(Failure::Denied),
+                // Rule 15: this counts also when the store has lost the permission.
+                None => {
+                    tx.record.require(id)?;
+                    tx.record.set_aside(id, now)?;
+                }
             }
             Ok(())
         })
@@ -221,14 +221,7 @@ impl Store {
              WHERE permission_id = ?1 ORDER BY version",
             )?;
             Ok(statement
-                .query_map([id], |row| {
-                    Ok(Version {
-                        version: stored(row, "version")?,
-                        text: stored(row, "text")?,
-                        effective_at: stored::<Millis>(row, "effective_at")?.0,
-                        author: stored(row, "author")?,
-                    })
-                })?
+                .query_map([id], version)?
                 .collect::<rusqlite::Result<_>>()?)
         })
     }
