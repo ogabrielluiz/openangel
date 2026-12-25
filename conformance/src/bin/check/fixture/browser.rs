@@ -28,6 +28,7 @@ impl Browser {
     pub fn return_url(&self, handle: &str, permission: &str) -> Result<Url> {
         let mut url = Url::parse(&self.url("return"))?;
         url.query_pairs_mut()
+            .append_pair("iss", &self.origin)
             .append_pair("request", handle)
             .append_pair("permission", permission);
         Ok(url)

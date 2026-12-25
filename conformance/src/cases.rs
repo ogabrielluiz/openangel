@@ -19,6 +19,7 @@ steps! {
     Connected, "connected with version 1 and exactly one first read";
     OtherBrowser, "ignored without the session cookie, connected with it";
     WrongHandle, "ignored with the wrong handle and no read";
+    WrongAgent, "ignored unless iss is the origin of the personal agent, once";
     ReturnTwice, "ignored after the first return, with no second read";
     MalformedReturn, "malformed returns ignored, extra members ignored";
     SwappedPermission, "refused when the permission belongs to another request";

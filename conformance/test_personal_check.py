@@ -172,11 +172,22 @@ class TransportTest(unittest.TestCase):
             self.agent.register()
 
     def test_refusal_cannot_return_a_permission(self):
-        self.agent.control = Mock(return_value={
-            "returnTo": self.agent.return_address + "?request=one&permission=unexpected",
-        })
+        query = "?iss=http%3A%2F%2F127.0.0.1%3A8000&request=one&permission=unexpected"
+        self.agent.control = Mock(return_value={"returnTo": self.agent.return_address + query})
         with self.assertRaisesRegex(InvalidReply, "refusal returned a permission"):
             self.agent.decide(("one", float("inf")), "doNotShare")
+
+    def test_return_names_the_agent_once(self):
+        named = "iss=http%3A%2F%2F127.0.0.1%3A8000&"
+        others = ("", "iss=&", "iss=https%3A%2F%2Fanother-agent.example&", named[:-1] + "%2F&", named * 2)
+        for iss in others:
+            self.agent.control = Mock(return_value={
+                "returnTo": f"{self.agent.return_address}?{iss}request=one",
+            })
+            with self.subTest(iss=iss), self.assertRaisesRegex(InvalidReply, "agent's origin in iss"):
+                self.agent.decide(("one", float("inf")), "doNotShare")
+        self.agent.control = Mock(return_value={"returnTo": f"{self.agent.return_address}?{named}request=one"})
+        self.assertIsNone(self.agent.decide(("one", float("inf")), "doNotShare")[0])
 
     def test_first_read_after_expiry_cannot_return_404(self):
         self.agent.approve = Mock(return_value=("p", "r", 20, (10, 10)))

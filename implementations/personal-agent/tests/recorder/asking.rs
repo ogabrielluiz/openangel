@@ -31,10 +31,7 @@ async fn declining_creates_no_permission_and_a_decision_counts_once() {
     let token = BENTO.token(http).await;
     let no = request(http, &token).await;
     let back = destination(http.decide(&no, json!({"decision": "doNotShare"})).await);
-    assert_eq!(
-        back.as_str(),
-        format!("{}?request={no}", BENTO.return_address())
-    );
+    assert_eq!(back.as_str(), BENTO.declined(http, &no));
     assert!(stored_requests(&server).is_empty());
     let unknown = http
         .decide("unknown", BENTO.share(Sharing::KeepCurrent))

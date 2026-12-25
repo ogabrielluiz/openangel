@@ -101,7 +101,7 @@ make recipient-check-reference CHECK_ARGS='--cases slow-first-failure,first-read
 
 `--steps` and `--cases` accept comma-separated names. When both are present,
 each selected case must belong to a selected step. The check currently has
-**71 steps and 194 case values**. `--list-steps` lists the
+**72 steps and 198 case values**. `--list-steps` lists the
 current step names, cases and expectations in run order.
 
 Some steps check rules of the [test interface](TEST-INTERFACE.md), not of the protocol: one open attempt across browsers (the case `second-browser-replaces-attempt` and the step `reconnect`), an open attempt dropped on restart (`restart-attempt`), and the three-second limit on each request (`slow-reply`, `slow-token`). The specification does not require them of a company agent in production.
@@ -117,7 +117,7 @@ make recipient-check-reference CHECK_ARGS='--check-restores --agent /path/to/per
 make recipient-check CHECK_ARGS=--check-restores CMD='./path/to/company-agent'
 ```
 
-This run is separate from the 71 steps. It requires the [additional file in the test interface](TEST-INTERFACE.md#restoring-an-older-state-file). It checks replacement, clearing, revocation, permission expiry and local `useBy` expiry. In each case the checker saves an active state file and observes the deletion. It inspects the files again after shutdown. Then it starts the recipient in fresh directories with the old state file and the current facts file. It checks the first response, restarts again and asks for a sync. The highest version kept survives even when the text does not. An ended permission cannot be read again.
+This run is separate from the 72 steps. It requires the [additional file in the test interface](TEST-INTERFACE.md#restoring-an-older-state-file). It checks replacement, clearing, revocation, permission expiry and local `useBy` expiry. In each case the checker saves an active state file and observes the deletion. It inspects the files again after shutdown. Then it starts the recipient in fresh directories with the old state file and the current facts file. It checks the first response, restarts again and asks for a sync. The highest version kept survives even when the text does not. An ended permission cannot be read again.
 
 Each case starts a personal agent and connects through the local owner test controls. The `--agent` option selects that executable. Run this profile separately from `--steps`, `--cases` and `--list-steps`. Add `--binary-state` if the main file is binary.
 
@@ -127,7 +127,7 @@ In the permission expiry case the local use time runs out first. The checker wai
 
 The two directories on a test machine do not establish that a current record survives a real restore. If both files roll back, the samples can accept the old pair. Test the deployment separately with [the operator procedure](../docs/deletion.md).
 
-`make check` includes `make deletion-check`. The longer `make recipient-check-selftest` includes controls for a missing or unused current record, copies left on shutdown and a recipient that reinstates an old pair. It also stops the Rust reference recipient during a read and disconnects the caller during a separate read. These tests are separate from the 194 fault assignments.
+`make check` includes `make deletion-check`. The longer `make recipient-check-selftest` includes controls for a missing or unused current record, copies left on shutdown and a recipient that reinstates an old pair. It also stops the Rust reference recipient during a read and disconnects the caller during a separate read. These tests are separate from the 198 fault assignments.
 
 ## Real personal agent
 
@@ -135,7 +135,8 @@ The fixture registers the company's return URL with the chosen personal agent an
 makes decisions through the owner API's test route, with the agent started under
 `OPENANGEL_TEST_ACTIONS=1`. It runs the browser side of the return
 with the appropriate cookie jar. A loopback relay records company requests.
-Owner calls go directly to the personal agent.
+The company calls the relay, so the personal agent starts with the relay's
+address as its `--origin`. Owner calls go directly to the personal agent.
 
 | Step | What it checks | Cases |
 | --- | --- | --- |
@@ -145,6 +146,7 @@ Owner calls go directly to the personal agent.
 | `connected` | connected with version 1 and exactly one first read | `connected` |
 | `other-browser` | ignored without the session cookie, connected with it and a second browser's connect replaces the first attempt | `no-cookie`, `foreign-cookie`, `forged-cookie`, `second-browser-replaces-attempt` |
 | `wrong-handle` | ignored with the wrong handle and no read | `wrong-handle` |
+| `wrong-agent` | ignored unless `iss` is the origin of the personal agent, once | `missing-iss`, `other-iss`, `iss-with-slash`, `duplicate-iss` |
 | `return-twice` | ignored after the first return, with no second read | `return-twice` |
 | `malformed-return` | malformed returns ignored, extra members ignored | `duplicate-request`, `duplicate-permission`, `empty-permission`, `bad-permission`, `bad-return-request`, `missing-return-request`, `extra-return-members` |
 | `swapped-permission` | refused when the permission belongs to another request | `swapped-permission` |
@@ -227,7 +229,7 @@ allowance.
 
 Use `--break-rule <fault>` on the reference recipient to disable the listed
 behavior. The self-test runs every case alone against its assigned fault and
-requires exit 1 with the exact typed finding. The 85 faults can be shared by
+requires exit 1 with the exact typed finding. The 88 faults can be shared by
 many cases. Separate tests require an assignment for every case, at least one
 case for every fault, and a full pass from the reference with no fault set.
 
@@ -245,8 +247,9 @@ in sequence. Cases that exercise concurrent requests still send them together.
 | `accept-lower-version` | Refuse a lower version while the company still holds an answer. |
 | `accept-other-browser` | Bind the return to the browser session that opened the attempt. |
 | `acknowledge-replay` | Act on the return only once. |
-| `allow-duplicate-return-members` | Refuse a return with duplicate request or permission members. |
+| `allow-duplicate-return-members` | Refuse a return that has `iss`, `request` or `permission` twice. |
 | `allow-insecure-origin` | Require HTTPS or loopback HTTP. |
+| `allow-missing-iss` | Refuse a return without `iss`. |
 | `ask-when-connected` | Send nothing when Connect finds a permission that still stands. |
 | `ask-when-idle` | Send traffic only in response to an interface call. |
 | `ask-without-token` | Obtain a usable token before sending the permission request. |
@@ -254,6 +257,7 @@ in sequence. Cases that exercise concurrent requests still send them together.
 | `change-share-deadline` | Report the exact useBy instant received. |
 | `clear-received` | Keep received after clearing the answer. |
 | `compare-deleted-version` | Allow an older version after deleting the held answer. |
+| `compare-iss-as-url` | Compare `iss` character by character. |
 | `count-text-bytes` | Count Unicode code points when enforcing the text limit. |
 | `drop-answer-on404` | Preserve a still-usable answer when a later read returns 404. |
 | `drop-first` | Keep the answer from the first successful read. |
@@ -270,6 +274,7 @@ in sequence. Cases that exercise concurrent requests still send them together.
 | `ignore-clock` | Delete an answer when its useBy arrives, including while stopped. |
 | `ignore-decide-by` | End an attempt when decideBy arrives. |
 | `ignore-decide-by-in-flight` | Abandon an in-flight first read at decideBy. |
+| `ignore-iss` | Refuse a return whose `iss` is another origin. |
 | `ignore-line-length` | Enforce the 1000-code-point text limit. |
 | `ignore-permission-identifier` | Validate the permission identifier in the return. |
 | `ignore-reply-description` | Require question and purpose in an active reply. |

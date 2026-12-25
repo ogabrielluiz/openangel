@@ -250,6 +250,7 @@ export function createAgent(options: AgentOptions): Agent {
 		if (
 			!parsed.ok ||
 			current.kind !== 'awaiting-browser' ||
+			parsed.value.iss !== client.issuer ||
 			parsed.value.request !== current.handle ||
 			!sessions.some((offered) => sameSession(current.session, offered))
 		) {

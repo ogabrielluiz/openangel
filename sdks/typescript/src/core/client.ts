@@ -34,6 +34,8 @@ export type RequestReply =
 	| { readonly kind: 'unusable'; readonly reason: string };
 
 export type PersonalAgentClient = {
+	/** The personal agent's origin in the one form that its returns use, or `null` when it was refused. */
+	readonly issuer: string | null;
 	createRequest(): Promise<RequestReply>;
 	readPermission(id: string, query: ReadQuery): Promise<ReadReply>;
 	connectUrl(handle: string): string;
@@ -88,7 +90,7 @@ type CachedToken = { readonly value: string; readonly expiresAtMs: number };
 
 function refusedClient(reason: string): PersonalAgentClient {
 	const unusable = { kind: 'unusable', reason: `origin refused: ${reason}` } as const;
-	return { createRequest: async () => unusable, readPermission: async () => unusable, connectUrl: () => '' };
+	return { issuer: null, createRequest: async () => unusable, readPermission: async () => unusable, connectUrl: () => '' };
 }
 
 export function createClient(options: ClientOptions): PersonalAgentClient {
@@ -196,5 +198,5 @@ export function createClient(options: ClientOptions): PersonalAgentClient {
 		return `${origin.given}/openangel/connect/${handle}`;
 	}
 
-	return { createRequest, readPermission, connectUrl };
+	return { issuer: origin.url, createRequest, readPermission, connectUrl };
 }

@@ -77,6 +77,7 @@ struct Recipient {
     file: PathBuf,
     store: RecoveryStore,
     faults: Rules,
+    issuer: String,
     current: Mutex<Current>,
     remote: Mutex<Remote>,
 }
@@ -181,9 +182,8 @@ impl Recipient {
     }
 
     async fn returned(&self, query: Option<String>, headers: HeaderMap) -> Result<Outcome> {
-        let Some((handle, permission)) =
-            return_params(query.as_deref().unwrap_or_default(), self.faults)
-        else {
+        let query = query.as_deref().unwrap_or_default();
+        let Some((handle, permission)) = return_params(query, &self.issuer, self.faults) else {
             return Ok(Outcome::Ignored);
         };
         let mut remote = self.remote.lock().await;
@@ -466,6 +466,7 @@ async fn main() -> Result<()> {
         file,
         store,
         faults,
+        issuer: remote.issuer(),
         current: Mutex::new(current),
         remote: Mutex::new(remote),
     };

@@ -3,7 +3,10 @@
 The [personal check](README.md#personal-agent-check) starts the executable as
 `serve --listen 127.0.0.1:<port> --data-dir <temporary-state>` with
 `OPENANGEL_TEST_ACTIONS=1` and the caller's `PATH`. The real-agent fixture in
-the recipient check uses the same launch arguments and owner controls. The
+the recipient check uses the same owner controls. It adds
+`--origin http://127.0.0.1:<relay-port>` to the launch arguments, because the
+company reaches the agent through a relay. Each `returnTo` has the agent's
+origin as `iss`: that address, or the listen address without `--origin`. The
 direct check allows five seconds for startup. The recipient check allows
 two. By then an unauthenticated `GET /openangel/permissions/probe` should
 return 401 and the state directory should contain a file called `owner-token`
@@ -18,7 +21,7 @@ the bearer token.
 | Owner request | Body | Expected reply |
 | --- | --- | --- |
 | `POST /owner/clients` | `clientId`, `name`, `returnAddress` | 201 with `clientSecret` |
-| `POST /owner/requests/{request}` | `decision: "share"`, `mode: "shareOnce"` or `"keepCurrent"`, and `text` | 200 with `returnTo`, the registered URL plus `request` and `permission` |
+| `POST /owner/requests/{request}` | `decision: "share"`, `mode: "shareOnce"` or `"keepCurrent"`, and `text` | 200 with `returnTo`, the registered URL plus `iss`, `request` and `permission` |
 | `DELETE /owner/answers/{permission}` | Empty | 204 when the answer is set aside |
 | `POST /owner/answers/{permission}` | `text` | 200 with a JSON object when a replacement is approved |
 | `DELETE /owner/permissions/{permission}` | Empty | 204 when the permission is revoked |
@@ -45,7 +48,7 @@ without following the browser return, then makes the first read.
 | Owner request | Body | Expected reply |
 | --- | --- | --- |
 | `GET /owner/requests/{request}` | Empty | 200 with the original `account`, `lastsSeconds` and `stopWithinSeconds` |
-| `POST /owner/requests/{request}` | `decision: "doNotShare"` | 200 with `returnTo` containing the request handle alone |
+| `POST /owner/requests/{request}` | `decision: "doNotShare"` | 200 with `returnTo`, the registered URL plus `iss` and `request` alone |
 | `GET /owner/history` | Empty | 200 with `entries` in chronological order and `after: null` |
 
 Return 404 for an unknown or closed request. The recipient check reads

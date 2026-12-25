@@ -2,11 +2,13 @@ use super::rules::Rules;
 use axum::http::{HeaderMap, header};
 use openangel_conformance::identifier;
 
-pub fn return_params(query: &str, rules: Rules) -> Option<(String, Option<String>)> {
+pub fn return_params(query: &str, issuer: &str, rules: Rules) -> Option<(String, Option<String>)> {
+    let mut iss = None;
     let mut handle = None;
     let mut permission = None;
     for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
         let (slot, skip_identifier) = match key.as_ref() {
+            "iss" => (&mut iss, true),
             "request" => (&mut handle, rules.accept_wrong_handle),
             "permission" => (&mut permission, rules.ignore_permission_identifier),
             _ if rules.reject_return_extra => return None,
@@ -17,6 +19,9 @@ pub fn return_params(query: &str, rules: Rules) -> Option<(String, Option<String
             return None;
         }
         *slot = Some(value.into_owned());
+    }
+    if !rules.valid_iss(issuer, iss.as_deref()) {
+        return None;
     }
     let handle = handle.or_else(|| rules.accept_wrong_handle.then(String::new))?;
     Some((handle, permission))

@@ -17,6 +17,8 @@ Each entry says who has to act on it:
 
 - **No action.** The [Rust personal agent](implementations/personal-agent/README.md#run-locally) follows the open proposals [0012](proposals/0012-see-each-new-text-first.md), [0013](proposals/0013-a-restore-does-not-undo-a-stop.md) and [0014](proposals/0014-a-new-yes-replaces-the-older-permission.md). It keeps what the person decided in a second file, `record.sqlite`. It does not open a data directory of draft 7. [Stop each permission in the old agent first](implementations/personal-agent/README.md#move-from-an-earlier-draft). Then start with a new directory and connect each company again.
 
+- **No action.** The open proposal [0015](proposals/0015-the-return-names-the-personal-agent.md) adds `iss` to the browser return. The Rust personal agent sends it. Both SDKs, Bento and the reference company agent compare it, so they cannot connect to a personal agent of draft 7. The SDKs are now `0.1.0-alpha.2` for TypeScript and `0.1.0a2` for Python. The [recipient check](conformance/README.md#recipient-check) has a new step, `wrong-agent`, and the [personal check](conformance/README.md#personal-agent-check) requires `iss` in each return.
+
 - **No action.** The [Rust personal agent](implementations/personal-agent/README.md) starts again after it was killed while it saved something. Before, it could refuse its own data directory and ask for a new one, although nothing in it was lost.
 
 ## v0.2.0-draft.7 (2026-12-23 UTC)

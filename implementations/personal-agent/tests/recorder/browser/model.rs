@@ -181,7 +181,7 @@ async fn assert_cancellation(ending: Ending) {
                 .await;
             assert_eq!(
                 response.headers()[header::REFRESH],
-                format!("0; url={}?request={id}", BENTO.return_address())
+                format!("0; url={}", BENTO.declined(visit.http(), &id))
             );
             let permissions = visit
                 .http()

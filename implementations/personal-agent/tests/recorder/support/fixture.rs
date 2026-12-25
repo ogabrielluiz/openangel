@@ -62,6 +62,12 @@ impl Fixture {
         format!("https://{}.example/agent/return", self.id)
     }
 
+    /// Where the browser goes when the person does not share.
+    pub fn declined(&self, http: &Http, request: &str) -> String {
+        let agent = in_query(&http.base);
+        format!("{}?iss={agent}&request={request}", self.return_address())
+    }
+
     pub fn ask_body(&self, terms: Terms) -> Value {
         json!({
             "question": self.question, "purpose": self.purpose,
@@ -165,6 +171,10 @@ impl Http {
         self.owner(Method::POST, &format!("/owner/requests/{request}"), body)
             .await
     }
+}
+
+pub fn in_query(value: &str) -> String {
+    url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
 }
 
 pub fn destination(decision: Exchange) -> url::Url {

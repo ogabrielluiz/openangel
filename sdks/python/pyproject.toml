@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "openangel-sdk"
-version = "0.1.0a1"
+version = "0.1.0a2"
 description = "Server-side app registration and company agent for OpenAngel 0.2"
 readme = "README.md"
 license = "Apache-2.0"

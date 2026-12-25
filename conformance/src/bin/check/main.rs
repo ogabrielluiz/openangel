@@ -172,6 +172,7 @@ async fn run(args: &Args, case: Case) -> Result<()> {
         Case::Single(SingleCase::WrongHandle) => {
             connecting::wrong_handle(real(KeepCurrent).await?).await
         }
+        Case::WrongAgent(case) => connecting::wrong_agent(real(KeepCurrent).await?, case).await,
         Case::Single(SingleCase::ReturnTwice) => {
             connecting::return_twice(real(KeepCurrent).await?).await
         }

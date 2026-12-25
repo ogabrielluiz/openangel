@@ -48,7 +48,10 @@ trial="$PWD/target/retry/debug/openangel-agent"
 
 The recipient checker has 32 steps that use the personal agent and 39 that use
 scripted replies. Only the first group exercises compatibility with the
-experimental personal agent. Neither Draft 6 company agent asks for retries.
+experimental personal agent. One of its steps, `declined`, ends with an error. The
+Draft 6 checker expects the request handle alone after a no, and the personal agent now
+also [names itself](../../proposals/0015-the-return-names-the-personal-agent.md).
+Neither Draft 6 company agent asks for retries.
 The [company prototype](peer.py) implements the request step only.
 
 The ordinary build also runs a [company agent against a full limit](company_limit.py).

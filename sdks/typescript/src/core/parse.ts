@@ -93,18 +93,21 @@ export function parseTokenResponse(raw: unknown): Parsed<Token> {
 	return ok({ accessToken, expiresInSeconds: expiresIn });
 }
 
-export type ReturnQuery = { readonly request: string; readonly permission: string | null };
+export type ReturnQuery = { readonly iss: string; readonly request: string; readonly permission: string | null };
 
 export function parseReturnQuery(raw: unknown): Parsed<ReturnQuery> {
 	if (typeof raw !== 'string') return fail('query is not text');
 	const params = new URLSearchParams(raw);
+	const issuers = params.getAll('iss');
 	const requests = params.getAll('request');
 	const permissions = params.getAll('permission');
+	const iss = issuers[0];
+	if (issuers.length !== 1 || iss === undefined) return fail('iss is missing or repeated');
 	const request = requests[0];
 	if (requests.length !== 1 || !isHandle(request)) return fail('request is missing, repeated, or badly shaped');
 	if (permissions.length > 1) return fail('permission is repeated');
 	const permission = permissions[0];
-	if (permission === undefined) return ok({ request, permission: null });
+	if (permission === undefined) return ok({ iss, request, permission: null });
 	if (!isHandle(permission)) return fail('permission is badly shaped');
-	return ok({ request, permission });
+	return ok({ iss, request, permission });
 }

@@ -6,7 +6,11 @@ use tokio::sync::oneshot;
 
 use super::*;
 
+/// What `iss` says in each recorded page. The port of the real one differs on each run.
+const AGENT: &str = "http://127.0.0.1:50000";
+
 pub(super) async fn record(name: &str, response: Response) -> String {
+    let agent = in_query(&response.url().origin().ascii_serialization());
     let mut headers: Vec<_> = response
         .headers()
         .iter()
@@ -22,15 +26,18 @@ pub(super) async fn record(name: &str, response: Response) -> String {
     bytes.push(b'\n');
     let body = response.bytes().await.unwrap();
     bytes.extend_from_slice(&body);
+    let recorded = String::from_utf8(bytes)
+        .unwrap()
+        .replace(&agent, &in_query(AGENT));
 
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/recorder/browser/pages")
         .join(format!("{name}.http"));
     if std::env::var("OPENANGEL_RECORD").as_deref() == Ok("1") {
-        fs::write(&path, bytes).unwrap();
+        fs::write(&path, recorded).unwrap();
     } else {
         assert_eq!(
-            String::from_utf8(bytes).unwrap(),
+            recorded,
             fs::read_to_string(&path).unwrap(),
             "{}",
             path.display()

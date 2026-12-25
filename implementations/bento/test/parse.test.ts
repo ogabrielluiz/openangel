@@ -122,21 +122,24 @@ test('a token response needs a bearer token and expires_in', () => {
 	assert.equal(parseTokenResponse({ access_token: 'a', token_type: 'bearer', expires_in: 5 }).ok, true);
 });
 
-test('a return carries request and permission, each at most once and shaped as a handle', () => {
-	assert.deepEqual(parseReturnQuery('request=r_1&permission=p_1'), { ok: true, value: { request: 'r_1', permission: 'p_1' } });
-	assert.deepEqual(parseReturnQuery('request=r_1'), { ok: true, value: { request: 'r_1', permission: null } });
-	assert.deepEqual(parseReturnQuery('permission=p_1&request=r_1&state=revoked&text=hi&permission2=x'), {
-		ok: true,
-		value: { request: 'r_1', permission: 'p_1' },
-	});
+test('a return carries iss and request once, and permission at most once, and both ids are shaped as handles', () => {
+	const named = 'iss=https%3A%2F%2Fpersonal-agent.example';
+	const iss = 'https://personal-agent.example';
+	const yes = { ok: true, value: { iss, request: 'r_1', permission: 'p_1' } };
+	assert.deepEqual(parseReturnQuery(`${named}&request=r_1&permission=p_1`), yes);
+	assert.deepEqual(parseReturnQuery(`${named}&request=r_1`), { ok: true, value: { iss, request: 'r_1', permission: null } });
+	assert.deepEqual(parseReturnQuery(`permission=p_1&request=r_1&${named}&state=revoked&text=hi&permission2=x`), yes);
+	for (const query of ['request=r_1&permission=p_1', `${named}&${named}&request=r_1`]) {
+		assert.equal(parseReturnQuery(query).ok, false, query);
+	}
 	const bad = [
 		'', 'permission=p_1', 'request=', 'request=r_1&request=r_1', 'request=r_1&request=r_2&permission=p_1',
 		'request=r_1&permission=p_1&permission=p_1', 'request=r_1&permission=', 'request=r_1&permission',
 		'request=r_1&permission=p%201', 'request=r_1&permission=p+1', `request=r_1&permission=${'p'.repeat(129)}`,
 		'request=r.1&permission=p_1', 'request=r_1&permission=p/1',
 	];
-	for (const query of bad) assert.equal(parseReturnQuery(query).ok, false, query);
-	assert.equal(parseReturnQuery(`request=r_1&permission=${'p'.repeat(128)}`).ok, true);
+	for (const query of bad) assert.equal(parseReturnQuery(`${named}&${query}`).ok, false, query);
+	assert.equal(parseReturnQuery(`${named}&request=r_1&permission=${'p'.repeat(128)}`).ok, true);
 	assert.equal(parseReturnQuery(undefined).ok, false);
 });
 

@@ -145,16 +145,16 @@ describe('connecting through the app', () => {
 	test('the return sets the not-shared and refused notices, and any other outcome sets none', async () => {
 		await start();
 		const first = await a.approve();
-		const declined = await a.get(`/settings/return?request=${first.handle}`);
+		const declined = await a.get(`/settings/return?${a.stub.decline(first.handle)}`);
 		assert.equal(declined.headers.get('location'), '/settings');
 		assert.match(declined.headers.get('set-cookie') ?? '', /^bento_notice=not-shared; Path=\/settings; Max-Age=120; HttpOnly; SameSite=Lax$/);
 		const second = await a.approve();
-		const refused = await a.get(`/settings/return?request=${second.handle}&permission=p_unknown`);
+		const refused = await a.get(`/settings/return?${a.stub.back(second.handle, 'p_unknown')}`);
 		assert.equal(refused.headers.get('location'), '/settings');
 		assert.match(refused.headers.get('set-cookie') ?? '', /^bento_notice=refused;/);
 		const third = await a.approve();
 		a.stub.fault('read', { kind: 'status', status: 503 });
-		for (const path of [third.returnPath, third.returnPath, '/settings/return?request=nothing']) {
+		for (const path of [third.returnPath, third.returnPath, `/settings/return?${a.stub.decline('nothing')}`]) {
 			const reply = await a.get(path);
 			assert.equal(reply.headers.get('location'), '/settings');
 			assert.equal(reply.headers.get('set-cookie'), null);

@@ -114,10 +114,24 @@ describe('GET /return', () => {
 	test('ignored: a return with another handle does nothing', async () => {
 		const { session, permission } = await started();
 		for (const handle of ['r_other', 'r_AAAAAAAAAAc']) {
-			assert.equal((await w.agent.handleReturn([session], `request=${handle}&permission=${permission}`)).outcome, 'ignored');
+			assert.equal((await w.agent.handleReturn([session], w.stub.back(handle, permission))).outcome, 'ignored');
 		}
 		assert.equal(reads(), 0);
 		assert.equal(await attempt(), 'open');
+	});
+
+	test('ignored: a return that does not name the agent that was asked, once and in its one form, does nothing', async () => {
+		const { handle, session, permission, query } = await started();
+		const iss = `iss=${encodeURIComponent(w.stub.origin)}`;
+		const others = ['', 'iss', 'iss=', 'iss=https%3A%2F%2Fanother-agent.example', `${iss}%2F`, iss.replace('http', 'HTTP'), `${iss}&${iss}`];
+		for (const other of others) {
+			for (const decision of [`request=${handle}&permission=${permission}`, `request=${handle}`]) {
+				assert.equal((await w.agent.handleReturn([session], `${other}&${decision}`)).outcome, 'ignored', `${other}&${decision}`);
+				assert.equal(await attempt(), 'open');
+			}
+		}
+		assert.equal(reads(), 0);
+		assert.equal((await w.agent.handleReturn([session], query)).outcome, 'connected');
 	});
 
 	test('ignored: a second return is not acted on after success', async () => {
@@ -137,6 +151,7 @@ describe('GET /return', () => {
 
 	test('ignored: a member given twice or badly shaped, and the attempt stays open', async () => {
 		const { handle, session, permission } = await started();
+		const iss = `iss=${encodeURIComponent(w.stub.origin)}`;
 		const bad = [
 			`request=${handle}&request=${handle}&permission=${permission}`,
 			`request=${handle}&permission=${permission}&permission=${permission}`,
@@ -144,12 +159,13 @@ describe('GET /return', () => {
 			`request=${handle}&permission=`, `request=${handle}&permission`, `request=${handle}&permission=p+1`,
 			`request=${handle}&permission=${'p'.repeat(129)}`, `request=${handle}&permission=a.b`, 'permission=p_1', '',
 		];
-		for (const query of bad) {
-			assert.equal((await w.agent.handleReturn([session], query)).outcome, 'ignored', query);
+		for (const members of bad) {
+			assert.equal((await w.agent.handleReturn([session], `${iss}&${members}`)).outcome, 'ignored', members);
 			assert.equal(await attempt(), 'open');
 		}
 		assert.equal(reads(), 0);
-		assert.equal((await w.agent.handleReturn([session], `permission=${permission}&request=${handle}`)).outcome, 'connected');
+		const turned = `permission=${permission}&request=${handle}&${iss}`;
+		assert.equal((await w.agent.handleReturn([session], turned)).outcome, 'connected');
 	});
 
 	test('a member the agent does not read changes nothing', async () => {
@@ -164,13 +180,13 @@ describe('GET /return', () => {
 		assert.deepEqual(await w.agent.handleReturn([session], w.stub.decline(handle)), { outcome: 'not-shared' });
 		assert.equal(await attempt(), 'none');
 		assert.equal(await state(), 'none');
-		assert.equal((await w.agent.handleReturn([session], `request=${handle}&permission=${permission}`)).outcome, 'ignored');
+		assert.equal((await w.agent.handleReturn([session], w.stub.back(handle, permission))).outcome, 'ignored');
 		assert.equal(reads(), 0);
 	});
 
 	test('refused: the first read answered 404 ends the attempt and drops the id', async () => {
 		const { handle, session } = await started();
-		const outcome = await w.agent.handleReturn([session], `request=${handle}&permission=p_unknown`);
+		const outcome = await w.agent.handleReturn([session], w.stub.back(handle, 'p_unknown'));
 		assert.deepEqual(outcome, { outcome: 'refused' });
 		assert.equal(await attempt(), 'none');
 		assert.equal(await state(), 'none');

@@ -47,7 +47,7 @@ def installed(folder, *, check_types=True):
         "--no-audit",
         "--no-fund",
         "--no-package-lock",
-        packages / "openangel-sdk-0.1.0-alpha.1.tgz",
+        packages / "openangel-sdk-0.1.0-alpha.2.tgz",
         cwd=folder,
     )
     if check_types:
@@ -80,7 +80,7 @@ def installed(folder, *, check_types=True):
         "--no-deps",
         "--python",
         python,
-        packages / "openangel_sdk-0.1.0a1-py3-none-any.whl",
+        packages / "openangel_sdk-0.1.0a2-py3-none-any.whl",
         cwd=folder,
     )
     return {"typescript": ["node", "reading-room.mts"], "python": [python, "-I", "-B", "reading_room.py"]}

@@ -86,7 +86,7 @@ The app server sends `POST /openangel/registrations/{registration}/exchange` wit
 
 A 201 returns `clientId` and `clientSecret` as JSON strings. Store them in the app's secret store with the issuer and exact callback. A code is valid once for up to 60 seconds and never past the original ten-minute decision window. A failed or lost exchange needs a new attempt. Restarting the personal agent drops pending registrations. Issued credentials persist with only a hash of the secret in the agent's database.
 
-The app can now use [the normal token and permission flow](../spec/openangel.md#2-getting-a-token). The permission return carries `request` and optionally `permission`. It never uses the registration code. Stopping sharing acts on the permission. It does not remove the registered client.
+The app can now use [the normal token and permission flow](../spec/openangel.md#2-getting-a-token). The permission return carries `iss`, `request` and optionally `permission`. Compare its `iss` with the issuer too. It never uses the registration code. Stopping sharing acts on the permission. It does not remove the registered client.
 
 ## Limits of the experiment
 

@@ -168,13 +168,13 @@ describe('finding 5: a notice is shown once, after the act that caused it', () =
 	test('each notice is shown right after its act, and a reload does not show it again', async () => {
 		await start();
 		const declined = await a.approve();
-		const back = await a.get(`/settings/return?request=${declined.handle}`);
+		const back = await a.get(`/settings/return?${a.stub.decline(declined.handle)}`);
 		assert.equal(back.headers.get('location'), '/settings');
 		assert.equal(asReference((await a.get('/settings')).text), reference('settings-not-shared'));
 		assert.equal(asReference((await a.get('/settings')).text), reference('settings-none'));
 
 		const unknown = await a.approve();
-		const refused = await a.get(`/settings/return?request=${unknown.handle}&permission=p_unknown`);
+		const refused = await a.get(`/settings/return?${a.stub.back(unknown.handle, 'p_unknown')}`);
 		assert.equal(refused.headers.get('location'), '/settings');
 		assert.equal(asReference((await a.get('/settings')).text), reference('settings-refused'));
 		assert.equal(asReference((await a.get('/settings')).text), reference('settings-none'));

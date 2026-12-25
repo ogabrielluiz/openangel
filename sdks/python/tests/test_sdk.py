@@ -15,7 +15,6 @@ from openangel import OpenAngel, OpenAngelError
 
 SESSION = "one-signed-in-browser"
 CALLBACK = "https://reports.example/agent/return"
-APPROVAL = CALLBACK + "?request=request1&permission=p1"
 QUESTION = "What do you like for lunch?"
 PURPOSE = "Suggest meals"
 TOKEN = (200, {"access_token": "example-token", "token_type": "Bearer", "expires_in": 60})
@@ -60,6 +59,8 @@ class SDK(unittest.TestCase):
         self.addCleanup(http.shutdown)
         self.issuer = "http://127.0.0.1:" + str(http.server_port)
         self.app = OpenAngel(self.issuer, CALLBACK)
+        members = {"iss": self.issuer, "request": "request1", "permission": "p1"}
+        self.approval = CALLBACK + "?" + urlencode(members)
         self.metadata = {
             "issuer": self.issuer,
             "version": "0.2",
@@ -93,8 +94,8 @@ class SDK(unittest.TestCase):
         app = self.open(**options)
         self.assertEqual(app.start(SESSION), self.issuer + "/openangel/connect/request1")
         self.assertEqual(self.calls[0][1], "Basic " + base64.b64encode(b"reports:a+b%3Ac%2B%25").decode())
-        self.assertEqual(app.finish("other", APPROVAL), "ignored")
-        self.assertEqual(app.finish(SESSION, APPROVAL + "&permission=x"), "ignored")
+        self.assertEqual(app.finish("other", self.approval), "ignored")
+        self.assertEqual(app.finish(SESSION, self.approval + "&permission=x"), "ignored")
         return app
 
     def test_addresses(self):
@@ -174,10 +175,20 @@ class SDK(unittest.TestCase):
             self.app.finish_registration(SESSION, target)
         self.assertEqual(len(self.calls), 3)
 
+    def test_a_return_names_the_agent_that_was_asked(self):
+        app = self.begin(active(1, "first answer"))
+        named = urlencode({"iss": self.issuer})
+        others = ["", "iss=&", "iss=https%3A%2F%2Fanother-agent.example&", f"{named}%2F&", f"{named}&{named}&"]
+        for other in others:
+            with self.subTest(other):
+                self.assertEqual(app.finish(SESSION, self.approval.replace(f"{named}&", other)), "ignored")
+        self.assertEqual(len(self.calls), 4)
+        self.assertEqual(app.finish(SESSION, self.approval), "connected")
+
     def test_receipt_and_restart(self):
         app = self.begin(active(3, "first answer"))
-        self.assertEqual(app.finish(SESSION, APPROVAL), "connected")
-        self.assertEqual(app.finish(SESSION, APPROVAL), "ignored")
+        self.assertEqual(app.finish(SESSION, self.approval), "connected")
+        self.assertEqual(app.finish(SESSION, self.approval), "ignored")
         self.assertNotIn("first answer", self.facts.read_text())
         self.replies.extend(
             [active(3, "changed"), active(2, "old"), (302, {}), (503, {}), active(3, None), active(1, "again")]
@@ -206,7 +217,7 @@ class SDK(unittest.TestCase):
         app = self.begin((503, {}))
         self.replies.append(lambda: active(1, "temporary", 0.5))
         before = time.monotonic()
-        self.assertEqual(app.finish(SESSION, APPROVAL), "waiting")
+        self.assertEqual(app.finish(SESSION, self.approval), "waiting")
         while app.current().state != "active" and time.monotonic() - before < 4:
             time.sleep(0.025)
         self.assertGreaterEqual(time.monotonic() - before, 1)
@@ -221,7 +232,7 @@ class SDK(unittest.TestCase):
 
     def test_first_terminal_and_refusal(self):
         app = self.begin((200, {"status": "expired", "answer": {"text": "invalid"}}))
-        self.assertEqual(app.finish(SESSION, APPROVAL), "connected")
+        self.assertEqual(app.finish(SESSION, self.approval), "connected")
         self.assertEqual(app.current().state, "expired")
         self.assertFalse(app.current().connected)
         self.assertIsNone(app.current().paragraph)
@@ -229,7 +240,7 @@ class SDK(unittest.TestCase):
         self.assertEqual(len(self.calls), 5)
         self.replies.extend([(201, {"request": "request1", "decideBy": when(30)}), (404, {})])
         app.start(SESSION)
-        self.assertEqual(app.finish(SESSION, APPROVAL), "refused")
+        self.assertEqual(app.finish(SESSION, self.approval), "refused")
         self.assertEqual(app.current().attempt, "none")
 
     def test_stale_request(self):
@@ -250,7 +261,7 @@ class SDK(unittest.TestCase):
 
         app = self.begin(lambda: active(1, "brief", 0.5))
         self.replies.append(delayed)
-        self.assertEqual(app.finish(SESSION, APPROVAL), "connected")
+        self.assertEqual(app.finish(SESSION, self.approval), "connected")
         with ThreadPoolExecutor() as pool:
             pending = pool.submit(app.sync)
             try:
@@ -272,7 +283,7 @@ class SDK(unittest.TestCase):
     def test_scheduled_update_and_revocation(self):
         app = self.begin(lambda: active(1, "original", 1.8), stop_within_seconds=2, auto_refresh=True)
         self.replies.extend([lambda: active(2, "newer", 1.8), (200, {"status": "revoked"})])
-        self.assertEqual(app.finish(SESSION, APPROVAL), "connected")
+        self.assertEqual(app.finish(SESSION, self.approval), "connected")
         start = time.monotonic()
         while app.current().state != "revoked" and time.monotonic() - start < 4:
             time.sleep(0.08)

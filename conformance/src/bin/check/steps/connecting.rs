@@ -1,7 +1,7 @@
 use crate::error::{FixtureError, Result};
 use openangel_conformance::{
     ACCOUNT, AttemptState, CompanyRoute, Finding, HeldState, MalformedReturnCase, OtherBrowserCase,
-    Outcome, ReadQuery,
+    Outcome, ReadQuery, WrongAgentCase, form_encode,
 };
 use reqwest::Url;
 
@@ -34,8 +34,15 @@ pub async fn connect(mut f: Real) -> Result<()> {
 pub async fn declined(mut f: Real) -> Result<()> {
     let handle = f.company.browser.connect().await?;
     let url = f.decide(&handle, false).await?;
-    if !url.query_pairs().eq([("request".into(), handle.into())]) {
-        return Err(FixtureError::new("owner decline did not return the request alone").into());
+    let mut members: Vec<_> = url.query_pairs().into_owned().collect();
+    members.sort();
+    if members
+        != [
+            ("iss".into(), f.relay.origin.clone()),
+            ("request".into(), handle),
+        ]
+    {
+        return Err(FixtureError::new("owner decline did not return iss and request alone").into());
     }
     let count = f.relay.log.mark();
     f.company
@@ -125,15 +132,29 @@ async fn second_browser(mut f: Real) -> Result<()> {
 
 pub async fn wrong_handle(mut f: Real) -> Result<()> {
     let (_, url) = decided(&mut f).await?;
-    let wrong = with_query(
-        &url,
-        &format!("request=another&permission={}", f.permission()?),
-    );
-    ignored(&f, wrong, true).await?;
+    let wrong = format!("{}&request=another&permission={}", iss(&f), f.permission()?);
+    ignored_before_the_right_return(&f, url, &wrong).await
+}
+
+pub async fn wrong_agent(mut f: Real, case: WrongAgentCase) -> Result<()> {
+    let (handle, url) = decided(&mut f).await?;
+    let iss = iss(&f);
+    let named = match case {
+        WrongAgentCase::MissingIss => String::new(),
+        WrongAgentCase::OtherIss => "iss=https%3A%2F%2Fanother-agent.example&".into(),
+        WrongAgentCase::IssWithSlash => format!("{iss}%2F&"),
+        WrongAgentCase::DuplicateIss => format!("{iss}&{iss}&"),
+    };
+    let wrong = format!("{named}request={handle}&permission={}", f.permission()?);
+    ignored_before_the_right_return(&f, url, &wrong).await
+}
+
+async fn ignored_before_the_right_return(f: &Real, right: Url, wrong: &str) -> Result<()> {
+    ignored(f, with_query(&right, wrong), true).await?;
     f.company.attempt(AttemptState::Open).await?;
     f.company
         .browser
-        .returned(url, true, Outcome::Connected)
+        .returned(right, true, Outcome::Connected)
         .await
 }
 
@@ -185,6 +206,11 @@ async fn ignored(f: &Real, url: Url, same: bool) -> Result<()> {
     f.relay.log.quiet_since(count)
 }
 
+/// The `iss` that this personal agent adds to each return.
+fn iss(f: &Real) -> String {
+    format!("iss={}", form_encode(&f.relay.origin))
+}
+
 fn with_query(url: &Url, query: &str) -> Url {
     let mut url = url.clone();
     url.set_query(Some(query));
@@ -196,17 +222,22 @@ pub async fn malformed(mut f: Real, case: MalformedReturnCase) -> Result<()> {
     let good = url
         .query()
         .ok_or_else(|| FixtureError::new("owner return missing query"))?;
+    let iss = iss(&f);
     let query = match case {
         MalformedReturnCase::DuplicateRequest => format!("{good}&request={handle}"),
         MalformedReturnCase::DuplicatePermission => {
             format!("{good}&permission={}", f.permission()?)
         }
-        MalformedReturnCase::EmptyPermission => format!("request={handle}&permission"),
-        MalformedReturnCase::BadPermission => format!("request={handle}&permission=bad%2Fid"),
-        MalformedReturnCase::BadReturnRequest => {
-            format!("request=bad%2Fid&permission={}", f.permission()?)
+        MalformedReturnCase::EmptyPermission => format!("{iss}&request={handle}&permission"),
+        MalformedReturnCase::BadPermission => {
+            format!("{iss}&request={handle}&permission=bad%2Fid")
         }
-        MalformedReturnCase::MissingReturnRequest => format!("permission={}", f.permission()?),
+        MalformedReturnCase::BadReturnRequest => {
+            format!("{iss}&request=bad%2Fid&permission={}", f.permission()?)
+        }
+        MalformedReturnCase::MissingReturnRequest => {
+            format!("{iss}&permission={}", f.permission()?)
+        }
         MalformedReturnCase::ExtraReturnMembers => {
             let url = with_query(
                 &url,
@@ -232,7 +263,8 @@ pub async fn swapped(mut f: Real) -> Result<()> {
     let swapped = with_query(
         &original,
         &format!(
-            "request={next}&permission={}",
+            "{}&request={next}&permission={}",
+            iss(&f),
             Real::permission_from(&original)?
         ),
     );

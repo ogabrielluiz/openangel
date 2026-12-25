@@ -39,10 +39,7 @@ async fn a_permission_requires_the_right_company_and_read_proof() {
     let id = permission_from(&back);
     assert_eq!(
         back.as_str(),
-        format!(
-            "{}?request={handle}&permission={id}",
-            BENTO.return_address()
-        )
+        format!("{}&permission={id}", BENTO.declined(http, &handle))
     );
     let expected = http
         .read(&format!("unknown?request={handle}"), Some(&bento))

@@ -62,17 +62,19 @@ impl Real {
         let personal_address = reserve_address()?;
         let listen = personal_address.local_addr()?;
         let origin = format!("http://{listen}");
+        let http = http()?;
+        let relay = Relay::start(http.clone(), origin.clone()).await?;
         let mut command = Command::new(&args.agent);
         command
             .env_remove("OA_FACTS_PATH")
             .env("OPENANGEL_TEST_ACTIONS", "1")
             .args(["serve", "--listen"])
             .arg(listen.to_string())
+            .args(["--origin", &relay.origin])
             .arg("--data-dir")
             .arg(directory.path().join("personal"));
         drop(personal_address);
         let mut personal = Process::start(command, AgentRole::Personal)?;
-        let http = http()?;
         personal
             .ready(&http, &format!("{origin}{PERMISSION_PATH}/probe"), 401)
             .await
@@ -81,7 +83,6 @@ impl Real {
             .trim()
             .to_owned();
         let (company_address, secret) = register(&http, &origin, &owner).await?;
-        let relay = Relay::start(http.clone(), origin.clone()).await?;
         let company_origin = match company_origin {
             Origin::Loopback => relay.origin.clone(),
             Origin::Named => relay.origin.replace("127.0.0.1", "localhost"),

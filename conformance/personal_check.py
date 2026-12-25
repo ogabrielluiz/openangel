@@ -116,7 +116,8 @@ def identifier(value, field):
 class Agent:
     def __init__(self, port):
         self.port = port
-        self.return_address = f"http://127.0.0.1:{port}/return"
+        self.origin = f"http://127.0.0.1:{port}"
+        self.return_address = self.origin + "/return"
 
     def request(self, method, path, operation, *, auth=None, data=None, status=200):
         headers = {"Authorization": auth} if auth else {}
@@ -219,6 +220,7 @@ class Agent:
             url._replace(query="").geturl() == self.return_address, "wrong decision return address",
         )
         params = parse_qs(url.query, keep_blank_values=True)
+        require(params.get("iss") == [self.origin], "decision return does not have the agent's origin in iss")
         require(params.get("request") == [handle], "decision returned the wrong request")
         if choice == "doNotShare":
             require("permission" not in params, "refusal returned a permission")

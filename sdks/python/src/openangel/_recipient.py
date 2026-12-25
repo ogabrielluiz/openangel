@@ -267,7 +267,7 @@ class Recipient:
                 return self._client.issuer + "/openangel/connect/" + handle
 
     def finish(self, session: str, callback: str) -> str:
-        params = return_query(self._address, callback, {"request", "permission"})
+        params = return_query(self._address, callback, {"iss", "request", "permission"})
         with self._io:
             with self._state:
                 self._settle()
@@ -277,6 +277,7 @@ class Recipient:
                     or not attempt
                     or attempt.permission
                     or not hmac.compare_digest(attempt.session, session_key(session))
+                    or params.get("iss") != self._client.issuer
                     or params.get("request") != attempt.handle
                 ):
                     return "ignored"
