@@ -11,7 +11,7 @@ body:
     id: revision
     attributes:
       label: Draft tag or commit
-      placeholder: v0.2.0-draft.7
+      placeholder: v0.2.0-draft.8
     validations:
       required: true
   - type: textarea
