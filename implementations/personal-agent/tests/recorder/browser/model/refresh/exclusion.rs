@@ -390,11 +390,9 @@ async fn two_permissions_refresh_from_one_change_and_revoking_one_leaves_the_oth
         .strip_prefix("0; url=")
         .unwrap();
     let address = url::Url::parse(redirect).unwrap();
-    assert!(redirect.starts_with(&format!(
-        "{}?request={planner_request}&",
-        TIFFIN.return_address()
-    )));
     let planner = permission_from(&address);
+    let declined = TIFFIN.declined(visit.http(), &planner_request);
+    assert_eq!(redirect, format!("{declined}&permission={planner}"));
     assert_ne!(bento, planner);
 
     let pair = [

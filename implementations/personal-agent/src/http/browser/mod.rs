@@ -13,9 +13,10 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
 };
-use url::{Position, Url};
+use url::Position;
 
 use crate::{
+    Origin,
     domain::{RegistrationId, RequestId},
     drafting::Drafting,
     screens::{self, ScreenZone},
@@ -75,25 +76,26 @@ struct Browser {
 
 pub(super) fn router(
     store: Store,
-    origin: &Url,
+    origin: &Origin,
     drafting: Drafting,
     zone: ScreenZone,
     test_actions: bool,
     registration: bool,
 ) -> Router {
+    let url = origin.url();
     let browser = Browser {
         registrations: Registrations::new(store.clone()),
-        issuer: Arc::from(origin.origin().ascii_serialization()),
+        issuer: origin.issuer(),
         store,
         drafting,
         zone,
         test_actions,
-        host: Arc::from(&origin[Position::BeforeHost..Position::AfterPort]),
-        secure: origin.scheme() == "https",
-        default_port: origin
+        host: Arc::from(&url[Position::BeforeHost..Position::AfterPort]),
+        secure: url.scheme() == "https",
+        default_port: url
             .port()
             .is_none()
-            .then(|| origin.port_or_known_default())
+            .then(|| url.port_or_known_default())
             .flatten(),
     };
     Router::new()

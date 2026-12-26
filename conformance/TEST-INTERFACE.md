@@ -70,9 +70,16 @@ A 201 whose `decideBy` has already come is `started`, and `attempt` is `none` at
 
 ## `GET /return`
 
-The person's browser comes back. The company agent reads two members of the query, `request` and `permission`, and no other. A member it does not read changes nothing.
+The person's browser comes back. The company agent reads three members of the query, `iss`, `request` and `permission`, and no other. A member it does not read changes nothing.
 
-A return is acted on when an attempt is open in this browser session and waiting for the browser, `request` is the handle the company agent kept, and each of the two members comes at most once and is shaped as section 1 of the contract says. Any other return is `ignored` and leaves the attempt as it was. A `permission` with no value is badly shaped.
+A return is acted on when all of these hold:
+
+- An attempt is open in this browser session and waiting for the browser.
+- `iss` comes once and is the origin in `OA_PERSONAL_AGENT_URL`, character by character. The origin has one form for this, with the scheme and the host in lowercase and no default port. The check gives the variable in that form.
+- `request` comes once and is the handle the company agent kept.
+- `permission` comes at most once and is shaped as section 1 of the contract says. A `permission` with no value is badly shaped.
+
+Any other return is `ignored` and leaves the attempt as it was.
 
 For a return with a `permission`, the company agent sends the first read: one read. If it is answered 401, it gets one new token and sends the same read once more in the same call, with no pause. It sends no third.
 

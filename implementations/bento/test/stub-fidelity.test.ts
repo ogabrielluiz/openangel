@@ -48,8 +48,9 @@ test('the stub answers every recorded exchange with the recorded status, headers
 	for (const id of ['bento-token', 'tiffin-token', 'bento-asks', 'tiffin-asks']) await replay(id);
 	const bento = stub.approve(bentoRequest, { mode: 'keepCurrent', text: recordedText('bento-first-read') });
 	const tiffin = stub.approve(tiffinRequest, { mode: 'shareOnce', text: recordedText('tiffin-first-read') });
-	assert.equal(bento.query, `request=${bentoRequest}&permission=${bentoPermission}`);
-	assert.equal(tiffin.query, `request=${tiffinRequest}&permission=${tiffinPermission}`);
+	const iss = `iss=${encodeURIComponent(stub.origin)}`;
+	assert.equal(bento.query, `${iss}&request=${bentoRequest}&permission=${bentoPermission}`);
+	assert.equal(tiffin.query, `${iss}&request=${tiffinRequest}&permission=${tiffinPermission}`);
 
 	clock.set('2026-12-01T12:00:05Z');
 	for (const id of ['bento-wrong-request', 'bento-no-query', 'bento-first-read', 'tiffin-first-read', 'tiffin-reads-bento-id']) {
@@ -68,7 +69,7 @@ test('the stub answers every recorded exchange with the recorded status, headers
 	stub.revoke(bentoPermission);
 	await replay('bento-reads-revoked');
 	await replay('bento-asks-again');
-	assert.equal(stub.decline(laterRequest), `request=${laterRequest}`);
+	assert.equal(stub.decline(laterRequest), `${iss}&request=${laterRequest}`);
 });
 
 test('every recorded exchange was replayed against the stub', () => {

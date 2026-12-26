@@ -10,7 +10,7 @@ The [specification](../spec/openangel.md) defines what the agents send each othe
 
 Use a shell on macOS or Linux with Git, [rustup](https://rustup.rs/), a C compiler and Python 3.11 or newer for the Python examples. The first build may download the [pinned Rust toolchain](../rust-toolchain.toml). You need no account, model or API key.
 
-Start in a directory where you can clone the public repository. If you already have a checkout, start at `git rev-parse HEAD` in its root. Keep the commit ID with your results. These commands use the tools on `main`. Drafts 6 and 7 use the same permission messages.
+Start in a directory where you can clone the public repository. If you already have a checkout, start at `git rev-parse HEAD` in its root. Keep the commit ID with your results. These commands use the tools on `main`. Drafts 6 and 7 use the same permission messages. The tools on `main` also expect `iss` in the browser return ([proposal 0015](../proposals/0015-the-return-names-the-personal-agent.md)).
 
 ```sh
 git clone --depth 1 https://github.com/ogabrielluiz/openangel.git
@@ -88,9 +88,9 @@ Change the step as you add each behavior. Read the [configuration](../conformanc
 | Run with `--steps` | What to implement |
 | --- | --- |
 | `connect` | On `POST /connect`, [get a token](../spec/openangel.md#2-getting-a-token) and [ask one question](../spec/openangel.md#sending-a-request). Tie the returned handle to this browser and account. Set a session cookie and return `goTo`. |
-| `declined` | On [`GET /return`](../conformance/TEST-INTERFACE.md#get-return), check the browser session and request handle. A valid return without `permission` ends the attempt. Show the usual events. |
+| `declined` | On [`GET /return`](../conformance/TEST-INTERFACE.md#get-return), check the browser session, the request handle and `iss`, the origin of the personal agent you asked. A valid return without `permission` ends the attempt. Show the usual events. |
 | `connected` | When the browser brings back a permission ID, [read the permission](../spec/openangel.md#connecting) with `?request=` and the saved handle. Take the answer only from the personal agent. Save the result before responding. |
-| `other-browser,wrong-handle,return-twice` | Ignore returns in the wrong session, with a different request, or after the first return. |
+| `other-browser,wrong-handle,wrong-agent,return-twice` | Ignore returns in the wrong session, with a different request, from another personal agent, or after the first return. |
 | `new-version,set-aside,reshare,revocation` | On [`POST /sync`](../conformance/TEST-INTERFACE.md#post-sync), use `?received=` with the highest version kept for this permission, or 0 if none. An active permission can have no answer. A revoked or expired permission ends reads. |
 
 These commands still use the reference company. To check your program, replace `"$company"` with your whole command, for example `python3 -I company.py`. Keep each argument separate. If you set `company` instead, give it just the path of one executable. A launcher script should use `exec` so the checker can stop the agent.
@@ -104,7 +104,7 @@ List the cases, try one by name, then run the suite. Run the last command separa
 "$check" --check-restores -- "$company"
 ```
 
-The full run has [32 steps with the personal executable](../conformance/README.md#real-personal-agent) and [39 with scripted replies](../conformance/README.md#scripted-personal-agent). The five restore cases put back an older state file while the current record survives. [Check your actual storage and backups](deletion.md) separately.
+The full run has [33 steps with the personal executable](../conformance/README.md#real-personal-agent) and [39 with scripted replies](../conformance/README.md#scripted-personal-agent). The five restore cases put back an older state file while the current record survives. [Check your actual storage and backups](deletion.md) separately.
 
 **Try the product, too.** Approve “gardening, walking” and check the app suggests a community garden day. Remove the answer and check the app returns to the general list. Approve “music”, then revoke. Verify the suggestions stop using that preference when the agent learns of revocation or reaches `useBy`, whichever comes first. The checker can't see the event list.
 

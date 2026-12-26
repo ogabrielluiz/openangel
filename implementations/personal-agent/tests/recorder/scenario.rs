@@ -23,7 +23,11 @@ pub(crate) async fn run() {
     let server = Server::start().await;
     let http = &server.http;
     let mut steps = Recording::default();
-    steps.note("The person registers Bento and Tiffin with fixed return addresses.");
+    steps.note("The person registers Bento and Tiffin with fixed return addresses. The recorded agent ran on a loopback port. Each return below names it as `https://personal-agent.example`.");
+    let named = |back: url::Url| {
+        let public = in_query("https://personal-agent.example");
+        back.as_str().replace(&in_query(&http.base), &public)
+    };
     let bento = company_token(&mut steps, http, &BENTO).await;
     let tiffin = company_token(&mut steps, http, &TIFFIN).await;
 
@@ -47,10 +51,13 @@ pub(crate) async fn run() {
 
     let lunch_return = destination(http.decide(&lunch, BENTO.share(Sharing::KeepCurrent)).await);
     let lunch_id = permission_from(&lunch_return);
-    steps.note(&format!("The person approves the lunch text and chooses to keep it current. The browser goes to `{lunch_return}`."));
+    steps.note(&format!("The person approves the lunch text and chooses to keep it current. The browser goes to `{}`.", named(lunch_return)));
     let dinner_return = destination(http.decide(&dinner, TIFFIN.share(Sharing::ShareOnce)).await);
     let dinner_id = permission_from(&dinner_return);
-    steps.note(&format!("The person approves the dinner text and chooses to share once. The browser goes to `{dinner_return}`."));
+    steps.note(&format!(
+        "The person approves the dinner text and chooses to share once. The browser goes to `{}`.",
+        named(dinner_return)
+    ));
 
     server.clock.advance(TimeDelta::seconds(5));
     steps.wire(
@@ -185,7 +192,8 @@ pub(crate) async fn run() {
             .await,
     );
     steps.note(&format!(
-        "The person chooses not to share. The browser goes to `{back}`."
+        "The person chooses not to share. The browser goes to `{}`.",
+        named(back)
     ));
     steps.verify();
 }

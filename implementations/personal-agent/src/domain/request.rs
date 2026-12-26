@@ -39,10 +39,13 @@ pub(crate) struct Return {
 }
 
 impl Return {
-    pub(crate) fn url(&self) -> Url {
+    /// `issuer` is this agent. The company compares it with the agent that it asked.
+    pub(crate) fn url(&self, issuer: &str) -> Url {
         let mut url = self.address.0.clone();
         let mut query = url.query_pairs_mut();
-        query.append_pair("request", self.request.as_str());
+        query
+            .append_pair("iss", issuer)
+            .append_pair("request", self.request.as_str());
         if let Some(permission) = &self.permission {
             query.append_pair("permission", permission.as_str());
         }

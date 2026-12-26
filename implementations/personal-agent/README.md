@@ -7,6 +7,7 @@ The sample also follows these open proposals. The specification does not have th
 - [The person sees each new text first](../../proposals/0012-see-each-new-text-first.md)
 - [A restore does not undo a stop or a removal](../../proposals/0013-a-restore-does-not-undo-a-stop.md)
 - [A new yes replaces the older permission](../../proposals/0014-a-new-yes-replaces-the-older-permission.md)
+- [The return names the personal agent](../../proposals/0015-the-return-names-the-personal-agent.md)
 
 ## Run locally
 
@@ -26,7 +27,7 @@ The new agent starts empty. It does not take over your notes, companies, permiss
 2. Leave the old agent running until each of those pages lists a later read, marked **Nothing**. The company then knows that you stopped. An app on one of the SDKs normally reads again within half the period that the page names, or at once when it calls `sync()`. A company that does not read again has to stop using your answer within that period.
 3. Stop the old agent, and keep its data directory.
 4. Start the new agent with a new data directory. Add your notes and your companies again.
-5. Give each company its new credentials, and connect again from its app.
+5. Give each company its new credentials. An app on one of the SDKs of draft 7 needs the new SDK first, because it ignores the return of this agent. Then connect again from each app.
 
 An app on one of the SDKs refuses to ask again if it has not read that its permission is over. It also refuses if its client id is new, or if the new agent has another address. It then needs [a new receipt file](../../sdks/README.md#storage-and-trust).
 
@@ -52,7 +53,7 @@ If the way back to the company fails after you shared, open the request again in
 
 What you left out of your last answer to a question stays out when the same question comes again, even if that permission has ended. The page lists it under **Left out of this answer and later updates**. Only **Put back** lets the agent use it again. What you leave out or put back on this page counts for later answers only if you then share.
 
-The browser pages use the listen address as their origin. Set `--origin` to the agent's own HTTPS origin when it sits behind a proxy. The origin must have no credentials, path, query, or fragment.
+The browser pages use the listen address as their origin. Set `--origin` to the agent's own HTTPS origin when it sits behind a proxy. The origin must have no credentials, path, query, or fragment. Each return to a company names this origin in `iss`. A company agent that reached the agent at another origin does nothing with the return.
 The pages use the machine's time zone by default. Set `--time-zone UTC` or supply a fixed offset such as `--time-zone=-03:00`.
 
 Run `make screens` from the repository root to see the pages. It starts the personal agent and a stand-in for Bento's return page (not the app in `implementations/bento/`). It saves seven pages and four renders of each under `target/`, prints the address of a second request that is still open and the sign-in code, and serves both sides until interrupted. Rendering needs Google Chrome and the macOS `sips` tool, so it runs on macOS only. Use `make screens CHROME=/path/to/chrome` to override the default Chrome path in `/Applications`.
@@ -381,7 +382,7 @@ Use the browser to decide. For scripts in tests, start the agent with `OPENANGEL
 {"decision":"doNotShare"}
 ```
 
-A share decision requires `mode`. Use `shareOnce` to share once, `keepCurrent` to see each new text first, or `keepCurrentUnseen` to let new texts go out unseen. A yes creates the permission and its first version together, and ends an active permission for the same company, account, question and purpose. What you left out of your last answer to that question stays out of later versions. The agent does not check the text you send here against it. Both decisions return 200 with a `returnTo` URL containing `request` and, after a yes, `permission`. Send the browser to that address. The company first reads the permission with `?request=<handle>` before `decideBy`, then sends its highest retained version as `?received=<version>`. An unread permission is removed at `decideBy`.
+A share decision requires `mode`. Use `shareOnce` to share once, `keepCurrent` to see each new text first, or `keepCurrentUnseen` to let new texts go out unseen. A yes creates the permission and its first version together, and ends an active permission for the same company, account, question and purpose. What you left out of your last answer to that question stays out of later versions. The agent does not check the text you send here against it. Both decisions return 200 with a `returnTo` URL containing `iss`, `request` and, after a yes, `permission`. Send the browser to that address. The company first reads the permission with `?request=<handle>` before `decideBy`, then sends its highest retained version as `?received=<version>`. An unread permission is removed at `decideBy`.
 
 Both periods are whole seconds from 1 to 2592000. A share-once permission expires `lastsSeconds` after the first approval. In either mode each answer has a `useBy` of the read time plus `stopWithinSeconds`, capped at the permission's expiry when it has one.
 

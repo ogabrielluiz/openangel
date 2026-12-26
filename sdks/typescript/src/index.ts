@@ -109,7 +109,7 @@ export class OpenAngel extends Registration {
 				}
 			}),
 			finish: (session, callback) => use(async (active) => {
-				const query = returnQuery(returnAddress, callback, ['request', 'permission']);
+				const query = returnQuery(returnAddress, callback, ['iss', 'request', 'permission']);
 				if (!query) return 'ignored';
 				return (await active.handleReturn([sessionKey(session)], query.toString())).outcome;
 			}),

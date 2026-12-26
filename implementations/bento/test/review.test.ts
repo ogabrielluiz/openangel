@@ -160,8 +160,14 @@ describe('review 5: a text with half of a surrogate pair is refused', () => {
 });
 
 describe('review 6: goTo starts with the variable exactly as given', () => {
-	test('capitals and a default port are kept', () => {
-		for (const given of ['HTTP://127.0.0.1:8787', 'http://127.0.0.1:80', 'http://127.0.0.1', 'https://Personal-Agent.example']) {
+	test('capitals and a default port are kept, and a return is compared with the one form of the origin', () => {
+		const forms = {
+			'HTTP://127.0.0.1:8787': 'http://127.0.0.1:8787',
+			'http://127.0.0.1:80': 'http://127.0.0.1',
+			'http://127.0.0.1': 'http://127.0.0.1',
+			'https://Personal-Agent.example': 'https://personal-agent.example',
+		};
+		for (const [given, issuer] of Object.entries(forms)) {
 			const subject = createClient({
 				origin: parseOrigin(given),
 				clientId: 'c',
@@ -174,6 +180,7 @@ describe('review 6: goTo starts with the variable exactly as given', () => {
 				clock: w.clock,
 			});
 			assert.equal(subject.connectUrl('r_1'), `${given}/openangel/connect/r_1`);
+			assert.equal(subject.issuer, issuer);
 		}
 	});
 });

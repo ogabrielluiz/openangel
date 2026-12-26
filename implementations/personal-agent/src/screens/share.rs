@@ -294,7 +294,7 @@ pub(crate) fn render(data: &SharePage, zone: ScreenZone, csrf: &str) -> Rendered
 }
 
 /// The person comes back to a request that they said yes to, and the company has not read it.
-pub(crate) fn unread(unread: &Unread, csrf: &str) -> Markup {
+pub(crate) fn unread(unread: &Unread, issuer: &str, csrf: &str) -> Markup {
     let Unread { id, back } = unread;
     let company = back.company.as_str();
     let title = format!("You already shared an answer with {company}");
@@ -311,7 +311,7 @@ pub(crate) fn unread(unread: &Unread, csrf: &str) -> Markup {
 </div>"#,
         title = &title,
         company,
-        address = back.url().as_str(),
+        address = back.url(issuer).as_str(),
         id = id.as_str(),
     );
     page(&title, &body, Some(csrf))

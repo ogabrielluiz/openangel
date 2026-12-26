@@ -57,12 +57,12 @@ async function peer(t) {
 		registration: { profile: 'owner-approval-v1', endpoint: issuer + '/openangel/registrations',
 			approvalEndpoint: issuer + '/openangel/register/', challengeMethod: 'S256' },
 	};
-	return { app, issuer, metadata, calls, replies, factsPath, opts, open, grant };
+	const approval = callback + '?' + new URLSearchParams({ iss: issuer, request: 'request1', permission: 'p1' });
+	return { app, issuer, metadata, calls, replies, factsPath, opts, open, grant, approval };
 }
 
 const token = [200, { access_token: 'example-token', token_type: 'Bearer', expires_in: 60 }];
 const started = () => [201, { request: 'request1', decideBy: when(30000) }];
-const approval = callback + '?request=request1&permission=p1';
 
 test('rejects ambiguous origins and returns before any requests', () => {
 	for (const bad of ['http://localhost', 'https://me.example/', 'https://me.example?', 'https://u@me.example',
@@ -112,7 +112,7 @@ test('registration checks the browser, issuer and callback before sending one ve
 });
 
 test('manual provisioning, one token renewal, one-use callback, monotone receipt and terminal restart', async t => {
-	const { issuer, open, calls, replies, factsPath, opts } = await peer(t);
+	const { issuer, open, calls, replies, factsPath, opts, approval } = await peer(t);
 	const recipient = await open();
 	replies.push(token, [401], token, started(), [200, active(3, 'first answer')]);
 	assert.equal(await recipient.start(session), issuer + '/openangel/connect/request1');
@@ -147,8 +147,21 @@ test('manual provisioning, one token renewal, one-use callback, monotone receipt
 	assert.equal(calls.length, count);
 });
 
+test('a return must name the personal agent that was asked, once', async t => {
+	const { issuer, open, calls, replies, approval } = await peer(t);
+	const recipient = await open();
+	replies.push(token, started(), [200, active(1, 'first answer')]);
+	await recipient.start(session);
+	const named = 'iss=' + encodeURIComponent(issuer);
+	for (const other of ['', 'iss=&', 'iss=https%3A%2F%2Fanother-agent.example&', named + '%2F&', named + '&' + named + '&']) {
+		assert.equal(await recipient.finish(session, approval.replace(named + '&', other)), 'ignored', other);
+	}
+	assert.equal(calls.length, 2);
+	assert.equal(await recipient.finish(session, approval), 'connected');
+});
+
 test('first reads retry with the request and elapsed text becomes unusable on the clock', async t => {
-	const { open, calls, replies } = await peer(t);
+	const { open, calls, replies, approval } = await peer(t);
 	const recipient = await open();
 	replies.push(token, started(), [503], () => [200, active(1, 'temporary', when(850))]);
 	await recipient.start(session);
@@ -164,7 +177,7 @@ test('first reads retry with the request and elapsed text becomes unusable on th
 });
 
 test('a first terminal status wins, and a new question is always explicit', async t => {
-	const { open, calls, replies } = await peer(t);
+	const { open, calls, replies, approval } = await peer(t);
 	const recipient = await open();
 	replies.push(token, started(), [200, { status: 'expired', answer: {text: 'invalid'} }]);
 	await recipient.start(session);
@@ -189,7 +202,7 @@ test('a stale question never sends the person to an expired decision page', asyn
 });
 
 test('receipt is unusable during a read, even when its answer runs out in flight', async t => {
-	const { open, calls, replies, factsPath, opts } = await peer(t);
+	const { open, calls, replies, factsPath, opts, approval } = await peer(t);
 	const recipient = await open();
 	const entered = Promise.withResolvers();
 	const leave = Promise.withResolvers();
@@ -223,7 +236,7 @@ async function copyRecord(path) {
 }
 
 test('automatic refresh can replace and revoke an answer without a browser', async t => {
-	const { open, calls, replies, opts } = await peer(t);
+	const { open, calls, replies, opts, approval } = await peer(t);
 	const recipient = await open({ ...opts, stopWithinSeconds: 2, autoRefresh: true });
 	replies.push(token, started(), () => [200, active(1, 'original', when(1800))],
 		() => [200, active(2, 'newer', when(1800))], [200, { status: 'revoked' }]);

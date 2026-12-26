@@ -374,6 +374,7 @@ async fn an_empty_selection_or_draft_gives_no_permission() {
 pub(super) async fn destination(response: Response, id: &str) -> (String, Option<String>) {
     assert_eq!(response.status(), 200);
     assert!(!response.headers().contains_key(header::LOCATION));
+    let agent = response.url().origin().ascii_serialization();
     let address = response.headers()[header::REFRESH]
         .to_str()
         .unwrap()
@@ -383,9 +384,10 @@ pub(super) async fn destination(response: Response, id: &str) -> (String, Option
     let url = url::Url::parse(&address).unwrap();
     assert_eq!(address.split('?').next().unwrap(), BENTO.return_address());
     let pairs: Vec<_> = url.query_pairs().collect();
-    assert_eq!(pairs[0], ("request".into(), id.into()));
-    assert!(pairs.len() <= 2);
-    if let Some((key, _)) = pairs.get(1) {
+    assert_eq!(pairs[0], ("iss".into(), agent.into()));
+    assert_eq!(pairs[1], ("request".into(), id.into()));
+    assert!(pairs.len() <= 3);
+    if let Some((key, _)) = pairs.get(2) {
         assert_eq!(key, "permission");
     }
     let body = page(response, 200).await;
@@ -393,5 +395,5 @@ pub(super) async fn destination(response: Response, id: &str) -> (String, Option
         "href=\"{}\">Continue",
         address.replace('&', "&amp;")
     )));
-    (address, pairs.get(1).map(|(_, v)| v.to_string()))
+    (address, pairs.get(2).map(|(_, v)| v.to_string()))
 }

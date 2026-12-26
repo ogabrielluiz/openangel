@@ -1,12 +1,12 @@
 200
 cache-control: no-store
-content-length: 656
+content-length: 695
 content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 content-type: text/html; charset=utf-8
 cross-origin-opener-policy: same-origin
 cross-origin-resource-policy: same-origin
 referrer-policy: no-referrer
-refresh: 0; url=https://bento.example/agent/return?request=r_AAAAAAAAAAg
+refresh: 0; url=https://bento.example/agent/return?iss=http%3A%2F%2F127.0.0.1%3A50000&request=r_AAAAAAAAAAg
 x-content-type-options: nosniff
 x-frame-options: DENY
 
@@ -24,7 +24,7 @@ x-frame-options: DENY
 <div class="page">
   <div class="column">
     <h1 class="status">Going back to Bento</h1>
-    <div><a class="btn btn--go" href="https://bento.example/agent/return?request=r_AAAAAAAAAAg">Continue</a></div>
+    <div><a class="btn btn--go" href="https://bento.example/agent/return?iss=http%3A%2F%2F127.0.0.1%3A50000&amp;request=r_AAAAAAAAAAg">Continue</a></div>
   </div>
 </div>
 </main>

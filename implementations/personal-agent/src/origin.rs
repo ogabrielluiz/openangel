@@ -1,4 +1,4 @@
-use std::str::FromStr;
+use std::{str::FromStr, sync::Arc};
 
 use url::{Host, Url};
 
@@ -22,6 +22,11 @@ impl Origin {
 
     pub(crate) fn url(&self) -> &Url {
         &self.0
+    }
+
+    /// The one form of this origin. A company compares it character by character.
+    pub(crate) fn issuer(&self) -> Arc<str> {
+        Arc::from(self.0.origin().ascii_serialization())
     }
 }
 

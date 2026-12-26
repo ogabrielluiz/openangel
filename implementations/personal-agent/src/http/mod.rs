@@ -27,13 +27,13 @@ pub(crate) fn router(
     test_actions: bool,
     registration: bool,
 ) -> Router {
-    let owner = Owner::new(store.clone());
+    let owner = Owner::new(store.clone(), origin);
     oauth::router(store.tokens())
         .merge(permissions::router(store.company()))
         .merge(owner::router(owner, test_actions))
         .merge(browser::router(
             store.clone(),
-            origin.url(),
+            origin,
             drafting,
             zone,
             test_actions,

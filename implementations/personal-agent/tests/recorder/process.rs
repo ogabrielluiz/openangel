@@ -9,7 +9,7 @@ use std::{
 };
 
 use reqwest::Method;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::support::*;
 
@@ -479,6 +479,22 @@ async fn the_agents_origin_is_https_or_loopback_http() {
         assert!(stderr.contains("origin"), "{origin}: {stderr}");
         assert!(fs::read_dir(directory.path()).unwrap().next().is_none());
     }
+}
+
+#[tokio::test]
+async fn a_return_names_the_agents_origin_in_its_one_form() {
+    let directory = scratch();
+    // Companies reach the agent at this origin, and not at the address it listens on.
+    let flags = ["--origin", "HTTP://127.0.0.1:80/"];
+    let agent = launch_logged(directory.path(), &flags).await;
+    let token = BENTO.token(&agent.http).await;
+    let request = BENTO.request(&agent.http, &token).await;
+    let no = json!({"decision": "doNotShare"});
+    let back = destination(agent.http.decide(&request, no).await);
+    assert_eq!(
+        back.query().unwrap(),
+        format!("iss=http%3A%2F%2F127.0.0.1&request={request}")
+    );
 }
 
 #[tokio::test]

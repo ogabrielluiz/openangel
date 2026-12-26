@@ -79,7 +79,7 @@ sdk-build:
 	mkdir -p target/sdks
 	pnpm --dir sdks/typescript pack --pack-destination "$(CURDIR)/target/sdks"
 	uv build --wheel sdks/python --out-dir target/sdks
-	cd target/sdks && shasum -a 256 openangel-sdk-0.1.0-alpha.1.tgz openangel_sdk-0.1.0a1-py3-none-any.whl > SHA256SUMS
+	cd target/sdks && shasum -a 256 openangel-sdk-0.1.0-alpha.2.tgz openangel_sdk-0.1.0a2-py3-none-any.whl > SHA256SUMS
 
 suggestion-check: sdk-build
 	"$(CARGO)" build --bin openangel-agent

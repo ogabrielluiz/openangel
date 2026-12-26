@@ -165,6 +165,12 @@ impl Remote {
         self.token().await;
     }
 
+    /// The personal agent's origin in the one form that its returns use. Empty when it is not a URL.
+    pub fn issuer(&self) -> String {
+        Url::parse(&self.origin)
+            .map_or_else(|_| String::new(), |url| url.origin().ascii_serialization())
+    }
+
     pub fn valid_origin(&self) -> bool {
         self.valid_origin
     }

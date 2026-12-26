@@ -63,6 +63,8 @@ export type Stub = {
 	readonly handles: string[];
 	approve(handle: string, input: { mode: Mode; text: string }): { query: string; permission: string };
 	decline(handle: string): string;
+	/** The query of a return from this agent, whatever request and permission it names. */
+	back(handle: string, permission?: string): string;
 	revise(permission: string, text: string): number;
 	setAside(permission: string): void;
 	revoke(permission: string): void;
@@ -279,6 +281,11 @@ export async function startStub(options: StubOptions): Promise<Stub> {
 	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 	const address = server.address();
 	const port = typeof address === 'object' && address !== null ? address.port : 0;
+	const origin = `http://127.0.0.1:${port}`;
+
+	function back(handle: string, permission?: string): string {
+		return new URLSearchParams({ iss: origin, request: handle, ...(permission !== undefined && { permission }) }).toString();
+	}
 
 	function must(id: string): Stored {
 		const permission = permissions.get(id);
@@ -287,7 +294,7 @@ export async function startStub(options: StubOptions): Promise<Stub> {
 	}
 
 	return {
-		origin: `http://127.0.0.1:${port}`,
+		origin,
 		seen,
 		handles,
 		approve(handle, input) {
@@ -306,9 +313,10 @@ export async function startStub(options: StubOptions): Promise<Stub> {
 				firstReadAnswered: false,
 				removed: false,
 			});
-			return { query: `request=${handle}&permission=${id}`, permission: id };
+			return { query: back(handle, id), permission: id };
 		},
-		decline: (handle) => `request=${handle}`,
+		decline: (handle) => back(handle),
+		back,
 		revise(id, text) {
 			const permission = must(id);
 			permission.lastVersion += 1;

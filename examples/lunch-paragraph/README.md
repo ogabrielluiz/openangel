@@ -2,7 +2,7 @@
 
 Bento asks about lunch and Tiffin asks about dinner. The exchanges use fixture credentials and a fixed clock.
 
-The person registers Bento and Tiffin with fixed return addresses.
+The person registers Bento and Tiffin with fixed return addresses. The recorded agent ran on a loopback port. Each return below names it as `https://personal-agent.example`.
 
 ## 1. Bento obtains a token
 
@@ -112,9 +112,9 @@ content-type: application/json
 }
 ```
 
-The person approves the lunch text and chooses to keep it current. The browser goes to `https://bento.example/agent/return?request=r_AAAAAAAAAAc&permission=p_AAAAAAAAAAk`.
+The person approves the lunch text and chooses to keep it current. The browser goes to `https://bento.example/agent/return?iss=https%3A%2F%2Fpersonal-agent.example&request=r_AAAAAAAAAAc&permission=p_AAAAAAAAAAk`.
 
-The person approves the dinner text and chooses to share once. The browser goes to `https://tiffin.example/agent/return?request=r_AAAAAAAAAAg&permission=p_AAAAAAAAAAo`.
+The person approves the dinner text and chooses to share once. The browser goes to `https://tiffin.example/agent/return?iss=https%3A%2F%2Fpersonal-agent.example&request=r_AAAAAAAAAAg&permission=p_AAAAAAAAAAo`.
 
 ## 5. Bento reads with the wrong request
 
@@ -394,4 +394,4 @@ content-type: application/json
 }
 ```
 
-The person chooses not to share. The browser goes to `https://bento.example/agent/return?request=r_AAAAAAAAAAs`.
+The person chooses not to share. The browser goes to `https://bento.example/agent/return?iss=https%3A%2F%2Fpersonal-agent.example&request=r_AAAAAAAAAAs`.

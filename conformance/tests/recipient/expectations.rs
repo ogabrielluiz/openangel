@@ -43,6 +43,15 @@ pub fn expected(case: Case) -> Option<(Fault, Finding)> {
             IgnoreReturnHandle,
             Finding::outcome(CompanyRoute::Return, Outcome::Ignored, Outcome::Connected),
         ),
+        Case::WrongAgent(case) => (
+            match case {
+                WrongAgentCase::MissingIss => AllowMissingIss,
+                WrongAgentCase::OtherIss => IgnoreIss,
+                WrongAgentCase::IssWithSlash => CompareIssAsUrl,
+                WrongAgentCase::DuplicateIss => AllowDuplicateReturnMembers,
+            },
+            Finding::outcome(CompanyRoute::Return, Outcome::Ignored, Outcome::Connected),
+        ),
         Case::Single(SingleCase::ReturnTwice) => (
             AcknowledgeReplay,
             Finding::outcome(CompanyRoute::Return, Outcome::Ignored, Outcome::Connected),

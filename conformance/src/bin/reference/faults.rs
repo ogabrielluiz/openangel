@@ -2,7 +2,7 @@ use std::{fs, path::Path, time::Duration};
 
 use chrono::{DateTime, Utc};
 use openangel_conformance::{HeldState, Outcome, Result, Route, identifier};
-use reqwest::{Client, redirect::Policy};
+use reqwest::{Client, Url, redirect::Policy};
 
 use super::{
     held::{Expiry, Held, Permission, Saved},
@@ -19,6 +19,14 @@ impl Rules {
         if self.ask_when_connected {
             remote.ask().await;
         }
+    }
+
+    /// Whether a return's `iss` is the origin of the personal agent that was asked.
+    pub fn valid_iss(self, issuer: &str, iss: Option<&str>) -> bool {
+        self.ignore_iss
+            || iss.map_or(self.allow_missing_iss, |iss| {
+                iss == issuer || (self.compare_iss_as_url && Url::parse(iss) == Url::parse(issuer))
+            })
     }
 
     pub fn valid_handle(self, expected: &str, actual: &str) -> bool {

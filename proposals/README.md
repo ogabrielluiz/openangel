@@ -58,6 +58,7 @@ The editor decides. See [GOVERNANCE.md](../GOVERNANCE.md).
 | [0012](0012-see-each-new-text-first.md) | The person sees each new text first | open |
 | [0013](0013-a-restore-does-not-undo-a-stop.md) | A restore does not undo a stop or a removal | open |
 | [0014](0014-a-new-yes-replaces-the-older-permission.md) | A new yes replaces the older permission | open |
+| [0015](0015-the-return-names-the-personal-agent.md) | The return names the personal agent | open |
 
 ## Known gaps not yet written up
 

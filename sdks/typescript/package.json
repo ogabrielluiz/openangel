@@ -1,6 +1,6 @@
 {
   "name": "@openangel/sdk",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "description": "Server-side app registration and company agent for OpenAngel 0.2",
   "license": "Apache-2.0",
   "type": "module",

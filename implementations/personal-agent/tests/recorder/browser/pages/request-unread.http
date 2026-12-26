@@ -1,6 +1,6 @@
 200
 cache-control: no-store
-content-length: 972
+content-length: 1011
 content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 content-type: text/html; charset=utf-8
 cross-origin-opener-policy: same-origin
@@ -25,7 +25,7 @@ x-frame-options: DENY
     <h1 class="status">You already shared an answer with Bento</h1>
     <p>Bento has not read it yet. To finish, go back to Bento. To take the answer back, open what you shared and stop it there.</p>
     <div class="buttons">
-      <a class="btn btn--go" href="https://bento.example/agent/return?request=r_AAAAAAAAAAk&amp;permission=p_AAAAAAAAAAo">Go back to Bento</a>
+      <a class="btn btn--go" href="https://bento.example/agent/return?iss=http%3A%2F%2F127.0.0.1%3A50000&amp;request=r_AAAAAAAAAAk&amp;permission=p_AAAAAAAAAAo">Go back to Bento</a>
       <a class="btn" href="/permissions/p_AAAAAAAAAAo">See what you shared</a>
     </div>
   </div>

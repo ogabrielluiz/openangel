@@ -110,8 +110,12 @@ impl Reply<'_> {
         match failure {
             // Rule 2: the person can have said yes here before, and not have seen the reply.
             Failure::RequestUnavailable => {
+                let issuer = &self.browser.issuer;
                 Ok(match self.browser.store.unread(self.session, self.id)? {
-                    Some(unread) => html(StatusCode::OK, screens::share::unread(&unread, csrf)),
+                    Some(unread) => html(
+                        StatusCode::OK,
+                        screens::share::unread(&unread, issuer, csrf),
+                    ),
                     None => html(StatusCode::NOT_FOUND, screens::nothing(csrf)),
                 })
             }
@@ -121,7 +125,11 @@ impl Reply<'_> {
     }
 
     fn decided(&self, back: &Return) -> Response {
-        go_back(back.company.as_str(), &back.url(), self.session)
+        go_back(
+            back.company.as_str(),
+            &back.url(&self.browser.issuer),
+            self.session,
+        )
     }
 }
 

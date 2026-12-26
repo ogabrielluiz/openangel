@@ -27,6 +27,7 @@ values! { SlowBodyCase: DrippedRead }
 values! { PermissiveLineCase: AstralLimit, CombiningLimit, ZeroWidthSpace, OtherQuestionAndPurpose }
 values! { IdentifierSizeCase: AskHandle128, AskHandle129, AskExtraId128, AskExtraId129, ReturnIds128, ReturnHandle129, ReturnPermission129 }
 values! { Deadline401Case: LateUnauthorized }
+values! { WrongAgentCase: MissingIss, OtherIss, IssWithSlash, DuplicateIss }
 values! { MalformedReturnCase: DuplicateRequest, DuplicatePermission, EmptyPermission, BadPermission, BadReturnRequest, MissingReturnRequest, ExtraReturnMembers }
 values! { AskUnusableCase: Ask400, Ask429, Ask500, AskBadHandle, AskBadTime, AskNotJson, AskMissingHandle, AskMissingDeadline, AskSlow }
 values! { FirstReadRefusedCase: First404Immediate, First404AfterWait }
@@ -58,6 +59,7 @@ pub enum Case {
     PermissiveLine(PermissiveLineCase),
     IdentifierSize(IdentifierSizeCase),
     Deadline401(Deadline401Case),
+    WrongAgent(WrongAgentCase),
     MalformedReturn(MalformedReturnCase),
     AskUnusable(AskUnusableCase),
     FirstReadRefused(FirstReadRefusedCase),
@@ -175,6 +177,11 @@ impl Case {
                 .copied()
                 .map(Self::Deadline401)
                 .collect(),
+            Step::WrongAgent => WrongAgentCase::value_variants()
+                .iter()
+                .copied()
+                .map(Self::WrongAgent)
+                .collect(),
             Step::MalformedReturn => MalformedReturnCase::value_variants()
                 .iter()
                 .copied()
@@ -278,6 +285,7 @@ impl Case {
             Self::PermissiveLine(..) => Step::PermissiveLine,
             Self::IdentifierSize(..) => Step::IdentifierSize,
             Self::Deadline401(..) => Step::Deadline401,
+            Self::WrongAgent(..) => Step::WrongAgent,
             Self::MalformedReturn(..) => Step::MalformedReturn,
             Self::AskUnusable(..) => Step::AskUnusable,
             Self::FirstReadRefused(..) => Step::FirstReadRefused,
@@ -407,6 +415,7 @@ impl Case {
             Self::PermissiveLine(value) => name(value),
             Self::IdentifierSize(value) => name(value),
             Self::Deadline401(value) => name(value),
+            Self::WrongAgent(value) => name(value),
             Self::MalformedReturn(value) => name(value),
             Self::AskUnusable(value) => name(value),
             Self::FirstReadRefused(value) => name(value),

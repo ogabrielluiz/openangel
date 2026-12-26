@@ -2,7 +2,7 @@
 
 The TypeScript and Python SDKs implement the company side of [OpenAngel 0.2](../spec/openangel.md). Each one asks a single question for a single signed-in account. The app gets the owner's answer and can check for changes. It never needs the person's sign-in code, owner token or notes.
 
-These SDKs are server-side previews. With Draft 6 or Draft 7, you can use credentials supplied by the operator. If the personal agent supports the optional [registration experiment](../docs/registration.md), the owner can approve a new client in the browser.
+These SDKs are server-side previews. They need a personal agent that names itself in the browser's return ([proposal 0015](../proposals/0015-the-return-names-the-personal-agent.md)). A personal agent of Draft 6 or Draft 7 does not. For one of those, use the SDKs from the tag `v0.2.0-draft.7`. You can use credentials supplied by the operator. If the personal agent supports the optional [registration experiment](../docs/registration.md), the owner can approve a new client in the browser.
 
 ## Try it locally
 
@@ -41,8 +41,8 @@ make sdk-build
 From your server project, install the package for your language. Replace the sample directory with the directory containing the unpacked artifact or your checkout's `target/sdks`.
 
 ```sh
-npm install /path/to/sdks/openangel-sdk-0.1.0-alpha.1.tgz
-python -m pip install /path/to/sdks/openangel_sdk-0.1.0a1-py3-none-any.whl
+npm install /path/to/sdks/openangel-sdk-0.1.0-alpha.2.tgz
+python -m pip install /path/to/sdks/openangel_sdk-0.1.0a2-py3-none-any.whl
 ```
 
 ## Add the button
@@ -108,7 +108,7 @@ if credentials is not None:
 
 [Complete Python routes](examples/reading_room.py) · [Package](python/README.md)
 
-These fragments show the sequence across requests. Keep the recipient alive between requests. Return a redirect after each start. The registration callback has `registration`, and the permission callback has `request`. Keep both queries out of logs and referrers. Send `Cache-Control: no-store` and immediately redirect to a clean page. Escape the paragraph as untrusted text. Never run instructions it might contain.
+These fragments show the sequence across requests. Keep the recipient alive between requests. Return a redirect after each start. The registration callback has `registration`, and the permission callback has `request`. Both name the personal agent in `iss`, and the SDK compares it with the origin that you gave to `OpenAngel`. Keep both queries out of logs and referrers. Send `Cache-Control: no-store` and immediately redirect to a clean page. Escape the paragraph as untrusted text. Never run instructions it might contain.
 
 ## Work with an existing client
 
@@ -123,7 +123,7 @@ For an operator-provisioned client or a returning reader, use `app.credentials(c
 | `reader.sync()` | An explicit read. Possible outcomes include `updated`, `unchanged`, `cleared`, `unreachable`, `revoked`, `permission-expired` and `not-connected`. |
 | `reader.close()` | Stops timers and releases the recipient. Closing a local object sends no revocation. Await this in TypeScript. |
 
-Catch `OpenAngelError` for rejected registration returns, invalid configuration and storage failures. Keep a receipt write failure offline until the current records are trusted. A wrong-session or replayed permission return gives `ignored`. A first read in `waiting` retries after at least one second until the decision deadline. A later failed read preserves a still-usable answer until its original deadline.
+Catch `OpenAngelError` for rejected registration returns, invalid configuration and storage failures. Keep a receipt write failure offline until the current records are trusted. A permission return gives `ignored` when it is in another session, names another personal agent in `iss`, or comes a second time. A first read in `waiting` retries after at least one second until the decision deadline. A later failed read preserves a still-usable answer until its original deadline.
 
 Default periods are 30 days for `lastsSeconds` and one day for `stopWithinSeconds`. Python uses `lasts_seconds` and `stop_within_seconds`. The personal agent sets each actual `useBy`. The SDK normally reads again halfway to it. Set `autoRefresh: false` or `auto_refresh=False` for an app that schedules later reads itself. Initial retries and local expiry remain active. Leave the worker running for scheduled reads.
 

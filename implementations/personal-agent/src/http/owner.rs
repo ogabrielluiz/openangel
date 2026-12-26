@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use axum::{
     Extension, Json, Router,
     extract::{
@@ -13,6 +15,7 @@ use serde::Deserialize;
 
 use super::{ProblemError, body, credential, limit_request_body};
 use crate::{
+    Origin,
     domain::*,
     store::{Change, StopOutcome, Store},
     wire::owner::*,
@@ -21,11 +24,15 @@ use crate::{
 #[derive(Clone)]
 pub(super) struct Owner {
     store: Store,
+    issuer: Arc<str>,
 }
 
 impl Owner {
-    pub(super) fn new(store: Store) -> Self {
-        Self { store }
+    pub(super) fn new(store: Store, origin: &Origin) -> Self {
+        Self {
+            store,
+            issuer: origin.issuer(),
+        }
     }
 }
 
@@ -219,7 +226,7 @@ async fn decide(
     Ok((
         StatusCode::OK,
         Json(DecisionView {
-            return_to: decided.url().as_str(),
+            return_to: decided.url(&owner.issuer).as_str(),
         }),
     )
         .into_response())
