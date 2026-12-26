@@ -2,7 +2,7 @@
 
 The TypeScript and Python SDKs implement the company side of [OpenAngel 0.2](../spec/openangel.md). Each one asks a single question for a single signed-in account. The app gets the owner's answer and can check for changes. It never needs the person's sign-in code, owner token or notes.
 
-These SDKs are server-side previews. They need a personal agent that names itself in the browser's return ([proposal 0015](../proposals/0015-the-return-names-the-personal-agent.md)). A personal agent of Draft 6 or Draft 7 does not. For one of those, use the SDKs from the tag `v0.2.0-draft.7`. You can use credentials supplied by the operator. If the personal agent supports the optional [registration experiment](../docs/registration.md), the owner can approve a new client in the browser.
+These SDKs are server-side previews. They need a personal agent that names itself in the browser's return ([proposal 0015](../proposals/0015-the-return-names-the-personal-agent.md)). A personal agent of Draft 6 or Draft 7 does not. For one of those, use the SDKs from the tag `v0.2.0-draft.7`. An app that already has a permission from such an agent can go on reading it with these SDKs, but it cannot connect again. You can use credentials supplied by the operator. If the personal agent supports the optional [registration experiment](../docs/registration.md), the owner can approve a new client in the browser.
 
 ## Try it locally
 
@@ -30,7 +30,7 @@ The [private HTTPS exercise](../demo/https/README.md) pairs both packages with a
 
 ## Install a package
 
-Use the `openangel-sdks` artifact from a successful [main branch check](https://github.com/ogabrielluiz/openangel/actions/workflows/check.yml?query=branch%3Amain), or build the same files from source. The package names below refer to local files. Neither package needs runtime dependencies from a registry.
+The packages are not on npm or PyPI. For the SDKs of a published draft, check out its tag and build them. For the newest ones, use the `openangel-sdks` artifact from a successful [main branch check](https://github.com/ogabrielluiz/openangel/actions/workflows/check.yml?query=branch%3Amain), or build `main`. Building needs the tools that [the local example](#try-it-locally) lists. The package names below refer to local files. Neither package needs runtime dependencies from a registry.
 
 ```sh
 pnpm --dir sdks/typescript install --frozen-lockfile

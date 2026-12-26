@@ -55,10 +55,10 @@ The editor decides. See [GOVERNANCE.md](../GOVERNANCE.md).
 | [0009](0009-expired-answer.md) | No answer on an expired permission | in the specification |
 | [0010](0010-copies-of-a-deleted-answer.md) | Copies of a deleted answer | in the specification |
 | [0011](0011-owner-approved-registration.md) | Owner-approved app registration | open |
-| [0012](0012-see-each-new-text-first.md) | The person sees each new text first | open |
-| [0013](0013-a-restore-does-not-undo-a-stop.md) | A restore does not undo a stop or a removal | open |
-| [0014](0014-a-new-yes-replaces-the-older-permission.md) | A new yes replaces the older permission | open |
-| [0015](0015-the-return-names-the-personal-agent.md) | The return names the personal agent | open |
+| [0012](0012-see-each-new-text-first.md) | The person sees each new text first | in the specification |
+| [0013](0013-a-restore-does-not-undo-a-stop.md) | A restore does not undo a stop or a removal | in the specification |
+| [0014](0014-a-new-yes-replaces-the-older-permission.md) | A new yes replaces the older permission | in the specification |
+| [0015](0015-the-return-names-the-personal-agent.md) | The return names the personal agent | in the specification |
 
 ## Known gaps not yet written up
 

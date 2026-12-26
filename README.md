@@ -16,7 +16,7 @@ The answer is the only personal content Bento gets. It does not get Ana's notes 
 
 Bento may use the answer only to recommend weekday lunches. The answer comes with a use-by time, and Bento has to check with Ana's angel before then to keep using it. If Ana stops sharing, Bento finds out at its next check. It then has to stop using the answer and [delete it](docs/overview.md#what-gets-deleted), and it has to do the same when the use-by time passes. A backup can keep a copy for a limited time. The protocol [cannot check](docs/overview.md#what-can-be-checked-and-what-is-trusted) that Bento follows these rules.
 
-If Ana lets her angel keep the answer current, the answer can change when her notes do, and Bento can get the new version before Ana sees it. Another app needs its own question and its own yes.
+If Ana lets her angel keep the answer current, the answer can change when her notes do. Bento gets a text that her angel wrote only after she has seen it, unless she turns that off. Another app needs its own question and its own yes.
 
 The protocol covers what Bento receives. [Where Ana's angel runs its AI model](docs/overview.md#hosted-models) is up to her.
 
