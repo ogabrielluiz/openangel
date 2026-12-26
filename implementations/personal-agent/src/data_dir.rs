@@ -4,9 +4,10 @@ use std::{
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::Mutex,
+    time::Duration,
 };
 
-use rusqlite::{Connection, OpenFlags, config::DbConfig};
+use rusqlite::{Connection, ErrorCode, OpenFlags, config::DbConfig};
 
 use crate::{
     ports::{IdSource, RandomIds},
@@ -19,8 +20,14 @@ pub(crate) const SIGN_IN_CODE_FILE: &str = "sign-in-code";
 pub(crate) struct OwnerToken(pub(crate) String);
 pub(crate) struct SignInCode(pub(crate) String);
 
+/// The store holds the agent's data. The record holds what a restore of the store must not undo.
+pub(crate) struct Files {
+    pub(crate) store: Connection,
+    pub(crate) record: Connection,
+}
+
 pub(crate) struct DataDir {
-    pub(crate) database: Mutex<Connection>,
+    pub(crate) files: Mutex<Files>,
     pub(crate) owner_token: OwnerToken,
     pub(crate) sign_in_code: SignInCode,
     _lock: File,
@@ -29,10 +36,14 @@ pub(crate) struct DataDir {
 impl DataDir {
     pub(crate) fn open(
         directory: &Path,
+        record: Option<&Path>,
         ids: &dyn IdSource,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
-        let path = directory.join("openangel.sqlite");
-        let lock = open_lock(directory, &path)?;
+        let paths = Paths {
+            store: directory.join("openangel.sqlite"),
+            record: record.map_or_else(|| directory.join("record.sqlite"), Path::to_owned),
+        };
+        let lock = open_lock(directory, &paths)?;
         match lock.try_lock() {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => {
@@ -46,25 +57,30 @@ impl DataDir {
                 .into());
             }
         }
-        check_existing_database(&path)?;
+        paths.check()?;
         lock.set_permissions(Permissions::from_mode(0o600))?;
-        private_file(&path)?;
-        let mut database = Connection::open(path)?;
-        let state = store::check_database(&database)?;
-        store::initialize(&mut database, state)?;
+        let record = open_record(&paths.record)?;
+        let store = open_private(&paths.store)?;
+        for database in [&store, &record] {
+            database.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;")?;
+        }
+        // A change is on the disk in the record before it is in the store. macOS needs this for it.
+        record.execute_batch("PRAGMA fullfsync = ON;")?;
+        let mut files = Files { store, record };
+        store::prepare_files(&mut files)?;
         let owner_token = secret(directory, OWNER_TOKEN_FILE, || {
             Ok(format!("oa_owner_{}", ids.opaque()))
         })?;
         let sign_in_code = secret(directory, SIGN_IN_CODE_FILE, || {
             // Commit the deletion before publishing the code so startup can retry safely.
-            store::clear_sessions(&database).map_err(io::Error::other)?;
+            store::clear_sessions(&files.store).map_err(io::Error::other)?;
             Ok(format!("oa_sign_in_{}", RandomIds.opaque()))
         })?;
         if owner_token == sign_in_code {
             return Err("The owner token and sign-in code must be different.".into());
         }
         Ok(Self {
-            database: Mutex::new(database),
+            files: Mutex::new(files),
             owner_token: OwnerToken(owner_token),
             sign_in_code: SignInCode(sign_in_code),
             _lock: lock,
@@ -72,9 +88,28 @@ impl DataDir {
     }
 }
 
+struct Paths {
+    store: PathBuf,
+    record: PathBuf,
+}
+
+impl Paths {
+    /// Reads the files that exist and changes nothing, so that a refused directory stays as it was.
+    fn check(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        if commit_was_cut_off(&self.store)? || commit_was_cut_off(&self.record)? {
+            // The file can look damaged until SQLite has undone the commit. `prepare_files` decides.
+            return Ok(());
+        }
+        let store = probe(&self.store)?;
+        let record = probe(&self.record)?;
+        store::check_files(store.as_ref(), record.as_ref())?;
+        Ok(())
+    }
+}
+
 fn open_lock(
     directory: &Path,
-    database: &Path,
+    paths: &Paths,
 ) -> Result<File, Box<dyn std::error::Error + Send + Sync>> {
     let path = directory.join("lock");
     match File::open(&path) {
@@ -83,7 +118,7 @@ fn open_lock(
         Err(error) => return Err(error.into()),
     }
 
-    if let Err(probe_error) = check_existing_database(database) {
+    if let Err(probe_error) = paths.check() {
         return match File::open(&path) {
             Ok(lock) => Ok(lock),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Err(probe_error),
@@ -106,16 +141,19 @@ fn open_lock(
     }
 }
 
-fn check_existing_database(path: &Path) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let path = match fs::canonicalize(path) {
-        Ok(path) => path,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error.into()),
-    };
-    if commit_was_cut_off(&path)? {
-        // The file can look damaged until SQLite has undone the commit. The check after that decides.
-        return Ok(());
+/// Where the file really is, if there is one. SQLite keeps its own files next to it there.
+fn existing(path: &Path) -> io::Result<Option<PathBuf>> {
+    match fs::canonicalize(path) {
+        Ok(path) => Ok(Some(path)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
     }
+}
+
+fn probe(path: &Path) -> Result<Option<Connection>, Box<dyn std::error::Error + Send + Sync>> {
+    let Some(path) = existing(path)? else {
+        return Ok(None);
+    };
     let database = if beside(&path, "-wal").try_exists()? {
         // An exclusive SQLite lock lets this probe read the WAL with an in-memory index.
         let database = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
@@ -130,15 +168,17 @@ fn check_existing_database(path: &Path) -> Result<(), Box<dyn std::error::Error 
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
         )?
     };
-    store::check_database(&database)?;
-    Ok(())
+    Ok(Some(database))
 }
 
 /// Whether SQLite undoes a commit when it opens this database. The journal of a commit that
 /// finished is gone, empty or starts with a zero.
 fn commit_was_cut_off(database: &Path) -> io::Result<bool> {
+    let Some(database) = existing(database)? else {
+        return Ok(false);
+    };
     let mut first = [0];
-    match File::open(beside(database, "-journal")) {
+    match File::open(beside(&database, "-journal")) {
         Ok(mut journal) => Ok(journal.read(&mut first)? > 0 && first != [0]),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error),
@@ -152,15 +192,31 @@ fn beside(database: &Path, suffix: &str) -> PathBuf {
     name.into()
 }
 
-fn private_file(path: &Path) -> io::Result<File> {
-    let file = OpenOptions::new()
+fn open_private(path: &Path) -> Result<Connection, Box<dyn std::error::Error + Send + Sync>> {
+    OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(false)
         .mode(0o600)
-        .open(path)?;
-    file.set_permissions(Permissions::from_mode(0o600))?;
-    Ok(file)
+        .open(path)?
+        .set_permissions(Permissions::from_mode(0o600))?;
+    Ok(Connection::open(path)?)
+}
+
+// The lock of the data directory does not cover a record that is kept elsewhere.
+fn open_record(path: &Path) -> Result<Connection, Box<dyn std::error::Error + Send + Sync>> {
+    let record = open_private(path)
+        .map_err(|error| format!("Cannot open the record {}: {error}", path.display()))?;
+    record.busy_timeout(Duration::ZERO)?;
+    record
+        .execute_batch("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT;")
+        .map_err(|error| match error.sqlite_error_code() {
+            Some(ErrorCode::DatabaseBusy) => {
+                format!("The record {} is in use.", path.display()).into()
+            }
+            _ => Box::<dyn std::error::Error + Send + Sync>::from(error),
+        })?;
+    Ok(record)
 }
 
 fn secret(

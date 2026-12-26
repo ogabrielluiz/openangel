@@ -42,7 +42,7 @@ Nobody made this choice on a screen of draft 7. For a permission from an earlier
 
 The person can catch a detail that does not belong in an answer before the company has it. This works only if they read the text. If they turn the choice off, the problem above remains for that permission.
 
-The personal agent has to remember what the person refused. After a restore of an older store, it can lack a refusal and ask about that text again. If the person turned the choice off, the text can then also take effect. No protocol test can show what the screen said, or whether the person read it.
+The personal agent has to remember what the person refused, also when its data goes back to an older copy. [Proposal 0013](0013-a-restore-does-not-undo-a-stop.md) covers that. No protocol test can show what the screen said, or whether the person read it.
 
 ## Options considered
 

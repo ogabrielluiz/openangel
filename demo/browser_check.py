@@ -147,7 +147,7 @@ def check(folder, stack, go_binary, chrome, observations):
 
         def waiting():
             page.reload()
-            return page.get_by_text("A new text is waiting for you", exact=True).count()
+            return page.get_by_text("A text is waiting for you", exact=True).count()
 
         wait_for("the new text to wait for the person", waiting, 2 * LASTS)
         page.get_by_role("link", name=re.compile("Bento")).click()

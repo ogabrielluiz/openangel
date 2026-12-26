@@ -63,6 +63,10 @@ impl From<Failure> for ProblemError {
                 StatusCode::TOO_MANY_REQUESTS,
                 "This company has too many open requests.",
             ),
+            Failure::NewestLost => Self::generic(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "The answer is not available now. Try again later.",
+            ),
             #[cfg(feature = "request-retry")]
             Failure::RetryStorageFull => Self::generic(
                 StatusCode::SERVICE_UNAVAILABLE,

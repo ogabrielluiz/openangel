@@ -1,4 +1,5 @@
 use super::{
+    engine::Writing,
     rows::{json, stored},
     *,
 };
@@ -37,7 +38,7 @@ pub(super) fn load(conn: &Connection, id: &PermissionId) -> rusqlite::Result<Sav
 #[derive(Clone, Copy)]
 pub(super) enum Position {
     Current(VersionNumber),
-    Aside,
+    Nothing,
 }
 
 pub(super) fn write(
@@ -48,7 +49,7 @@ pub(super) fn write(
 ) -> rusqlite::Result<()> {
     let current = match position {
         Position::Current(version) => Some(version),
-        Position::Aside => None,
+        Position::Nothing => None,
     };
     tx.execute(
         "UPDATE permissions SET current_version = ?1, compared_notes = ?2,
@@ -66,7 +67,17 @@ pub(super) fn write(
     Ok(())
 }
 
-pub(super) fn write_refused(
+pub(super) fn save_refused(
+    tx: &Writing<'_>,
+    id: &PermissionId,
+    refused: &RefusedTexts,
+) -> rusqlite::Result<()> {
+    tx.record.refused(id, refused)?;
+    save_refused_in_store(tx, id, refused)
+}
+
+/// For a store that catches up with the record.
+pub(super) fn save_refused_in_store(
     tx: &rusqlite::Transaction<'_>,
     id: &PermissionId,
     refused: &RefusedTexts,
@@ -83,12 +94,12 @@ pub(super) fn cited(
     conn: &Connection,
     id: &PermissionId,
     version: VersionNumber,
-) -> Result<NoteIds> {
-    Ok(conn.query_row(
+) -> rusqlite::Result<NoteIds> {
+    conn.query_row(
         "SELECT cited FROM answer_versions WHERE permission_id = ?1 AND version = ?2",
         params![id, version],
         |row| json(row, "cited"),
-    )?)
+    )
 }
 
 pub(super) fn removed(conn: &Connection, id: &PermissionId) -> rusqlite::Result<Vec<Exclusion>> {

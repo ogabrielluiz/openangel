@@ -1,6 +1,6 @@
 200
 cache-control: no-store
-content-length: 1560
+content-length: 1556
 content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 content-type: text/html; charset=utf-8
 cross-origin-opener-policy: same-origin
@@ -24,7 +24,7 @@ x-frame-options: DENY
   <section class="sub">
     <p class="label">Shared with</p>
     <ul class="list">
-      <li><a href="/permissions/p_AAAAAAAAAAg"><b>Bento</b><span class="waits">A new text is waiting for you</span></a></li>
+      <li><a href="/permissions/p_AAAAAAAAAAg"><b>Bento</b><span class="waits">A text is waiting for you</span></a></li>
     </ul>
   </section>
   <form class="column" method="post" action="/notes">

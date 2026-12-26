@@ -4,10 +4,11 @@ use rusqlite::Transaction;
 use serde::Deserialize;
 use url::Url;
 
-use crate::ports::DraftNote;
+use crate::{current::Memory, ports::DraftNote};
 
 use super::{
-    answers::{VersionSource, append_version},
+    answers::{VersionSource, publish},
+    engine::Writing,
     rows::{Millis, request_from_row, stored},
     *,
 };
@@ -131,7 +132,7 @@ impl Store {
 
     fn decide_open(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Writing<'_>,
         request: &Request,
         decision: Decision,
         now: Timestamp,
@@ -141,9 +142,7 @@ impl Store {
             [&request.company.id],
             |row| stored(row, "return_address"),
         )?;
-        let permission = decide_request(tx, request, decision, now, || {
-            PermissionId::generated(self.0.ids.opaque())
-        })?;
+        let permission = decide_request(tx, request, decision, now)?;
         Ok(address.destination(&request.id, permission.as_ref()))
     }
 }
@@ -180,12 +179,11 @@ pub(super) fn insert_request(
     Ok(())
 }
 
-pub(super) fn decide_request(
-    tx: &Transaction<'_>,
+fn decide_request(
+    tx: &Writing<'_>,
     request: &Request,
     decision: Decision,
     now: Timestamp,
-    permission_id: impl FnOnce() -> PermissionId,
 ) -> Result<Option<PermissionId>> {
     match decision {
         Decision::Share {
@@ -193,7 +191,7 @@ pub(super) fn decide_request(
             sharing,
             source,
         } => {
-            let permission = permission_id();
+            let permission = PermissionId::generated(tx.ids.opaque());
             let (removed, written_from, cited, typed) = match source {
                 Approval::Draft {
                     removed,
@@ -208,6 +206,7 @@ pub(super) fn decide_request(
                 ),
             };
             let ask_by = sharing.ask_by(now, request.details.terms.lasts);
+            tx.record.shared(request, &permission)?;
             tx.execute(
                 "INSERT INTO permissions (id, ask_by, sends_unseen, request_id)
                  VALUES (?1, ?2, ?3, ?4)",
@@ -224,19 +223,13 @@ pub(super) fn decide_request(
                 now,
                 &Event::Shared { mode: sharing },
             )?;
-            let version = VersionNumber::FIRST;
             let source = if typed {
                 VersionSource::Typed
             } else {
                 VersionSource::Approved(&cited)
             };
-            append_version(tx, request, &permission, version, text, now, source)?;
-            provenance::write(
-                tx,
-                &permission,
-                provenance::Position::Current(version),
-                crate::current::Memory::compared(&written_from),
-            )?;
+            let memory = Memory::compared(&written_from);
+            publish(tx, request, &permission, text, now, source, memory)?;
             tx.execute("DELETE FROM drafts WHERE request_id = ?1", [&request.id])?;
             for (position, sentence) in removed.iter().enumerate() {
                 tx.execute(
@@ -247,6 +240,7 @@ pub(super) fn decide_request(
             Ok(Some(permission))
         }
         Decision::DoNotShare => {
+            tx.record.not_shared(&request.id)?;
             end_request(tx, request.subject(None), now, Event::NotShared)?;
             Ok(None)
         }
@@ -337,6 +331,15 @@ pub(super) fn open_request(conn: &Connection, id: &RequestId) -> Result<Request>
     )
     .optional()?
     .ok_or(Failure::RequestUnavailable)
+}
+
+pub(super) fn open_requests(conn: &Connection) -> rusqlite::Result<Vec<Request>> {
+    conn.prepare(
+        "SELECT r.*, c.name AS client_name FROM open_requests r
+         JOIN clients c ON c.id = r.client_id",
+    )?
+    .query_map([], request_from_row)?
+    .collect()
 }
 
 pub(super) fn load_request(conn: &Connection, id: &RequestId) -> rusqlite::Result<Option<Request>> {

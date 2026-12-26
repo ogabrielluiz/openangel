@@ -9,9 +9,9 @@ use crate::{
     model::LINE_BREAKS,
     screens::{
         self,
-        permission::{ALREADY_SENT, NO_LONGER_WAITING, NOT_SAVED, STAYS_OUT, outcome},
+        permission::{ALREADY_SENT, NO_LONGER_WAITING, NOT_SAVED, STAYS_OUT, STOPPED, outcome},
     },
-    store::{self, Failure, HeldDecision, HeldOutcome, Session},
+    store::{self, Failure, HeldDecision, HeldOutcome, Session, StopOutcome},
 };
 
 use super::{
@@ -82,7 +82,12 @@ pub(super) async fn stop(
     ): FormPath<PermissionId>,
 ) -> Result<Response> {
     match browser.store.revoke(&change, &id) {
-        Ok(()) => Ok(Redirect::to(&format!("/permissions/{}", id.as_str())).into_response()),
+        Ok(StopOutcome::Ended) => {
+            Ok(Redirect::to(&format!("/permissions/{}", id.as_str())).into_response())
+        }
+        Ok(StopOutcome::EndedInRecord) => {
+            Ok(html(StatusCode::OK, outcome(STOPPED, session.csrf())))
+        }
         Err(Failure::Denied) => Ok(missing(session.csrf())),
         Err(error) => Err(error.into()),
     }
@@ -93,10 +98,12 @@ fn missing(csrf: &str) -> Response {
 }
 
 /// The page carries the words, because the store can have lost them since.
-fn refusal(fields: &Fields) -> Option<HeldDecision<'_>> {
-    let words = AnswerText::parse(fields.one("words")?.to_owned())?;
-    let newest_note = fields.one("newest-note")?.parse().ok()?;
-    Some(HeldDecision::Refuse(words, newest_note))
+fn refusal(fields: &Fields, sets_aside: bool) -> Option<HeldDecision<'_>> {
+    Some(HeldDecision::Refuse {
+        words: AnswerText::parse(fields.one("words")?.to_owned())?,
+        newest_note: fields.one("newest-note")?.parse().ok()?,
+        sets_aside,
+    })
 }
 
 pub(super) async fn held(
@@ -112,7 +119,8 @@ pub(super) async fn held(
 ) -> Result<Response> {
     let decision = match fields.one("held") {
         Some("send") => fields.one("text").map(HeldDecision::Send),
-        Some("drop") => refusal(&fields),
+        Some("drop") => refusal(&fields, false),
+        Some("aside") => refusal(&fields, true),
         _ => None,
     };
     let decision = decision.ok_or(BrowserError::Refused)?;
@@ -131,5 +139,10 @@ pub(super) async fn held(
         Err(_) if sending => return alone(StatusCode::INTERNAL_SERVER_ERROR, NOT_SAVED),
         Err(error) => return Err(error.into()),
     };
-    Ok(permission_page(&browser, &session, &id, Some(notice))?)
+    match permission_page(&browser, &session, &id, Some(notice)) {
+        Ok(page) => Ok(page),
+        // The store has lost the permission, and the record has the refusal.
+        Err(Failure::Denied) => alone(StatusCode::OK, notice),
+        Err(error) => Err(error.into()),
+    }
 }

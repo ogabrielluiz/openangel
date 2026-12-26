@@ -18,6 +18,7 @@ mod model;
 mod notes;
 mod pages;
 mod permission;
+mod restore;
 mod session;
 
 const FIRST: &str = "I like Thai curries and noodle soups for lunch.";
@@ -141,6 +142,31 @@ fn preview_id(markup: &str) -> &str {
 
 fn checked_preview(markup: &str) -> String {
     format!("csrf={}&preview={}", csrf(markup), preview_id(markup))
+}
+
+fn held_id(markup: &str) -> &str {
+    posted(markup, "text").unwrap()
+}
+
+/// Presses a button beside the waiting text, on a page that can be out of date.
+async fn press(visit: &Visit, path: &str, markup: &str, action: &str) -> Response {
+    let hidden = ["csrf", "text", "words", "newest-note"];
+    let hidden = hidden.map(|name| (name, unescaped(posted(markup, name).unwrap())));
+    let hidden = serde_urlencoded::to_string(hidden).unwrap();
+    assert!(markup.contains(&format!("name=\"held\" value=\"{action}\"")));
+    let form = format!("{hidden}&held={action}");
+    visit.post(&format!("{path}/held"), &form).await
+}
+
+/// The value that a browser takes from the markup.
+fn unescaped(value: &str) -> String {
+    let value = value.replace("&lt;", "<").replace("&gt;", ">");
+    let value = value.replace("&quot;", "\"").replace("&#x27;", "'");
+    value.replace("&amp;", "&")
+}
+
+async fn decide(visit: &Visit, path: &str, markup: &str, action: &str) {
+    assert_eq!(press(visit, path, markup, action).await.status(), 303);
 }
 
 async fn within<T>(future: impl Future<Output = T>) -> T {

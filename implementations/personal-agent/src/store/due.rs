@@ -121,6 +121,7 @@ impl DueItem {
                 }
                 let permission =
                     load_permission(tx, &id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+                held::discard(tx, &permission, at)?;
                 record(tx, (&permission).into(), at, &Event::Expired)
             }
         }

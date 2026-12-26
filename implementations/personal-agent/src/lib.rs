@@ -51,18 +51,21 @@ impl Agent {
         drafter: Arc<dyn ports::Drafter>,
         limit: Duration,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
-        Self::open_with_checker(directory, clock, ids, drafter, None, limit)
+        Self::open_with_checker(directory, None, clock, ids, drafter, None, limit)
     }
 
+    /// `record` says where to keep the record of the person's decisions. Without it, the record is in
+    /// the data directory, and restoring the whole directory restores the record too.
     pub fn open_with_checker(
         directory: &Path,
+        record: Option<&Path>,
         clock: Arc<dyn Clock>,
         ids: Arc<dyn IdSource>,
         drafter: Arc<dyn ports::Drafter>,
         checker: Option<Arc<dyn ports::Checker>>,
         limit: Duration,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
-        let data = data_dir::DataDir::open(directory, ids.as_ref())?;
+        let data = data_dir::DataDir::open(directory, record, ids.as_ref())?;
         let store = Store::open(data, clock, ids);
         let model = Arc::new(model_owner::Model::new(drafter, checker, limit));
         let drafting = Drafting::new(store.clone(), model.clone());

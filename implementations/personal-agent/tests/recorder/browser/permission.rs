@@ -83,19 +83,21 @@ async fn a_permission_shows_its_state_and_last_three_reads() {
         .expect(200);
     assert_eq!(next_read.body["status"], "revoked");
     assert_eq!(next_read.body["answer"], Value::Null);
+}
 
-    assert!(
-        page(visit.get("/permissions/p_other").await, 404)
-            .await
-            .contains("There is nothing here.")
-    );
-    let unknown = visit
-        .post(
-            "/permissions/p_other/stop",
-            &format!("csrf={}", csrf(&after)),
-        )
-        .await;
-    assert!(page(unknown, 404).await.contains("There is nothing here."));
+#[tokio::test]
+async fn an_unknown_permission_shows_the_missing_page() {
+    let visit = Visit::sign_in(Server::start().await).await;
+    let path = "/permissions/p_other";
+    let missing = page(visit.get(path).await, 404).await;
+    assert!(missing.contains("There is nothing here."));
+
+    let stop = format!("csrf={}", csrf(&missing));
+    let held = format!("{stop}&held=drop&words=No&newest-note=1");
+    for (action, form) in [("stop", stop), ("held", held)] {
+        let unknown = page(visit.post(&format!("{path}/{action}"), &form).await, 404).await;
+        assert!(unknown.contains("There is nothing here."), "{action}");
+    }
 }
 
 #[tokio::test]

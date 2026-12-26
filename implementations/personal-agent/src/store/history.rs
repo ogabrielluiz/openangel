@@ -38,6 +38,7 @@ events! {
         mode: Sharing,
     },
     NotShared => "notShared",
+    DecisionLost => "decisionLost",
     RequestExpired => "requestExpired",
     Read => "read" {
         version: Option<VersionNumber>,
@@ -53,7 +54,7 @@ events! {
     Held => "held" {
         id: String,
         text: AnswerText,
-        reason: crate::domain::HoldReason,
+        reason: HoldReason,
     },
     HeldSent => "heldSent" { id: String, version: VersionNumber },
     HeldDropped => "heldDropped" { id: String },
@@ -207,6 +208,20 @@ fn last_at(
     Ok(events_of(conn, id, kind, 1, |record| Some(record.at))?
         .into_iter()
         .next())
+}
+
+/// Whether the history says that the permission is over.
+pub(super) fn says_ended(conn: &Connection, id: &PermissionId) -> rusqlite::Result<bool> {
+    for end in [
+        EventKind::Revoked,
+        EventKind::Expired,
+        EventKind::UnreadRemoved,
+    ] {
+        if last_at(conn, id, end)?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub(super) fn set_aside_at(

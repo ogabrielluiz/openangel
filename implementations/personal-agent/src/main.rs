@@ -20,6 +20,12 @@ enum Command {
         listen: SocketAddr,
         #[arg(long)]
         data_dir: PathBuf,
+        #[arg(
+            long,
+            value_name = "FILE",
+            help = "Keep the record of your decisions in this file. Pick a place that restoring the data directory does not change"
+        )]
+        record: Option<PathBuf>,
         #[arg(long)]
         draft_file: Option<PathBuf>,
         #[arg(long, help = "Move the clock using a file (demo and tests only)")]
@@ -57,6 +63,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let Command::Serve {
         listen,
         data_dir,
+        record,
         draft_file,
         clock_offset_file,
         model,
@@ -103,6 +110,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     };
     let agent = Agent::open_with_checker(
         &data_dir,
+        record.as_deref(),
         clock,
         ids,
         port,

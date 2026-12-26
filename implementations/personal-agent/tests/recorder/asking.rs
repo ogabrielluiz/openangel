@@ -152,6 +152,23 @@ async fn the_deadline_refuses_late_decisions_and_removes_unread_permissions() {
 }
 
 #[tokio::test]
+async fn the_history_has_no_stop_of_a_permission_that_the_deadline_removed() {
+    let server = Server::start().await;
+    let http = &server.http;
+    let token = BENTO.token(http).await;
+    let unread = request(http, &token).await;
+    let yes = http.decide(&unread, BENTO.share(Sharing::KeepCurrent));
+    let id = permission_from(&destination(yes.await));
+    server.clock.advance(TimeDelta::seconds(900));
+
+    let path = format!("/owner/permissions/{id}");
+    let stop = http.owner(Method::DELETE, &path, Value::Null);
+    stop.await.expect(204);
+    let history = http.history().await;
+    assert_eq!(history.last().unwrap()["kind"], "unreadRemoved");
+}
+
+#[tokio::test]
 async fn company_return_addresses_are_fixed_https_or_loopback_http() {
     let server = Server::start().await;
     server

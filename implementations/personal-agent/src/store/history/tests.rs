@@ -3,17 +3,18 @@ use super::*;
 #[test]
 fn stored_events_match_the_schema_version_fixture() {
     let mut db = Connection::open_in_memory().unwrap();
-    initialize(&mut db, Database::Empty).unwrap();
+    format::STORE.create(&mut db, |_| Ok(0)).unwrap();
     let version: i64 = db
         .pragma_query_value(None, "user_version", |row| row.get("user_version"))
         .unwrap();
-    assert_eq!(version, SCHEMA_VERSION);
+    assert_eq!(version, format::STORE.version);
     let fixture = include_str!("stored-events.jsonl");
     let (header, expected) = fixture.split_once('\n').unwrap();
     assert_eq!(
         header,
         format!(
-            "# Schema version {BASE_SCHEMA_VERSION}. Changing a record format or adding a record kind needs a new schema version, because an older binary cannot read either."
+            "# Schema version {}. Changing a record format or adding a record kind needs a new schema version, because an older binary cannot read either.",
+            format::STORE_VERSION
         )
     );
 
@@ -29,7 +30,7 @@ fn stored_events_match_the_schema_version_fixture() {
 
     let at: Timestamp = "2026-12-01T12:00:00Z".parse().unwrap();
     let agent_version = Event::Version {
-        version: VersionNumber::FIRST.next().unwrap(),
+        version: VersionNumber(1).next().unwrap(),
         text: AnswerText::parse("Salad today.".into()).unwrap(),
         author: Author::PersonalAgent,
     };
@@ -57,6 +58,14 @@ fn stored_events_match_the_schema_version_fixture() {
                 id: "h_sample".into(),
                 text: AnswerText::parse("I like soup.".into()).unwrap(),
                 reason: HoldReason::Unseen,
+            },
+        ),
+        (
+            true,
+            Event::Held {
+                id: "h_sample".into(),
+                text: AnswerText::parse("I like soup.".into()).unwrap(),
+                reason: HoldReason::NewestLost,
             },
         ),
         (
@@ -119,7 +128,7 @@ fn sample(kind: &EventKind, at: Timestamp) -> (bool, Event) {
         EventKind::Version => (
             true,
             Event::Version {
-                version: VersionNumber::FIRST,
+                version: VersionNumber(1),
                 text: AnswerText::parse("I like soup.".into()).unwrap(),
                 author: Author::Person,
             },
@@ -127,9 +136,9 @@ fn sample(kind: &EventKind, at: Timestamp) -> (bool, Event) {
         EventKind::Read => (
             true,
             Event::Read {
-                version: Some(VersionNumber::FIRST),
-                received: Some(VersionNumber::FIRST),
-                highest_received: VersionNumber::FIRST,
+                version: Some(VersionNumber(1)),
+                received: Some(VersionNumber(1)),
+                highest_received: VersionNumber(1),
             },
         ),
         EventKind::SetAside => (true, Event::SetAside),
@@ -138,14 +147,14 @@ fn sample(kind: &EventKind, at: Timestamp) -> (bool, Event) {
             Event::Held {
                 id: "h_sample".into(),
                 text: AnswerText::parse("I like soup.".into()).unwrap(),
-                reason: crate::domain::HoldReason::Unsure,
+                reason: HoldReason::Unsure,
             },
         ),
         EventKind::HeldSent => (
             true,
             Event::HeldSent {
                 id: "h_sample".into(),
-                version: VersionNumber::FIRST,
+                version: VersionNumber(1),
             },
         ),
         EventKind::HeldDropped => (
@@ -164,6 +173,7 @@ fn sample(kind: &EventKind, at: Timestamp) -> (bool, Event) {
         EventKind::Expired => (true, Event::Expired),
         EventKind::UnreadRemoved => (true, Event::UnreadRemoved),
         EventKind::NotShared => (false, Event::NotShared),
+        EventKind::DecisionLost => (true, Event::DecisionLost),
         EventKind::RequestExpired => (false, Event::RequestExpired),
     }
 }

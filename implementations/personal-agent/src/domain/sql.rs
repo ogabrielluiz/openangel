@@ -46,6 +46,20 @@ text_sql!(Author, |value: ValueRef<'_>| value
     .ok()
     .and_then(|text| Self::try_from(text.to_owned()).ok()));
 
+impl ToSql for HoldReason {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(serde_json::to_string(self)
+            .expect("reason serializes")
+            .into())
+    }
+}
+
+impl FromSql for HoldReason {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        serde_json::from_str(value.as_str()?).map_err(|error| FromSqlError::Other(error.into()))
+    }
+}
+
 impl ToSql for Period {
     fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
         self.0.to_sql()

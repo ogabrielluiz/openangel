@@ -11,15 +11,18 @@ use serde_json::{Value, json};
 
 use super::*;
 
-async fn visit(listener: &Listener, limit: Duration) -> Visit {
+fn local(listener: &Listener) -> Arc<ModelDrafter> {
     let model = ModelDrafter::new(
         listener.endpoint().parse().unwrap(),
         "fixture-model".into(),
         None,
         DraftEffort::Low,
-    )
-    .unwrap();
-    let model = Arc::new(model);
+    );
+    Arc::new(model.unwrap())
+}
+
+async fn visit(listener: &Listener, limit: Duration) -> Visit {
+    let model = local(listener);
     let server = Server::start_checked(model.clone(), Some(model), limit).await;
     Visit::sign_in(server).await
 }

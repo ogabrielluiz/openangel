@@ -84,6 +84,9 @@ impl CompanyStore {
             let permission = company_permission(tx, id, client)?.ok_or(Failure::Denied)?;
             let received = authorize_read(&permission, proof)?;
             let status = permission.status(now);
+            if status == Status::Active && permission.waiting == Some(HoldReason::NewestLost) {
+                return Err(Failure::NewestLost);
+            }
             let answer = if status == Status::Active {
                 load_answer(tx, id)?.map(|(version, text)| ReadAnswer {
                     version,

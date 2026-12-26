@@ -217,6 +217,7 @@ enum EventView<'a> {
         mode: ModeView,
     },
     NotShared,
+    DecisionLost,
     RequestExpired,
     Read {
         version: Option<VersionNumber>,
@@ -282,6 +283,7 @@ impl<'a> From<&'a Event> for EventView<'a> {
                 mode: (*mode).into(),
             },
             Event::NotShared => Self::NotShared,
+            Event::DecisionLost => Self::DecisionLost,
             Event::RequestExpired => Self::RequestExpired,
             Event::Read {
                 version,

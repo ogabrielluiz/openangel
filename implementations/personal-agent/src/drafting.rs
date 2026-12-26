@@ -110,9 +110,10 @@ impl Drafting {
             request = latest_request;
             preview = latest.ok_or(Failure::Internal)?;
         }
+        let shown = preview.id(id);
         let state = match preview.draft.take() {
             Some(draft) => PreviewState::Ready(ReadyPreview {
-                id: preview.id(id),
+                id: shown,
                 draft,
                 sources: self.0.store.preview_sources(&preview.allowed())?,
             }),

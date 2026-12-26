@@ -24,7 +24,7 @@ fn only_a_committed_creation_changes_the_schedule() {
     use crate::ports::{RandomIds, SystemClock};
 
     let folder = tempfile::tempdir().unwrap();
-    let data = DataDir::open(folder.path(), &RandomIds).unwrap();
+    let data = DataDir::open(folder.path(), None, &RandomIds).unwrap();
     let store = Store::open(data, Arc::new(SystemClock), Arc::new(RandomIds));
     let db = Connection::open(folder.path().join("openangel.sqlite")).unwrap();
     db.execute_batch(
@@ -77,7 +77,7 @@ fn reply_expiry_is_after_now_and_within_sixty_seconds() {
 
     let now = Timestamp::from_timestamp(1_800_000_000, 0).unwrap();
     let folder = tempfile::tempdir().unwrap();
-    let data = DataDir::open(folder.path(), &RandomIds).unwrap();
+    let data = DataDir::open(folder.path(), None, &RandomIds).unwrap();
     let store = Store::open(data, Arc::new(Fixed(now)), Arc::new(RandomIds));
     let db = Connection::open(folder.path().join("openangel.sqlite")).unwrap();
     db.execute_batch(
@@ -102,7 +102,7 @@ fn reply_expiry_is_after_now_and_within_sixty_seconds() {
 #[test]
 fn cleanup_preserves_the_connection_timeout_and_reports_non_lock_errors() {
     let mut db = Connection::open_in_memory().unwrap();
-    initialize(&mut db, Database::Empty).unwrap();
+    format::STORE.create(&mut db, |_| Ok(0)).unwrap();
     db.busy_timeout(Duration::from_millis(123)).unwrap();
     db.execute_batch(
         "INSERT INTO clients VALUES ('studio', 'Studio', X'00', 'https://studio.example/return');
@@ -145,7 +145,7 @@ fn cleanup_preserves_the_connection_timeout_and_reports_non_lock_errors() {
 async fn contention_preserves_an_earlier_ordinary_deadline() {
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = Connection::open(file.path()).unwrap();
-    initialize(&mut db, Database::Empty).unwrap();
+    format::STORE.create(&mut db, |_| Ok(0)).unwrap();
     db.execute_batch(
         "INSERT INTO clients VALUES ('studio', 'Studio', X'00', 'https://studio.example/return');
          INSERT INTO requests VALUES ('r_sample', 'studio', 'Where?', 'Show a bench', 'resident', 120, 15, 1030);
