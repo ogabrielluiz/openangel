@@ -170,10 +170,22 @@ fn sample(kind: &EventKind, at: Timestamp) -> (bool, Event) {
             },
         ),
         EventKind::Revoked => (true, Event::Revoked),
+        EventKind::Replaced => (
+            true,
+            Event::Replaced {
+                by: PermissionId::parse("p_newer".into()).unwrap(),
+            },
+        ),
         EventKind::Expired => (true, Event::Expired),
         EventKind::UnreadRemoved => (true, Event::UnreadRemoved),
         EventKind::NotShared => (false, Event::NotShared),
         EventKind::DecisionLost => (true, Event::DecisionLost),
         EventKind::RequestExpired => (false, Event::RequestExpired),
+        EventKind::RequestReplaced => (
+            false,
+            Event::RequestReplaced {
+                by: RequestId::parse("r_newer".into()).unwrap(),
+            },
+        ),
     }
 }

@@ -366,7 +366,10 @@ class Trial(unittest.TestCase):
                 decide(agent, handle, share)
                 before = history(agent)
                 self.assertTrue(post(agent, token, KEYED, body) == first)
-                self.assertEqual(agent.call("/openangel/connect/" + handle)[0], 404)
+                # After a yes, this browser can go back to the company. It cannot decide again.
+                status, _, page = agent.call("/openangel/connect/" + handle)
+                self.assertEqual(status, 200 if share else 404)
+                self.assertNotIn('name="decision"', page)
                 self.assertEqual(history(agent), before)
                 self.assertEqual(len(agent.call("/owner/permissions", owner=True)[2]["permissions"]), int(share))
 

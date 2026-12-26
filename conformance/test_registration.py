@@ -66,6 +66,8 @@ class Registration(unittest.TestCase):
         self.assertIn("https://reports.example", page)
         self.assertIn(RETURN, page)
         self.assertNotIn(CHALLENGE, page)
+        # Both buttons wait for the second click of a double click.
+        self.assertEqual(page.count('btn--late" name="decision"'), 2)
         status, headers, _ = self.agent.call(
             path, form={"csrf": csrf, "registration": handle, "decision": choice}
         )

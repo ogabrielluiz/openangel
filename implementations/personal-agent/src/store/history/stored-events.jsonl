@@ -4,6 +4,7 @@
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":null,"request":"r_sample","kind":"notShared"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"decisionLost"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":null,"request":"r_sample","kind":"requestExpired"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":null,"request":"r_sample","kind":"requestReplaced","by":"r_newer"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"read","version":1,"received":1,"highestReceived":1}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"version","version":1,"text":"I like soup.","author":"person"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"setAside"}
@@ -12,6 +13,7 @@
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"heldDropped","id":"h_sample"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"heldDiscarded","id":"h_sample"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"revoked"}
+{"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"replaced","by":"p_newer"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"expired"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"unreadRemoved"}
 {"at":"2026-12-01T12:00:00Z","clientId":"bento","permission":"p_sample","request":"r_sample","kind":"version","version":2,"text":"Salad today.","author":"personalAgent"}

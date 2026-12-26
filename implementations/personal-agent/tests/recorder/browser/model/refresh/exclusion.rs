@@ -27,10 +27,6 @@ async fn combined(visit: &Visit, model: &Listener, token: &str) -> (String, Stri
     (id, path, markup)
 }
 
-async fn draft(call: &mut Call, text: &str, notes: &[i64]) {
-    reply(call, json!({"sentences":[{"text":text,"notes":notes}]})).await;
-}
-
 async fn restart(visit: &mut Visit, gateway: &Listener) {
     let model = Arc::new(
         ModelDrafter::new(
@@ -55,17 +51,6 @@ fn approve(markup: &str) -> String {
     format!("{}&decision=share&{UNSEEN}&keep=0", checked_preview(markup))
 }
 
-fn check_prompt(call: &Call, excluded: &[&str], new: &str) {
-    assert_eq!(call.body["response_format"]["json_schema"]["name"], "check");
-    assert_eq!(
-        call.body["messages"][1]["content"].as_str().unwrap(),
-        format!(
-            "Removed sentences:\n- {}\nNew sentences:\n1. {new}",
-            excluded.join("\n- ")
-        ),
-    );
-}
-
 #[tokio::test]
 async fn the_owner_can_exclude_one_source_of_a_combined_answer() {
     let model = Listener::start().await;
@@ -87,17 +72,22 @@ async fn the_owner_can_exclude_one_source_of_a_combined_answer() {
             .status(),
         403
     );
+    let without_draft = format!(
+        "csrf={}&decision=redraft&exclude=4&{UNSEEN}",
+        csrf(&original)
+    );
+    assert_eq!(visit.post(&path, &without_draft).await.status(), 403);
     assert_eq!(page(visit.get(&path).await, 200).await, original);
 
     let form = redraft(&original, "4");
     let started = visit.post(&path, &form).await;
-    assert_eq!(started.headers()[header::REFRESH], "2");
+    assert_eq!(started.headers()[header::REFRESH], OPENS_AGAIN);
     let pending = page(started, 200).await;
     assert!(!pending.contains(COMBINED));
     assert!(!pending.contains("name=\"preview\""));
     assert!(pending.contains(FALAFEL));
-    assert_eq!(visit.post(&path, &approve(&original)).await.status(), 403);
-    assert_eq!(visit.post(&path, &form).await.status(), 403);
+    out_of_date(&visit, &path, &approve(&original)).await;
+    out_of_date(&visit, &path, &form).await;
     let mut call = model.accept().await;
     assert_eq!(numbers(&call), [1, 2, 3, 5]);
     draft(&mut call, ALLOWED, &[3, 5]).await;
@@ -122,12 +112,11 @@ async fn the_owner_can_exclude_one_source_of_a_combined_answer() {
     assert!(revised.contains(&format!("<span class=\"out-0\">{ALLOWED}</span>")));
     assert!(revised.contains("name=\"mode\" value=\"current\" checked"));
     assert!(revised.contains("name=\"see-first\" value=\"yes\">"));
-    assert_eq!(visit.post(&path, &approve(&original)).await.status(), 403);
+    out_of_date(&visit, &path, &approve(&original)).await;
     let share = approve(&revised);
     let (_, permission) =
         super::super::super::choice::destination(visit.post(&path, &share).await, &id).await;
     let permission = permission.unwrap();
-    assert_eq!(visit.post(&path, &share).await.status(), 404);
     let first = visit
         .http()
         .read_with_request(&permission, &token, &id)
@@ -178,7 +167,7 @@ async fn the_owner_can_exclude_one_source_of_a_combined_answer() {
 }
 
 #[tokio::test]
-async fn a_legacy_preview_preserves_note_and_sentence_exclusions_across_restart() {
+async fn note_and_sentence_exclusions_survive_a_restart() {
     let model = Listener::start().await;
     let mut visit = visit(&model, Duration::from_secs(2)).await;
     let private = format!("<script>{}</script>\nMore text.", "x".repeat(1000));
@@ -186,30 +175,23 @@ async fn a_legacy_preview_preserves_note_and_sentence_exclusions_across_restart(
     let token = BENTO.token(visit.http()).await;
     let id = request(visit.http(), &token).await;
     let path = format!("{CONNECT}{id}");
-    let database =
-        rusqlite::Connection::open(visit.server.data.path().join("openangel.sqlite")).unwrap();
-    database
-        .execute(
-            "INSERT INTO drafts (request_id, draft) VALUES (?1, ?2)",
-            rusqlite::params![
-                id,
-                json!({"written_from":[1,2,3], "sentences":[
-                    {"text": FIRST, "notes":[1]}, {"text": SECOND, "notes":[2]}
-                ]})
-                .to_string()
-            ],
+    let (response, ()) = tokio::join!(visit.get(&path), async {
+        let mut call = model.accept().await;
+        assert_eq!(numbers(&call), [1, 2, 3]);
+        reply(
+            &mut call,
+            json!({"sentences":[{"text":FIRST,"notes":[1]}, {"text":SECOND,"notes":[2]}]}),
         )
-        .unwrap();
-    drop(database);
-    let original = page(visit.get(&path).await, 200).await;
+        .await;
+    });
+    let original = page(response, 200).await;
     assert!(original.contains(FIRST));
     assert!(original.contains(SECOND));
     assert!(original.contains("&lt;script&gt;"));
     assert!(!original.contains("<script>"));
-    model.no_call().await;
 
     let pending = visit.post(&path, &redraft(&original, "3")).await;
-    assert_eq!(pending.headers()[header::REFRESH], "2");
+    assert_eq!(pending.headers()[header::REFRESH], OPENS_AGAIN);
     let mut interrupted = model.accept().await;
     assert_eq!(numbers(&interrupted), [1]);
     add(&visit, NEXT).await;
@@ -230,7 +212,7 @@ async fn a_legacy_preview_preserves_note_and_sentence_exclusions_across_restart(
     let markup = page(response, 200).await;
     assert!(markup.contains("&lt;script&gt;"));
     assert!(!markup.contains("<script>"));
-    assert_eq!(visit.post(&path, &approve(&original)).await.status(), 403);
+    out_of_date(&visit, &path, &approve(&original)).await;
     let (_, permission) =
         super::super::super::choice::destination(visit.post(&path, &approve(&markup)).await, &id)
             .await;
@@ -275,7 +257,7 @@ async fn an_incomplete_or_failed_check_keeps_the_replacement_private_until_retry
         assert!(failed.contains(FALAFEL));
         assert!(!failed.contains(ALLOWED));
         assert!(!failed.contains("name=\"preview\""));
-        assert_eq!(visit.post(&path, &approve(&original)).await.status(), 403);
+        out_of_date(&visit, &path, &approve(&original)).await;
         assert_eq!(page(visit.get(&path).await, 200).await, failed);
         form = format!("csrf={}&decision=again", csrf(&failed));
     }
@@ -302,7 +284,7 @@ async fn excluding_every_source_has_no_model_call_or_shareable_text() {
     assert!(empty.contains("There is nothing to share."));
     assert!(!empty.contains(COMBINED));
     assert_eq!(visit.post(&path, &approve(&empty)).await.status(), 403);
-    assert_eq!(visit.post(&path, &approve(&original)).await.status(), 403);
+    out_of_date(&visit, &path, &approve(&original)).await;
     assert!(
         visit
             .http()
@@ -370,7 +352,7 @@ async fn two_permissions_refresh_from_one_change_and_revoking_one_leaves_the_oth
     let bento_token = BENTO.token(visit.http()).await;
     let (bento_request, path, original) = combined(&visit, &model, &bento_token).await;
     let pending = visit.post(&path, &redraft(&original, "4")).await;
-    assert_eq!(pending.headers()[header::REFRESH], "2");
+    assert_eq!(pending.headers()[header::REFRESH], OPENS_AGAIN);
     let mut call = model.accept().await;
     assert_eq!(numbers(&call), [1, 2, 3, 5]);
     draft(&mut call, ALLOWED, &[3, 5]).await;

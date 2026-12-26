@@ -219,6 +219,9 @@ enum EventView<'a> {
     NotShared,
     DecisionLost,
     RequestExpired,
+    RequestReplaced {
+        by: &'a str,
+    },
     Read {
         version: Option<VersionNumber>,
         received: Option<VersionNumber>,
@@ -246,6 +249,9 @@ enum EventView<'a> {
         id: &'a str,
     },
     Revoked,
+    Replaced {
+        by: &'a str,
+    },
     Expired,
     UnreadRemoved,
 }
@@ -285,6 +291,7 @@ impl<'a> From<&'a Event> for EventView<'a> {
             Event::NotShared => Self::NotShared,
             Event::DecisionLost => Self::DecisionLost,
             Event::RequestExpired => Self::RequestExpired,
+            Event::RequestReplaced { by } => Self::RequestReplaced { by: by.as_str() },
             Event::Read {
                 version,
                 received,
@@ -316,6 +323,7 @@ impl<'a> From<&'a Event> for EventView<'a> {
             Event::HeldDropped { id } => Self::HeldDropped { id },
             Event::HeldDiscarded { id } => Self::HeldDiscarded { id },
             Event::Revoked => Self::Revoked,
+            Event::Replaced { by } => Self::Replaced { by: by.as_str() },
             Event::Expired => Self::Expired,
             Event::UnreadRemoved => Self::UnreadRemoved,
         }

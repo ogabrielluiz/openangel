@@ -8,40 +8,45 @@ use super::{
 };
 use crate::current::{self, Memory};
 
-pub(super) fn end(
+pub(super) fn revoke(
     tx: &Writing<'_>,
     permission: &Permission,
-    at: Timestamp,
+    revocation: Revocation,
 ) -> rusqlite::Result<()> {
-    tx.record.ended(&permission.id, at)?;
-    end_in_store(tx, permission, at)
+    tx.record.revoked(&permission.id, &revocation)?;
+    revoke_in_store(tx, permission, revocation)
 }
 
 /// For a store that catches up with the record.
-pub(super) fn end_in_store(
+pub(super) fn revoke_in_store(
     tx: &Transaction<'_>,
     permission: &Permission,
-    at: Timestamp,
+    revocation: Revocation,
 ) -> rusqlite::Result<()> {
+    let at = revocation.at;
     tx.execute(
-        "UPDATE permissions SET revoked_at = ?1 WHERE id = ?2",
-        params![Millis(at), permission.id],
+        "UPDATE permissions SET revoked_at = ?1, replaced_by = ?2 WHERE id = ?3",
+        params![Millis(at), revocation.replaced_by, permission.id],
     )?;
     held::discard(tx, permission, at)?;
-    record(tx, permission.into(), at, &Event::Revoked)
+    record(tx, permission.into(), at, &revocation.into())
 }
 
 /// For a permission that is not in the store. A newer copy of the store can bring it back.
-pub(super) fn end_lost(tx: &Writing<'_>, id: &PermissionId, at: Timestamp) -> rusqlite::Result<()> {
-    tx.record.ended(id, at)?;
-    end_lost_in_store(tx, id, at)
+pub(super) fn revoke_lost(
+    tx: &Writing<'_>,
+    id: &PermissionId,
+    revocation: Revocation,
+) -> rusqlite::Result<()> {
+    tx.record.revoked(id, &revocation)?;
+    revoke_lost_in_store(tx, id, revocation)
 }
 
 /// For a store that catches up with the record.
-pub(super) fn end_lost_in_store(
+pub(super) fn revoke_lost_in_store(
     tx: &Writing<'_>,
     id: &PermissionId,
-    at: Timestamp,
+    revocation: Revocation,
 ) -> rusqlite::Result<()> {
     if history::says_ended(tx, id)? {
         // It went away because nobody read it in time, or this is a second press.
@@ -53,7 +58,7 @@ pub(super) fn end_lost_in_store(
         request: &request,
         permission: Some(id),
     };
-    record(tx, subject, at, &Event::Revoked)
+    record(tx, subject, revocation.at, &revocation.into())
 }
 
 fn is_aside(conn: &Connection, permission: &Permission) -> rusqlite::Result<bool> {

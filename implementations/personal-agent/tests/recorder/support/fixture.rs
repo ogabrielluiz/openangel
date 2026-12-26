@@ -70,6 +70,15 @@ impl Fixture {
         })
     }
 
+    /// Asks this question with the token of any company.
+    pub async fn request(&self, http: &Http, token: &str) -> String {
+        let body = self.ask_body(Terms::new(60, 10));
+        field(
+            &http.ask(Some(token), body).await.expect(201).body,
+            "request",
+        )
+    }
+
     pub fn share(&self, mode: Sharing) -> Value {
         json!({"decision": "share", "text": self.answer, "mode": mode})
     }

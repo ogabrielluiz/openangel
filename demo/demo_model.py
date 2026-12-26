@@ -39,7 +39,7 @@ class ScriptedModel(BaseHTTPRequestHandler):
                     return
                 choices = (SOUPS,)
             else:
-                choices = NOTES[:3]
+                choices = tuple(note for note in NOTES[:3] if note in notes)
             answer = {"sentences": [{"text": text, "notes": [notes[text]]} for text in choices]}
             if choices == NOTES[:3] and self.server.shared_note:
                 # The sentence about spice also comes from the note about noodle soups.

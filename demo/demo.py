@@ -30,18 +30,20 @@ CLEAN = "PASS: no removed sentence or spice words in any agent version or observ
 
 class Run(NamedTuple):
     """One scripted run. `waits` is the reason the text of step 4 is held, or None when the agent sends it.
-    With `goes_back`, the agent goes back to an older copy of its data after the person stops sharing."""
+    With `loses_data`, Bento loses what it holds after step 3, so the person connects again. After the stop,
+    the agent goes back to an older copy of its data."""
     says: str
     see_first: bool
     shared_note: bool
     waits: str | None
-    goes_back: bool
+    loses_data: bool
 
 
 SCRIPTED = (
     Run("each new text waits for Send. This is the default.", True, False, "unseen", False),
     Run("new texts can go out unseen, so the agent writes version 2 by itself. "
-        "After the stop, the agent goes back to an older copy.", False, False, None, True),
+        "Bento loses its data after step 3, and the agent goes back to an older copy after the stop.",
+        False, False, None, True),
     Run("new texts can go out unseen, but a kept sentence shares a note with the removed one, "
         "so the agent holds version 2.", False, True, "withoutNote", False),
 )
@@ -93,8 +95,6 @@ def connects(demo):
     rows, state, _ = demo.snapshot()
     require(state is None, "Bento saved a permission before sharing.")
     requested = next(row for row in rows if row["request"] == path.rsplit("/", 1)[-1])
-    purpose = PURPOSE[0].lower() + PURPOSE[1:]
-    say(f"1. Connect. Bento asks: {QUESTION} It is for {ACCOUNT}, to {purpose}.")
     return path, requested
 
 
@@ -164,6 +164,26 @@ def share(demo, path, page, kept, see_first):
     _, headers, _ = demo.browser.fetch(destination, 303, headers={"Sec-Fetch-Site": "cross-site"})
     require(headers["Location"] == "/settings", "Bento did not return to its settings page.")
     return query["permission"][0]
+
+
+def connects_again(demo, older, expected, see_first):
+    demo.lose_bento_data()
+    path, requested = connects(demo)
+    page, draft = first_draft(demo, path, requested)
+    visible = page_text(page)
+    require(f'<a href="/permissions/{older}">' in page and "If you share this one, that one ends." in visible,
+            "The connection screen did not name the older permission.")
+    require(demo.removed in visible and " ".join(draft.sentences.values()) == expected,
+            "The new draft did not leave out what the person had removed.")
+    say("   Bento lost its data and asks again. The new draft already leaves out the spice sentence.")
+    permission = share(demo, path, page, draft.kept, see_first)
+    replaced = by_kind(demo.snapshot()[0], "replaced", older)
+    require([row["by"] for row in replaced] == [permission], "The yes did not end the older permission.")
+    require("Replaced on" in page_text(demo.agent_page(f"/permissions/{older}")),
+            "The older permission's page did not say that it was replaced.")
+    bento_holds(demo, permission, 1, expected)
+    say("   Shared again. The yes ended the older permission.")
+    return permission
 
 
 def bento_holds(demo, permission, version, expected):
@@ -290,7 +310,7 @@ def refresh(demo, permission, path, scripted, run):
         require(result["version"] == 2 and result["author"] == "personalAgent",
                 "The agent did not write version 2 by itself.")
         say(f"   Version 2 by the personal agent. {result['text']}")
-    bento_holds(demo, permission, 1, next(row["text"] for row in rows if row["kind"] == "version"))
+    bento_holds(demo, permission, 1, by_kind(rows, "version", permission)[0]["text"])
     demo.move(DAY)
     bento_holds(demo, permission, 2, result["text"])
     say("   Bento read version 2. " + pick(demo, (SOUP,) if scripted else SOUP_DISHES))
@@ -323,8 +343,8 @@ def remove_stays_out(demo, permission, path, previous, scripted):
     bento_holds(demo, permission, 2, previous["text"])
 
 
-def disconnect(demo, permission, path, goes_back):
-    copy = demo.copy_agent() if goes_back else None
+def disconnect(demo, permission, path, loses_data):
+    copy = demo.copy_agent() if loses_data else None
     demo.agent_form(path + "/stop", demo.agent_page(path), {})
     if copy:
         demo.restore_agent(copy)
@@ -348,10 +368,14 @@ def disconnect(demo, permission, path, goes_back):
 
 def play(demo, run, *, scripted):
     path, requested = connects(demo)
+    purpose = PURPOSE[0].lower() + PURPOSE[1:]
+    say(f"1. Connect. Bento asks: {QUESTION} It is for {ACCOUNT}, to {purpose}.")
     page, kept, expected = preview(demo, path, requested)
     permission = share(demo, path, page, kept, run.see_first)
     bento_holds(demo, permission, 1, expected)
     say(f"3. Kept current and shared. {expected} " + pick(demo, (CURRY,) if scripted else ()))
+    if run.loses_data:
+        permission = connects_again(demo, permission, expected, run.see_first)
     path = f"/permissions/{permission}"
     choice = ("You see each new text before Bento can read it." if run.see_first
               else "Bento can read a new text before you have seen it.")
@@ -359,7 +383,7 @@ def play(demo, run, *, scripted):
     say(f"   The agent's page says: {choice}")
     current = refresh(demo, permission, path, scripted, run)
     remove_stays_out(demo, permission, path, current, scripted)
-    disconnect(demo, permission, path, run.goes_back)
+    disconnect(demo, permission, path, run.loses_data)
     demo.snapshot()
 
 

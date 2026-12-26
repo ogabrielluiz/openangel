@@ -145,13 +145,14 @@ async fn browser_responses_match_start() {
 
     let mut paths = Vec::new();
     for mode in ["current", "once"] {
-        let (id, path, checked) = if mode == "current" {
-            (id.clone(), path.clone(), checked.clone())
+        let (token, id, path, checked) = if mode == "current" {
+            (token.clone(), id.clone(), path.clone(), checked.clone())
         } else {
-            let id = request(http, &token).await;
+            let token = TIFFIN.token(http).await;
+            let id = TIFFIN.request(http, &token).await;
             let path = format!("{CONNECT}{id}");
             let markup = page(visit.get(&path).await, 200).await;
-            (id, path, checked_preview(&markup))
+            (token, id, path, checked_preview(&markup))
         };
         let reply = visit
             .post(

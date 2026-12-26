@@ -38,7 +38,7 @@ impl Sentence {
     }
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) struct Exclusion {
     pub(crate) text: String,
     pub(crate) notes: NoteIds,
@@ -48,6 +48,16 @@ impl Exclusion {
     pub(crate) fn as_str(&self) -> &str {
         &self.text
     }
+
+    pub(crate) fn id(&self) -> String {
+        digest(self)
+    }
+}
+
+/// A short name for exactly this value.
+fn digest(value: &impl Serialize) -> String {
+    let contents = Sha256::digest(serde_json::to_vec(value).expect("value serializes"));
+    URL_SAFE_NO_PAD.encode(&contents[..12])
 }
 
 #[derive(Deserialize, Serialize)]
@@ -60,11 +70,34 @@ pub(crate) struct Preview {
 }
 
 impl Preview {
+    /// A preview with no draft yet. What the person removed before stays out of it.
+    pub(crate) fn new(inputs: NoteIds, exclusions: Vec<Exclusion>) -> Self {
+        let mut preview = Self {
+            revision: 0,
+            inputs,
+            exclusions,
+            mode: Sharing::ShareOnce,
+            draft: None,
+        };
+        preview.drop_draft();
+        preview
+    }
+
     /// Names exactly what the page shows. After a restore the same revision can hold another text.
     pub(crate) fn id(&self, request: &RequestId) -> String {
-        let contents = Sha256::digest(serde_json::to_vec(self).expect("preview serializes"));
-        let digest = URL_SAFE_NO_PAD.encode(&contents[..12]);
-        format!("{}.{}.{digest}", request.as_str(), self.revision)
+        format!("{}.{}.{}", request.as_str(), self.revision, digest(self))
+    }
+
+    /// Asks for another draft.
+    pub(crate) fn restart(&mut self) {
+        self.revision += 1;
+        self.drop_draft();
+    }
+
+    /// Without a draft, the agent writes one. It has nothing to say if every note is taken out.
+    fn drop_draft(&mut self) {
+        let nothing_left = !self.inputs.is_empty() && self.allowed().is_empty();
+        self.draft = nothing_left.then(Draft::empty);
     }
 
     pub(crate) fn allowed(&self) -> NoteIds {
@@ -72,6 +105,23 @@ impl Preview {
             .difference(&taken_out(&self.exclusions))
             .copied()
             .collect()
+    }
+}
+
+/// What the person approved on the decision screen.
+#[derive(Serialize)]
+pub(crate) struct Approved<'a> {
+    pub(crate) preview: &'a str,
+    /// The older permission that the page named.
+    pub(crate) replaces: Option<&'a str>,
+    pub(crate) kept: &'a BTreeSet<usize>,
+    pub(crate) mode: Sharing,
+}
+
+impl Approved<'_> {
+    /// Names exactly this form. A browser sends the same one again when the person presses twice.
+    pub(crate) fn id(&self) -> String {
+        digest(self)
     }
 }
 

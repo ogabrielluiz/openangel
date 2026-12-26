@@ -68,7 +68,7 @@ pub(crate) fn check_files(
     let has_that_change: bool = record
         .query_row(
             "SELECT EXISTS (
-                 SELECT 1 FROM (SELECT * FROM about UNION ALL SELECT * FROM earlier_starts)
+                 SELECT 1 FROM (SELECT start, change FROM about UNION ALL SELECT * FROM earlier_starts)
                  WHERE start = ?1 AND change >= ?2) AS has_it",
             params![start, change],
             |row| stored(row, "has_it"),
@@ -87,7 +87,10 @@ pub(crate) fn prepare_files(files: &mut Files) -> Result<(), Refusal> {
     // The record comes first, because a store without one is refused.
     if found == Found::Nothing {
         RECORD.create(&mut files.record, |tx| {
-            tx.execute("INSERT INTO about (start, change) VALUES (?1, 0)", [start])
+            tx.execute(
+                "INSERT INTO about (start, change, last_note) VALUES (?1, 0, 0)",
+                [&start],
+            )
         })?;
     } else {
         let tx = files.record.transaction()?;
@@ -95,15 +98,15 @@ pub(crate) fn prepare_files(files: &mut Files) -> Result<(), Refusal> {
             "INSERT INTO earlier_starts SELECT start, change FROM about",
             [],
         )?;
-        tx.execute("UPDATE about SET start = ?1", [start])?;
+        tx.execute("UPDATE about SET start = ?1", [&start])?;
         tx.commit()?;
     }
     if found != Found::Both {
-        let last = last_change(&files.record, "about")?;
+        // A new store knows no change yet, so beside an older record it has to catch up.
         STORE.create(&mut files.store, |tx| {
             tx.execute(
-                "INSERT INTO known_record (start, change) VALUES (?1, ?2)",
-                last,
+                "INSERT INTO known_record (start, change) VALUES (?1, 0)",
+                [&start],
             )
         })?;
     }

@@ -1,6 +1,8 @@
 use crate::{
     domain::HoldReason,
-    domain::{Period, Permission, PermissionState, PrivateNote, Timestamp, VersionNumber},
+    domain::{
+        Period, Permission, PermissionId, PermissionState, PrivateNote, Timestamp, VersionNumber,
+    },
     store::{HeldText, PermissionFacts, ReadRecord, Standing},
 };
 
@@ -14,12 +16,15 @@ pub(crate) const ALREADY_SENT: &str =
     "You are sharing that text now. To take it back, stop sharing.";
 pub(crate) const NOT_SAVED: &str =
     "That text was not sent, because your agent could not save your choice.";
+pub(crate) const NOTHING_STOPPED: &str = "Nothing was stopped, because this one had already ended. To stop sharing, open your newer answer and stop it there.";
+const SEE_NEWER: &str = "See your newer answer to this question";
 
 fn title(state: PermissionState, lasts: Period, zone: ScreenZone) -> String {
     match state {
         PermissionState::KeepingCurrent => format!("Keeping current every {}", period_words(lasts)),
         PermissionState::SharedOnce(at) => format!("Shared once until {}", zone.date(at)),
         PermissionState::Stopped(_) => "You stopped sharing".into(),
+        PermissionState::Replaced(at) => format!("Replaced on {}", zone.date(at)),
         PermissionState::Ended(at) => format!("Ended on {}", zone.date(at)),
     }
 }
@@ -144,22 +149,27 @@ pub(crate) fn render(
         PermissionState::KeepingCurrent | PermissionState::SharedOnce(_) => {
             (Panels::holding(data, company, zone), stop(permission, csrf))
         }
-        PermissionState::Stopped(at) => (
-            Panels::empty(format!(
-                "You stopped on {}. {} had to stop using the answer within {}.",
+        PermissionState::Stopped(at) => {
+            let note = format!(
+                "You stopped on {}. {company} had to stop using the answer within {}.",
                 zone.time(at),
-                request.company.name.as_str(),
                 period_words(details.terms.stop_within),
-            )),
-            Markup::default(),
-        ),
-        PermissionState::Ended(_) => (
-            Panels::empty(format!(
-                "This was shared once, for {}.",
-                period_words(details.terms.lasts)
-            )),
-            Markup::default(),
-        ),
+            );
+            (Panels::ended(data, note), Markup::default())
+        }
+        PermissionState::Replaced(at) => {
+            let note = format!(
+                "You shared an answer to this question again on {}, so this one ended. {company} had to stop using it within {}.",
+                zone.time(at),
+                period_words(details.terms.stop_within),
+            );
+            (Panels::ended(data, note), Markup::default())
+        }
+        PermissionState::Ended(_) => {
+            let lasts = period_words(details.terms.lasts);
+            let note = format!("This was shared once, for {lasts}.");
+            (Panels::ended(data, note), Markup::default())
+        }
     };
     let Panels {
         out,
@@ -236,8 +246,12 @@ pub(crate) fn render(
 }
 
 /// What came of a press, when there is no permission page to say it on.
-pub(crate) fn outcome(line: &str, csrf: &str) -> Markup {
-    let link = ("/", "See what you share");
+pub(crate) fn outcome(line: &str, newer: Option<&PermissionId>, csrf: &str) -> Markup {
+    let newer = newer.map(|id| format!("/permissions/{}", id.as_str()));
+    let link = match &newer {
+        Some(path) => (path.as_str(), SEE_NEWER),
+        None => ("/", "See what you share"),
+    };
     message(line, line, Some(link), Some(csrf))
 }
 
@@ -275,6 +289,23 @@ impl Panels {
                 "Only this can be sent"
             },
             note: Markup::default(),
+        }
+    }
+
+    /// The company can still read another answer, if the person shared one after this.
+    fn ended(data: &PermissionFacts, note: String) -> Self {
+        let empty = Self::empty(note);
+        let Some(newer) = &data.newer else {
+            return empty;
+        };
+        Self {
+            out: markup!(
+                r#"<p class="out"><a href="/permissions/{id}">{label}</a></p>"#,
+                id = newer.id.as_str(),
+                label = SEE_NEWER
+            ),
+            gate: "This one ended",
+            ..empty
         }
     }
 
@@ -323,7 +354,7 @@ fn stop(permission: &Permission, csrf: &str) -> Markup {
 
   <section class="decide">
     <p class="terms">{terms}</p>
-    <form class="buttons" method="post" action="/permissions/{id}/stop"><input type="hidden" name="csrf" value="{csrf}"><button class="btn btn--go">Stop sharing</button></form>
+    <form class="buttons" method="post" action="/permissions/{id}/stop"><input type="hidden" name="csrf" value="{csrf}"><button class="btn btn--go btn--late">Stop sharing</button></form>
   </section>"#,
         terms,
         id,

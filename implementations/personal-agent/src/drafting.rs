@@ -8,7 +8,7 @@ use tokio::{sync::watch, task::JoinHandle, time::timeout};
 
 use crate::{
     current::Check,
-    domain::{Draft, Exclusion, Preview, Request, RequestId, Sharing},
+    domain::{Draft, Exclusion, Permission, Preview, Request, RequestId, Sharing},
     model_owner::{Model, ModelFailure},
     ports::DraftNote,
     store::{Failure, Result, Store},
@@ -39,6 +39,8 @@ impl Drop for Work {
 
 pub(crate) struct PreviewPage {
     pub(crate) request: Request,
+    /// The permission that a yes replaces.
+    pub(crate) older: Option<Permission>,
     pub(crate) state: PreviewState,
     pub(crate) mode: Sharing,
     pub(crate) exclusions: Vec<Exclusion>,
@@ -121,6 +123,7 @@ impl Drafting {
             None => PreviewState::Writing,
         };
         Ok(PreviewPage {
+            older: self.0.store.older_permission(&request)?,
             request,
             state,
             mode: preview.mode,

@@ -38,11 +38,11 @@ async fn a_queued_page_goes_ahead_of_an_unstarted_background_draft() {
     let token = BENTO.token(visit.http()).await;
     let (id, request_id) = share(&visit, &model, &token).await;
     due(&visit, &id, &request_id, &token).await;
-    let page_path = format!("{CONNECT}{}", request(visit.http(), &token).await);
+    let page_path = format!("{CONNECT}{}", TIFFIN.request(visit.http(), &token).await);
     writing(&visit, &page_path).await;
     let mut blocking = model.accept().await;
     add(&visit, LATER).await;
-    let next_page = format!("{CONNECT}{}", request(visit.http(), &token).await);
+    let next_page = format!("{CONNECT}{}", TIFFIN.request(visit.http(), &token).await);
     writing(&visit, &next_page).await;
     blocking.reply(&[FIRST]).await;
     let mut foreground = model.accept().await;

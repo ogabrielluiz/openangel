@@ -1,24 +1,37 @@
+use std::borrow::Cow;
+
 use axum::{
     Json,
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 
-use crate::{store::Failure, wire::Problem};
+use crate::{domain::PermissionId, store::Failure, wire::Problem};
 
 pub(super) struct ProblemError {
     status: StatusCode,
-    detail: &'static str,
+    detail: Cow<'static, str>,
     challenge: Option<&'static str>,
 }
 
 impl ProblemError {
-    pub(super) fn generic(status: StatusCode, detail: &'static str) -> Self {
+    pub(super) fn generic(status: StatusCode, detail: impl Into<Cow<'static, str>>) -> Self {
         Self {
             status,
-            detail,
+            detail: detail.into(),
             challenge: None,
         }
+    }
+
+    /// Rule 7: the person learns that this one had ended, and where the sharing goes on.
+    pub(super) fn nothing_stopped(newer: &PermissionId) -> Self {
+        let newer = newer.as_str();
+        Self::generic(
+            StatusCode::CONFLICT,
+            format!(
+                "Nothing was stopped, because this permission had already ended. The newer permission {newer} for the same question goes on."
+            ),
+        )
     }
 
     pub(super) fn request_unavailable() -> Self {
@@ -32,7 +45,7 @@ impl ProblemError {
     pub(super) fn missing_token() -> Self {
         Self {
             status: StatusCode::UNAUTHORIZED,
-            detail: "A valid bearer token is required.",
+            detail: "A valid bearer token is required.".into(),
             challenge: Some("Bearer"),
         }
     }
@@ -83,7 +96,7 @@ impl IntoResponse for ProblemError {
             kind: "about:blank",
             title: self.status.canonical_reason().unwrap_or("Request failed"),
             status: self.status.as_u16(),
-            detail: self.detail,
+            detail: &self.detail,
         };
         let mut response = (
             self.status,

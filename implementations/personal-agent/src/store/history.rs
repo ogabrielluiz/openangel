@@ -40,6 +40,7 @@ events! {
     NotShared => "notShared",
     DecisionLost => "decisionLost",
     RequestExpired => "requestExpired",
+    RequestReplaced => "requestReplaced" { by: RequestId },
     Read => "read" {
         version: Option<VersionNumber>,
         received: Option<VersionNumber>,
@@ -60,8 +61,17 @@ events! {
     HeldDropped => "heldDropped" { id: String },
     HeldDiscarded => "heldDiscarded" { id: String },
     Revoked => "revoked",
+    Replaced => "replaced" { by: PermissionId },
     Expired => "expired",
     UnreadRemoved => "unreadRemoved",
+}
+
+impl From<Revocation> for Event {
+    fn from(revocation: Revocation) -> Self {
+        revocation
+            .replaced_by
+            .map_or(Self::Revoked, |by| Self::Replaced { by })
+    }
 }
 
 pub(super) struct Subject<'a> {
@@ -214,6 +224,7 @@ fn last_at(
 pub(super) fn says_ended(conn: &Connection, id: &PermissionId) -> rusqlite::Result<bool> {
     for end in [
         EventKind::Revoked,
+        EventKind::Replaced,
         EventKind::Expired,
         EventKind::UnreadRemoved,
     ] {

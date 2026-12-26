@@ -9,7 +9,10 @@ use crate::{
     model::LINE_BREAKS,
     screens::{
         self,
-        permission::{ALREADY_SENT, NO_LONGER_WAITING, NOT_SAVED, STAYS_OUT, STOPPED, outcome},
+        permission::{
+            ALREADY_SENT, NO_LONGER_WAITING, NOT_SAVED, NOTHING_STOPPED, STAYS_OUT, STOPPED,
+            outcome,
+        },
     },
     store::{self, Failure, HeldDecision, HeldOutcome, Session, StopOutcome},
 };
@@ -82,14 +85,31 @@ pub(super) async fn stop(
     ): FormPath<PermissionId>,
 ) -> Result<Response> {
     match browser.store.revoke(&change, &id) {
-        Ok(StopOutcome::Ended) => {
-            Ok(Redirect::to(&format!("/permissions/{}", id.as_str())).into_response())
-        }
-        Ok(StopOutcome::EndedInRecord) => {
-            Ok(html(StatusCode::OK, outcome(STOPPED, session.csrf())))
+        Ok(StopOutcome::Ended) => Ok(back_to(&id)),
+        Ok(StopOutcome::EndedInRecord) => told(&browser, &session, &id, STOPPED, None),
+        Ok(StopOutcome::NewerGoesOn(newer)) => {
+            told(&browser, &session, &id, NOTHING_STOPPED, Some(&newer))
         }
         Err(Failure::Denied) => Ok(missing(session.csrf())),
         Err(error) => Err(error.into()),
+    }
+}
+
+fn back_to(id: &PermissionId) -> Response {
+    Redirect::to(&format!("/permissions/{}", id.as_str())).into_response()
+}
+
+/// Says what came of a press on the page of the permission, or alone if the store does not have it.
+fn told(
+    browser: &Browser,
+    session: &Session,
+    id: &PermissionId,
+    notice: &str,
+    newer: Option<&PermissionId>,
+) -> Result<Response> {
+    match permission_page(browser, session, id, Some(notice)) {
+        Err(Failure::Denied) => Ok(html(StatusCode::OK, outcome(notice, newer, session.csrf()))),
+        page => Ok(page?),
     }
 }
 
@@ -125,11 +145,9 @@ pub(super) async fn held(
     };
     let decision = decision.ok_or(BrowserError::Refused)?;
     let sending = matches!(decision, HeldDecision::Send(_));
-    let alone = |status, line| Ok(html(status, outcome(line, session.csrf())));
+    let alone = |status, line| Ok(html(status, outcome(line, None, session.csrf())));
     let notice = match browser.store.decide_held(&change, &id, decision) {
-        Ok(HeldOutcome::Done) => {
-            return Ok(Redirect::to(&format!("/permissions/{}", id.as_str())).into_response());
-        }
+        Ok(HeldOutcome::Done) => return Ok(back_to(&id)),
         Ok(HeldOutcome::NotSent) => NO_LONGER_WAITING,
         Ok(HeldOutcome::StaysOut) => STAYS_OUT,
         Ok(HeldOutcome::AlreadySent) => ALREADY_SENT,
@@ -139,10 +157,5 @@ pub(super) async fn held(
         Err(_) if sending => return alone(StatusCode::INTERNAL_SERVER_ERROR, NOT_SAVED),
         Err(error) => return Err(error.into()),
     };
-    match permission_page(&browser, &session, &id, Some(notice)) {
-        Ok(page) => Ok(page),
-        // The store has lost the permission, and the record has the refusal.
-        Err(Failure::Denied) => alone(StatusCode::OK, notice),
-        Err(error) => Err(error.into()),
-    }
+    told(&browser, &session, &id, notice, None)
 }

@@ -1,0 +1,35 @@
+200
+cache-control: no-store
+content-length: 972
+content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+content-type: text/html; charset=utf-8
+cross-origin-opener-policy: same-origin
+cross-origin-resource-policy: same-origin
+referrer-policy: no-referrer
+x-content-type-options: nosniff
+x-frame-options: DENY
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>You already shared an answer with Bento</title>
+<link rel="stylesheet" href="/screen.css">
+</head>
+<body>
+<header class="bar"><a href="/">OpenAngel</a><form method="post" action="/sign-out"><input type="hidden" name="csrf" value="AAAAAAAAAAQ"><button>Sign out</button></form></header>
+<main>
+<div class="page">
+  <div class="column">
+    <h1 class="status">You already shared an answer with Bento</h1>
+    <p>Bento has not read it yet. To finish, go back to Bento. To take the answer back, open what you shared and stop it there.</p>
+    <div class="buttons">
+      <a class="btn btn--go" href="https://bento.example/agent/return?request=r_AAAAAAAAAAk&amp;permission=p_AAAAAAAAAAo">Go back to Bento</a>
+      <a class="btn" href="/permissions/p_AAAAAAAAAAo">See what you shared</a>
+    </div>
+  </div>
+</div>
+</main>
+</body>
+</html>

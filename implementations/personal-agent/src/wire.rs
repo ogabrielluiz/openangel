@@ -86,10 +86,10 @@ pub(crate) struct TokenProblem {
 }
 
 #[derive(Serialize)]
-pub(crate) struct Problem {
+pub(crate) struct Problem<'a> {
     #[serde(rename = "type")]
     pub(crate) kind: &'static str,
     pub(crate) title: &'static str,
     pub(crate) status: u16,
-    pub(crate) detail: &'static str,
+    pub(crate) detail: &'a str,
 }

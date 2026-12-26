@@ -42,7 +42,7 @@ No message changes, so agents of draft 7 and this change work together in both d
 
 ## Privacy and recovery
 
-The record in the sample agent holds ids, version numbers, times and the texts that the person refused. It holds no question, account, note or shared answer. A refused text can say something private, so the record needs the same protection as the data.
+The record in the sample agent holds ids, version numbers, times and the texts that the person refused. For [proposal 0014](0014-a-new-yes-replaces-the-older-permission.md) it also holds the company, account, question and purpose of each permission, and what the person left out of the answer. That can be the text of a note, and a refused text can say something private too. The record needs the same protection as the data.
 
 The record helps only if it stays when the data goes back. If a whole machine is restored, both go back together, and the personal agent cannot tell. The operator has to keep the record elsewhere.
 

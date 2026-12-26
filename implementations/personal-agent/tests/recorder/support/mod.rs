@@ -121,12 +121,22 @@ impl Server {
         limit: Duration,
         test_actions: bool,
     ) -> Self {
+        let server = Self::start_without_notes(drafter, checker, limit, test_actions).await;
+        seed_private_notes(&server.http).await;
+        server
+    }
+
+    pub async fn start_without_notes(
+        drafter: Arc<dyn Drafter>,
+        checker: Option<Arc<dyn Checker>>,
+        limit: Duration,
+        test_actions: bool,
+    ) -> Self {
         let data = scratch();
         let clock = Arc::new(ManualClock::new());
         let ids = Arc::new(SeededIds::default());
         let (http, task, shutdown) =
             Self::serve(&data, &clock, &ids, drafter, checker, limit, test_actions).await;
-        seed_private_notes(&http).await;
         Self {
             data,
             clock,
@@ -523,14 +533,7 @@ pub fn time(value: &Value) -> DateTime<Utc> {
 }
 
 pub async fn request(http: &Http, token: &str) -> String {
-    field(
-        &http
-            .ask(Some(token), BENTO.ask_body(Terms::new(60, 10)))
-            .await
-            .expect(201)
-            .body,
-        "request",
-    )
+    BENTO.request(http, token).await
 }
 
 pub fn same_problem(reply: Exchange, expected: &Exchange) {

@@ -63,18 +63,31 @@ class LocalAgent:
             raise AssertionError(f"approval page returned {status}")
         return target.path, html, re.search('name="csrf" value="([^"]+)"', html)[1]
 
-    def preview(self, url):
+    def find(self, url, pattern, missing):
         until = time.monotonic() + 5
         while True:
             path, page, csrf = self.page(url)
             if not path.startswith("/openangel/connect/"):
                 raise AssertionError("Expected a separate permission question")
-            preview = re.search(r'name="preview" value="([^"]+)"', page)
-            if preview:
-                return path, page, csrf, preview[1]
+            found = re.search(pattern, page)
+            if found:
+                return path, page, csrf, found
             if time.monotonic() >= until:
-                raise AssertionError("No preview arrived")
+                raise AssertionError(missing)
             time.sleep(0.025)
+
+    def preview(self, url):
+        path, page, csrf, preview = self.find(url, r'name="preview" value="([^"]+)"', "No preview arrived")
+        return path, page, csrf, preview[1]
+
+    def put_back(self, url, removed):
+        """A draft from a file cannot leave out what the last answer left out."""
+        path, _, csrf, button = self.find(url, r'name="put-back" value="([^"]+)" aria-label="Put back: ([^"]+)"',
+                                          "A removed sentence came back by itself")
+        form = {"csrf": csrf, "mode": "once", "put-back": button[1]}
+        status, _, _ = self.call(path, form=form, headers={"Sec-Fetch-Site": "same-origin"})
+        if status != 200 or button[2] != removed:
+            raise AssertionError("Could not put the removed sentence back")
 
     def move(self, seconds):
         (self.root / "offset").write_text(str(seconds))

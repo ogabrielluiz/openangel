@@ -177,7 +177,7 @@ async fn decide(
     if let Some(code) = code {
         destination.query_pairs_mut().append_pair("code", &code);
     }
-    connect::completed(Ok(destination), &name, &form.session)
+    Ok(connect::go_back(&name, &destination, &form.session))
 }
 
 #[derive(Deserialize)]

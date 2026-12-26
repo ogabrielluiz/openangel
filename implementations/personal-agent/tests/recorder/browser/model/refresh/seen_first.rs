@@ -141,6 +141,7 @@ enum Change {
     Refused,
     Replaced,
     TakenBack,
+    SharedAgain,
 }
 
 #[tokio::test]
@@ -152,6 +153,7 @@ async fn sending_a_text_that_no_longer_waits_says_so_and_sends_nothing() {
         Change::Refused,
         Change::Replaced,
         Change::TakenBack,
+        Change::SharedAgain,
     ] {
         let model = Listener::start().await;
         let (visit, token, id) = start_seen_first(&model).await;
@@ -202,6 +204,12 @@ async fn sending_a_text_that_no_longer_waits_says_so_and_sends_nothing() {
                 decide(&visit, &path, &old, "send").await;
                 let aside = visit.http().owner(Method::DELETE, &answer, Value::Null);
                 aside.await.expect(204);
+                Value::Null
+            }
+            Change::SharedAgain => {
+                let request = request(visit.http(), &token).await;
+                let yes = BENTO.share(Sharing::ShareOnce);
+                visit.http().decide(&request, yes).await.expect(200);
                 Value::Null
             }
         };

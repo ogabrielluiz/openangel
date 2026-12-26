@@ -3,7 +3,7 @@ pub(crate) use answer::HoldReason;
 
 mod default_ignorable;
 mod draft;
-pub(crate) use draft::{Draft, Exclusion, NoteIds, Preview, RefusedTexts, taken_out};
+pub(crate) use draft::{Approved, Draft, Exclusion, NoteIds, Preview, RefusedTexts, taken_out};
 mod request;
 mod sql;
 
@@ -233,7 +233,15 @@ pub(crate) struct Permission {
     /// Why a text waits for the person, if one does.
     pub(crate) waiting: Option<HoldReason>,
     pub(crate) expired_at: Option<Timestamp>,
-    pub(crate) revoked_at: Option<Timestamp>,
+    pub(crate) revocation: Option<Revocation>,
+}
+
+/// How a permission ended before its time.
+#[derive(Clone)]
+pub(crate) struct Revocation {
+    pub(crate) at: Timestamp,
+    /// The permission that a new yes put in its place. Without one, the person stopped sharing.
+    pub(crate) replaced_by: Option<PermissionId>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -249,13 +257,17 @@ pub(crate) enum PermissionState {
     KeepingCurrent,
     SharedOnce(Timestamp),
     Stopped(Timestamp),
+    Replaced(Timestamp),
     Ended(Timestamp),
 }
 
 impl Permission {
     pub(crate) fn state(&self, now: Timestamp) -> PermissionState {
-        match (self.revoked_at, self.ask_by) {
-            (Some(at), _) => PermissionState::Stopped(at),
+        match (&self.revocation, self.ask_by) {
+            (Some(revocation), _) if revocation.replaced_by.is_some() => {
+                PermissionState::Replaced(revocation.at)
+            }
+            (Some(revocation), _) => PermissionState::Stopped(revocation.at),
             (None, Some(at)) if self.expired_at.is_some() || now >= at => {
                 PermissionState::Ended(at)
             }
@@ -266,7 +278,7 @@ impl Permission {
 
     pub(crate) fn status(&self, now: Timestamp) -> Status {
         match self.state(now) {
-            PermissionState::Stopped(_) => Status::Revoked,
+            PermissionState::Stopped(_) | PermissionState::Replaced(_) => Status::Revoked,
             PermissionState::Ended(_) => Status::Expired,
             PermissionState::KeepingCurrent | PermissionState::SharedOnce(_) => Status::Active,
         }

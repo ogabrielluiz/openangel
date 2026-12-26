@@ -163,6 +163,8 @@ def decide(agent, url, *, register=False, approve=True):
         first = re.search(r'name="keep" value="(\d+)"', html)
         form = {"csrf": csrf, "preview": preview, "keep": first[1],
                 "mode": "current", "decision": "share" if approve else "none"}
+        if older := re.search(r'name="replaces" value="([^"]+)"', html):
+            form["replaces"] = older[1]
     status, headers, _ = agent.call(path, form=form, headers={"Sec-Fetch-Site": "same-origin"})
     require(status == 200 and headers.get("Refresh", "").startswith("0; url="), "Owner decision failed.")
     return headers["Refresh"][7:]
@@ -227,6 +229,29 @@ def exercise(folder, programs, language, agent):
         snapshot = json.loads((data / "facts.json").read_bytes())["permission"]
         require(snapshot["state"] == "revoked" and snapshot["received"] == 3, "Lost the final receipt.")
     print(f"PASS {language} to {other} and back, recovery, update, clearance, resumption and terminal restart")
+    replaced(folder, programs, language, other, agent, data, port)
+
+
+def replaced(folder, programs, language, other, agent, registered, port):
+    """Two copies of one app connect. The first one learns that the second yes ended its permission."""
+    copies = [(programs[name], folder / f"{language}-copy-{name}") for name in (language, other)]
+    for program, data in copies:
+        data.mkdir(mode=0o700)
+        shutil.copy(registered / "client.json", data)
+        with room(folder, program, agent.origin, data, port) as app:
+            app.check("none")
+            question = app.start()
+            agent.put_back(question, OMITTED)
+            app.call(decide(agent, question), status=303)
+            app.check("active", expected=INITIAL)
+    program, data = copies[0]
+    with room(folder, program, agent.origin, data, port) as app:
+        app.check("expired")
+        app.check("revoked", sync=True)
+        no_copy(data)
+    states = [row["status"] for row in agent.call("/owner/permissions", owner=True)[2]["permissions"]]
+    require(states.count("active") == 1, "The second yes left the older permission active.")
+    print(f"PASS {language} deleted its answer after a second yes, given to a {other} copy of the app")
 
 
 @contextmanager

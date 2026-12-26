@@ -1,6 +1,7 @@
 //! Rule 15: a restore of the store does not undo a stop or a removal.
 //!
 //! The record keeps what the person decided, in a file that a restore of the store leaves alone.
+//! It is also where a new yes finds what it replaces and what stays out of it (rules 5 and 6).
 //! Each change goes to the record first. A store that is behind the record catches up before
 //! anything is read from it, so every answer comes from both.
 
@@ -10,8 +11,8 @@ use super::{
     engine::Writing,
     format::last_change,
     provenance::Position,
-    requests::{end_request, open_requests},
-    rows::{Millis, json, load_permission, stored},
+    requests::{carry_removals, end_request, open_requests},
+    rows::{Millis, json, load_permission, revocation, stored},
     *,
 };
 use crate::{current::Memory, data_dir::Files};
@@ -19,13 +20,22 @@ use crate::{current::Memory, data_dir::Files};
 /// The record's side of a change. The engine commits it before the store's side.
 pub(super) struct Record<'a>(Transaction<'a>);
 
+/// What the last yes to a question says about the next one.
+#[derive(Default)]
+pub(super) struct LastYes {
+    /// The number of the yes in the record.
+    change: i64,
+    pub(super) removed: Vec<Exclusion>,
+    pub(super) refused: RefusedTexts,
+}
+
 /// What the record says about one permission.
 struct Kept {
     id: PermissionId,
     refused: RefusedTexts,
     highest_version: VersionNumber,
     aside: Option<Aside>,
-    ended_at: Option<Timestamp>,
+    revocation: Option<Revocation>,
 }
 
 /// The person set the answer aside. They can do that again to take away a text that waits.
@@ -54,20 +64,84 @@ impl<'a> Record<'a> {
         Ok(())
     }
 
-    pub(super) fn not_shared(&self, request: &RequestId) -> rusqlite::Result<()> {
-        self.write("INSERT INTO decisions (request_id) VALUES (?1)", [request])
+    fn decided(
+        &self,
+        request: &RequestId,
+        permission: Option<&PermissionId>,
+    ) -> rusqlite::Result<()> {
+        self.write(
+            "INSERT INTO decisions (request_id, change, permission_id)
+             VALUES (?1, (SELECT change FROM about), ?2)",
+            params![request, permission],
+        )
     }
 
-    pub(super) fn shared(&self, request: &Request, id: &PermissionId) -> rusqlite::Result<()> {
+    /// The request is over and has no permission.
+    pub(super) fn not_shared(&self, request: &RequestId) -> rusqlite::Result<()> {
+        self.decided(request, None)
+    }
+
+    pub(super) fn shared(
+        &self,
+        request: &Request,
+        id: &PermissionId,
+        removed: &[Exclusion],
+        refused: &RefusedTexts,
+    ) -> rusqlite::Result<()> {
         self.write(
-            "INSERT INTO permissions (id, change, client_id, refused, highest_version)
-             VALUES (?1, (SELECT change FROM about), ?2, '{}', ?3)",
-            params![id, request.company.id, VersionNumber::ZERO],
+            "INSERT INTO permissions
+                 (id, change, client_id, topic, removed, refused, highest_version)
+             VALUES (?1, (SELECT change FROM about), ?2, ?3, ?4, ?5, ?6)",
+            params![
+                id,
+                request.company.id,
+                request.topic(),
+                serde_json::to_string(removed).expect("removals serialize"),
+                provenance::encode_refused(refused),
+                VersionNumber::ZERO
+            ],
         )?;
-        self.write(
-            "INSERT INTO decisions (request_id, permission_id) VALUES (?1, ?2)",
-            params![request.id, id],
-        )
+        self.decided(&request.id, Some(id))
+    }
+
+    /// The permissions for the same question that nobody revoked. The store can have lost some.
+    pub(super) fn not_revoked(&self, request: &Request) -> rusqlite::Result<Vec<PermissionId>> {
+        self.0
+            .prepare("SELECT id FROM permissions WHERE topic = ?1 AND revoked_at IS NULL")?
+            .query_map([request.topic()], |row| stored(row, "id"))?
+            .collect()
+    }
+
+    /// The last yes to the same question, however its permission ended.
+    pub(super) fn last_yes(&self, request: &Request) -> rusqlite::Result<LastYes> {
+        let last = self
+            .0
+            .query_row(
+                "SELECT d.change, p.removed, p.refused
+                 FROM decisions d JOIN permissions p ON p.id = d.permission_id
+                 WHERE p.topic = ?1 ORDER BY d.change DESC LIMIT 1",
+                [request.topic()],
+                |row| {
+                    Ok(LastYes {
+                        change: stored(row, "change")?,
+                        removed: json(row, "removed")?,
+                        refused: json(row, "refused")?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(last.unwrap_or_default())
+    }
+
+    /// A removal names its notes by number, so no later note gets the number of this one.
+    pub(super) fn new_note(&self, number: i64) -> rusqlite::Result<()> {
+        self.write("UPDATE about SET last_note = MAX(last_note, ?1)", [number])
+    }
+
+    fn last_note(&self) -> rusqlite::Result<i64> {
+        self.0.query_row("SELECT last_note FROM about", [], |row| {
+            stored(row, "last_note")
+        })
     }
 
     /// Changes the row of a permission. The value is `?2`.
@@ -103,23 +177,35 @@ impl<'a> Record<'a> {
     }
 
     pub(super) fn refused(&self, id: &PermissionId, texts: &RefusedTexts) -> rusqlite::Result<()> {
-        let texts = serde_json::to_string(texts).expect("texts serialize");
-        self.update(id, "refused = ?2", texts)
+        self.update(id, "refused = ?2", provenance::encode_refused(texts))
     }
 
-    pub(super) fn ended(&self, id: &PermissionId, at: Timestamp) -> rusqlite::Result<()> {
-        self.update(id, "ended_at = COALESCE(ended_at, ?2)", Millis(at))
+    /// The first end counts.
+    pub(super) fn revoked(
+        &self,
+        id: &PermissionId,
+        revocation: &Revocation,
+    ) -> rusqlite::Result<()> {
+        self.write(
+            "UPDATE permissions SET change = (SELECT change FROM about),
+                 revoked_at = ?2, replaced_by = ?3 WHERE id = ?1 AND revoked_at IS NULL",
+            params![id, Millis(revocation.at), revocation.replaced_by],
+        )
     }
 
-    /// Fails if the person never said yes to this permission. The store can have lost it since, and a
-    /// newer copy can bring it back.
-    pub(super) fn require(&self, id: &PermissionId) -> Result<()> {
-        let known = self.0.query_row(
-            "SELECT EXISTS (SELECT 1 FROM permissions WHERE id = ?1) AS known",
-            [id],
-            |row| stored(row, "known"),
-        )?;
-        if known { Ok(()) } else { Err(Failure::Denied) }
+    /// The permission that the last yes to the same question made. It can be this one. The store can
+    /// have lost both. Fails if the person never said yes to this one.
+    pub(super) fn last_for(&self, id: &PermissionId) -> Result<PermissionId> {
+        self.0
+            .query_row(
+                "SELECT p.id FROM decisions d JOIN permissions p ON p.id = d.permission_id
+                 WHERE p.topic = (SELECT topic FROM permissions WHERE id = ?1)
+                 ORDER BY d.change DESC LIMIT 1",
+                [id],
+                |row| stored(row, "id"),
+            )
+            .optional()?
+            .ok_or(Failure::Denied)
     }
 
     /// The company and the request that a permission belongs to.
@@ -157,7 +243,7 @@ impl<'a> Record<'a> {
                     refused: json(row, "refused")?,
                     highest_version: stored(row, "highest_version")?,
                     aside: aside(row)?,
-                    ended_at: stored::<Option<Millis>>(row, "ended_at")?.map(|at| at.0),
+                    revocation: revocation(row)?,
                 })
             })?
             .collect()
@@ -194,30 +280,54 @@ pub(super) fn behind(files: &Files) -> rusqlite::Result<bool> {
 
 /// Repeats in the store what the record says and the store does not.
 pub(super) fn catch_up(tx: &Writing<'_>, now: Timestamp) -> rusqlite::Result<()> {
+    let (_, known) = last_change(tx, "known_record")?;
     for request in open_requests(tx)? {
         if let Some(permission) = tx.record.decision(&request.id)? {
             let subject = request.subject(permission.as_ref());
             end_request(tx, subject, now, Event::DecisionLost)?;
+            continue;
+        }
+        let last = tx.record.last_yes(&request)?;
+        // The person can have put back what an earlier yes left out.
+        if last.change > known {
+            carry_removals(tx, &request.id, &last.removed)?;
         }
     }
-    let (_, known) = last_change(tx, "known_record")?;
-    for kept in tx.record.changed_after(known)? {
+    skip_note_numbers(tx, tx.record.last_note()?)?;
+    for mut kept in tx.record.changed_after(known)? {
         // The store can have lost the permission itself.
         let Some(permission) = load_permission(tx, &kept.id)? else {
-            if let Some(at) = kept.ended_at {
-                answers::end_lost_in_store(tx, &kept.id, at)?;
+            if let Some(revocation) = kept.revocation {
+                answers::revoke_lost_in_store(tx, &kept.id, revocation)?;
             }
             continue;
         };
         provenance::save_refused_in_store(tx, &kept.id, &kept.refused)?;
         held::drop_refused(tx, &permission, &kept.refused, now)?;
         // A stop counts if the permission had not ended by then.
-        let stopped = |at: &Timestamp| permission.status(*at) == Status::Active;
-        if let Some(at) = kept.ended_at.filter(stopped) {
-            answers::end_in_store(tx, &permission, at)?;
+        let ended = kept
+            .revocation
+            .take_if(|ended| permission.status(ended.at) == Status::Active);
+        if let Some(revocation) = ended {
+            answers::revoke_in_store(tx, &permission, revocation)?;
         } else if permission.status(now) == Status::Active {
             catch_up_answer(tx, &permission, &kept, known, now)?;
         }
+    }
+    Ok(())
+}
+
+/// A new note must not take the number of a lost one.
+fn skip_note_numbers(tx: &Transaction<'_>, through: i64) -> rusqlite::Result<()> {
+    let raised = tx.execute(
+        "UPDATE sqlite_sequence SET seq = MAX(seq, ?1) WHERE name = 'notes'",
+        [through],
+    )?;
+    if raised == 0 {
+        tx.execute(
+            "INSERT INTO sqlite_sequence (name, seq) VALUES ('notes', ?1)",
+            [through],
+        )?;
     }
     Ok(())
 }

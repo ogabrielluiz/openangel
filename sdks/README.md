@@ -22,6 +22,8 @@ For the [Python app](examples/reading_room.py), use `make sdk-demo SDK=python`. 
 3. On the next screen remove the postcard sentence, select **Keep current** and choose **Share**. Reading Room should choose *A forest beneath the waves*.
 4. Visit the personal agent’s home page in the same browser. Open the permission and select **Stop sharing**. Return to Reading Room and choose **Check for updates**. The answer disappears and the default story returns.
 
+To connect again, first choose **Put back** beside the postcard sentence. The agent remembers that you removed it, and the fixed text of this demo cannot leave it out.
+
 Stop with Ctrl+C. The launcher removes the demo's temporary files. The examples bind to loopback and store a credential in a private temporary file to exercise restarts. Use your app's real authentication, a secret store and protected persistent storage for an integration.
 
 The [private HTTPS exercise](../demo/https/README.md) pairs both packages with a single personal agent on another machine. It covers different consents, scheduled updates, a service outage and recovery from an earlier app backup.

@@ -106,7 +106,7 @@ async fn sessions_and_tokens_can_return_but_requests_and_sharing_stay_ended() {
     let path = format!("/permissions/{}", shared.id);
     let request = field(&ask(http, &original_token).await, "request");
     let request_path = format!("/owner/requests/{request}");
-    let unread = field(&ask(http, &original_token).await, "request");
+    let unread = TIFFIN.request(http, &original_token).await;
     let unread_id = permission_from(&destination(
         http.decide(&unread, BENTO.share(Sharing::ShareOnce)).await,
     ));

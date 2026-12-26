@@ -14,7 +14,7 @@ use serde::Deserialize;
 use super::{ProblemError, body, credential, limit_request_body};
 use crate::{
     domain::*,
-    store::{Change, Store},
+    store::{Change, StopOutcome, Store},
     wire::owner::*,
 };
 
@@ -215,11 +215,11 @@ async fn decide(
         },
         DecisionBody::DoNotShare => Decision::DoNotShare,
     };
-    let destination = owner.store.decide(&change, &id, decision)?;
+    let decided = owner.store.decide(&change, &id, decision)?;
     Ok((
         StatusCode::OK,
         Json(DecisionView {
-            return_to: destination.as_str(),
+            return_to: decided.url().as_str(),
         }),
     )
         .into_response())
@@ -277,8 +277,12 @@ async fn revoke(
     Extension(change): Extension<Change>,
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Response, ProblemError> {
-    owner.store.revoke(&change, &permission_path(path)?)?;
-    Ok(StatusCode::NO_CONTENT.into_response())
+    match owner.store.revoke(&change, &permission_path(path)?)? {
+        StopOutcome::Ended | StopOutcome::EndedInRecord => {
+            Ok(StatusCode::NO_CONTENT.into_response())
+        }
+        StopOutcome::NewerGoesOn(newer) => Err(ProblemError::nothing_stopped(&newer)),
+    }
 }
 
 fn permission_path(
