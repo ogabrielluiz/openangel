@@ -46,16 +46,13 @@ async fn restart(visit: &mut Visit, gateway: &Listener) {
 
 fn redraft(markup: &str, exclude: &str) -> String {
     format!(
-        "{}&decision=redraft&exclude={exclude}&mode=current&keep=0",
+        "{}&decision=redraft&exclude={exclude}&{UNSEEN}&keep=0",
         checked_preview(markup)
     )
 }
 
 fn approve(markup: &str) -> String {
-    format!(
-        "{}&decision=share&mode=current&keep=0",
-        checked_preview(markup)
-    )
+    format!("{}&decision=share&{UNSEEN}&keep=0", checked_preview(markup))
 }
 
 fn check_prompt(call: &Call, excluded: &[&str], new: &str) {
@@ -124,6 +121,7 @@ async fn the_owner_can_exclude_one_source_of_a_combined_answer() {
     assert_ne!(preview_id(&revised), preview_id(&original));
     assert!(revised.contains(&format!("<span class=\"out-0\">{ALLOWED}</span>")));
     assert!(revised.contains("name=\"mode\" value=\"current\" checked"));
+    assert!(revised.contains("name=\"see-first\" value=\"yes\">"));
     assert_eq!(visit.post(&path, &approve(&original)).await.status(), 403);
     let share = approve(&revised);
     let (_, permission) =

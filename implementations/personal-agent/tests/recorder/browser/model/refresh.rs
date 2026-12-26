@@ -12,7 +12,9 @@ mod exclusion;
 mod fixtures;
 mod kept;
 mod owner_actions;
+mod refused;
 mod retries;
+mod seen_first;
 mod timing;
 mod verdicts;
 mod withheld_notes;
@@ -58,7 +60,7 @@ async fn removed_notes_stay_out_and_only_the_identified_held_text_can_be_sent() 
     assert!(first.contains(LATER));
     assert_eq!(current(&visit, &id, &token, 1).await["text"], FIRST);
     decide(&visit, &path, &first, "drop").await;
-    decide(&visit, &path, &first, "send").await;
+    send_too_late(&visit, &path, &first).await;
     model.no_call().await;
 
     add(&visit, NEXT).await;
@@ -74,7 +76,7 @@ async fn removed_notes_stay_out_and_only_the_identified_held_text_can_be_sent() 
     .await;
     let second = page(held_page(&visit, &path).await, 200).await;
     assert_ne!(held_id(&first), held_id(&second));
-    decide(&visit, &path, &first, "send").await;
+    send_too_late(&visit, &path, &first).await;
     assert_eq!(
         current(&visit, &id, &token, 1).await["text"],
         FIRST,
@@ -147,7 +149,7 @@ async fn typed_answer_holds_later_texts() {
         )
         .await
         .expect(200);
-    decide(&visit, &path, &markup, "send").await;
+    send_too_late(&visit, &path, &markup).await;
     assert_eq!(
         current(&visit, &connected.id, &token, 3).await["text"],
         "I like rice."

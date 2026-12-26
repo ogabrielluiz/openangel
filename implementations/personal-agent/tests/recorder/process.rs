@@ -263,6 +263,7 @@ async fn an_incompatible_database_leaves_the_directory_untouched() {
         Some(5),
         Some(6),
         Some(19),
+        Some(20),
         Some(999),
     ] {
         let directory = scratch();
@@ -298,7 +299,8 @@ async fn an_incompatible_database_leaves_the_directory_untouched() {
         } else {
             assert!(
                 error.contains("Unsupported OpenAngel database format")
-                    && error.contains("Use a new data directory"),
+                    && error.contains("stop each permission there first")
+                    && error.contains("use a new data directory"),
                 "schema {version:?}: {error}"
             );
         }

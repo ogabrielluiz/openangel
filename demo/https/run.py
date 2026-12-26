@@ -204,6 +204,8 @@ class App:
         page.locator(f"label[for=keep-{omit}]").click()
         expect(page.locator(f"#keep-{omit}")).not_to_be_checked()
         page.locator('input[name="mode"][value="current"]').check()
+        # Nobody is at the screen when the new texts are due.
+        page.locator('input[name="see-first"][value="yes"]').uncheck()
         expect(page.locator(".panel--sends .out.if-something")).to_have_text(
             permitted(self.name, 1), use_inner_text=True)
         self.trial.record("preview", app=self.name, separate_consent=True, exact=True)

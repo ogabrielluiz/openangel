@@ -1,32 +1,37 @@
-use super::{rows::stored, *};
+use super::{
+    rows::{json, stored},
+    *,
+};
 
 use crate::current::Memory;
 
 pub(super) struct SavedInputs {
     pub(super) compared_notes: NoteIds,
+    /// Rule 10: these texts stay refused until the person approves the same words.
+    pub(super) refused: RefusedTexts,
     pub(super) typed: bool,
     pub(super) aside_before_receipt: bool,
     pub(super) revision: i64,
     pub(super) empty_reply_notes: Option<NoteIds>,
 }
 
-pub(super) fn load(conn: &Connection, id: &PermissionId) -> Result<SavedInputs> {
+pub(super) fn load(conn: &Connection, id: &PermissionId) -> rusqlite::Result<SavedInputs> {
     conn.query_row(
-        "SELECT p.compared_notes, p.revision, p.aside_before_receipt, p.empty_reply_notes,
+        "SELECT p.compared_notes, p.refused, p.revision, p.aside_before_receipt, p.empty_reply_notes,
             EXISTS(SELECT 1 FROM answer_versions v WHERE v.permission_id = p.id AND v.typed) AS typed
          FROM permissions p WHERE p.id = ?1",
         [id],
         |row| {
             Ok(SavedInputs {
-                compared_notes: decode(&stored::<String>(row, "compared_notes")?)?,
+                compared_notes: json(row, "compared_notes")?,
+                refused: json(row, "refused")?,
                 typed: stored(row, "typed")?,
                 aside_before_receipt: stored(row, "aside_before_receipt")?,
                 revision: stored(row, "revision")?,
-                empty_reply_notes: stored::<Option<String>>(row, "empty_reply_notes")?
-                    .as_deref().map(decode).transpose()?,
+                empty_reply_notes: json(row, "empty_reply_notes")?,
             })
         },
-    ).map_err(Into::into)
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -61,6 +66,19 @@ pub(super) fn write(
     Ok(())
 }
 
+pub(super) fn write_refused(
+    tx: &rusqlite::Transaction<'_>,
+    id: &PermissionId,
+    refused: &RefusedTexts,
+) -> rusqlite::Result<()> {
+    let refused = serde_json::to_string(refused).expect("texts serialize");
+    tx.execute(
+        "UPDATE permissions SET refused = ?1 WHERE id = ?2",
+        params![refused, id],
+    )?;
+    Ok(())
+}
+
 pub(super) fn cited(
     conn: &Connection,
     id: &PermissionId,
@@ -69,27 +87,20 @@ pub(super) fn cited(
     Ok(conn.query_row(
         "SELECT cited FROM answer_versions WHERE permission_id = ?1 AND version = ?2",
         params![id, version],
-        |row| decode(&stored::<String>(row, "cited")?),
+        |row| json(row, "cited"),
     )?)
 }
 
-pub(super) fn removed(conn: &Connection, id: &PermissionId) -> Result<Vec<Exclusion>> {
+pub(super) fn removed(conn: &Connection, id: &PermissionId) -> rusqlite::Result<Vec<Exclusion>> {
     conn.prepare(
         "SELECT text, notes FROM removed_sentences WHERE permission_id = ?1 ORDER BY position",
     )?
     .query_map([id], |row| {
-        Ok((
-            stored::<String>(row, "text")?,
-            stored::<String>(row, "notes")?,
-        ))
-    })?
-    .map(|row| {
-        let (text, ids) = row?;
         Ok(Exclusion {
-            text,
-            notes: decode(&ids)?,
+            text: stored(row, "text")?,
+            notes: json(row, "notes")?,
         })
-    })
+    })?
     .collect()
 }
 
@@ -109,12 +120,6 @@ pub(super) fn notes_at(
 
 pub(super) fn encode(ids: &NoteIds) -> String {
     serde_json::to_string(ids).expect("note ids serialize")
-}
-
-fn decode(raw: &str) -> rusqlite::Result<NoteIds> {
-    serde_json::from_str(raw).map_err(|error| {
-        rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(error))
-    })
 }
 
 pub(super) fn inputs(conn: &Connection, excluded: &NoteIds) -> Result<NoteIds> {

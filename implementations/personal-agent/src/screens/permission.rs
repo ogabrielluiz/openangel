@@ -4,7 +4,15 @@ use crate::{
     store::{HeldText, PermissionFacts, ReadRecord, Standing},
 };
 
-use super::{Markup, ScreenZone, markup::markup, page, period_words, stop_line};
+use super::{Markup, ScreenZone, markup::markup, message, page, period_words, stop_line};
+
+pub(crate) const NO_LONGER_WAITING: &str =
+    "Nothing was sent, because that text was no longer waiting for you.";
+pub(crate) const STAYS_OUT: &str = "Your agent will not use that text from now on.";
+pub(crate) const ALREADY_SENT: &str =
+    "You are sharing that text now. To take it back, stop sharing.";
+pub(crate) const NOT_SAVED: &str =
+    "That text was not sent, because your agent could not save your choice.";
 
 fn title(state: PermissionState, lasts: Period, zone: ScreenZone) -> String {
     match state {
@@ -33,9 +41,23 @@ pub(crate) fn home(
         markup!(r#"<p class="note">You share nothing with any company.</p>"#)
     } else {
         let rows = permissions.iter().rev().map(|permission| {
-            let state = title(permission.state(now), permission.request.details.terms.lasts, zone);
-            markup!(r#"      <li><a href="/permissions/{id}"><b>{company}</b><span>{state}</span></a></li>
-"#, id = permission.id.as_str(), company = permission.request.company.name.as_str(), state)
+            let state = if permission.text_waiting {
+                markup!(r#"<span class="waits">A new text is waiting for you</span>"#)
+            } else {
+                let title = title(
+                    permission.state(now),
+                    permission.request.details.terms.lasts,
+                    zone,
+                );
+                markup!("<span>{title}</span>", title)
+            };
+            markup!(
+                r#"      <li><a href="/permissions/{id}"><b>{company}</b>{state}</a></li>
+"#,
+                id = permission.id.as_str(),
+                company = permission.request.company.name.as_str(),
+                state
+            )
         });
         let rows = Markup::join(rows, "");
         markup!("<ul class=\"list\">\n{rows}    </ul>", rows)
@@ -85,7 +107,19 @@ pub(crate) fn home(
     page("What you share", &body, Some(csrf))
 }
 
-pub(crate) fn render(data: &PermissionFacts, zone: ScreenZone, csrf: &str) -> Markup {
+pub(crate) fn render(
+    data: &PermissionFacts,
+    zone: ScreenZone,
+    csrf: &str,
+    notice: Option<&str>,
+) -> Markup {
+    let notice = notice.map_or_else(Markup::default, |line| {
+        markup!(
+            r#"
+  <p class="error">{line}</p>"#,
+            line
+        )
+    });
     let permission = &data.permission;
     let request = &permission.request;
     let company = request.company.name.as_str();
@@ -104,6 +138,7 @@ pub(crate) fn render(data: &PermissionFacts, zone: ScreenZone, csrf: &str) -> Ma
     );
     let state = permission.state(data.now);
     let raw_title = title(state, details.terms.lasts, zone);
+    let sees_first = sees_first(state, permission.sends_unseen, company);
     let (panels, decide) = match state {
         PermissionState::KeepingCurrent | PermissionState::SharedOnce(_) => {
             (Panels::holding(data, zone), stop(permission, csrf))
@@ -136,13 +171,13 @@ pub(crate) fn render(data: &PermissionFacts, zone: ScreenZone, csrf: &str) -> Ma
     });
     let read_block = read_block(&data.reads, company, zone);
     let body = markup!(
-        r#"<div class="page">
+        r#"<div class="page">{notice}
   <section class="request">
     <div class="cell">
       <p class="label">{company}</p>
       <h1 class="status">{title}</h1>
       <p class="use">{question}</p>
-      <p class="use">For the {company} account <b>{account}</b></p>
+      <p class="use">For the {company} account <b>{account}</b></p>{sees_first}
     </div>
   </section>
 
@@ -189,12 +224,20 @@ pub(crate) fn render(data: &PermissionFacts, zone: ScreenZone, csrf: &str) -> Ma
         read_block,
         held,
         decide,
+        notice,
+        sees_first,
     );
     page(
         &format!("{}: {raw_title}", request.company.name.as_str()),
         &body,
         Some(csrf),
     )
+}
+
+/// What came of a press, when there is no permission page to say it on.
+pub(crate) fn outcome(line: &str, csrf: &str) -> Markup {
+    let link = ("/", "See what you share");
+    message(line, line, Some(link), Some(csrf))
 }
 
 struct Panels {
@@ -248,6 +291,25 @@ impl Panels {
             gate: "Nothing is sent",
             note,
         }
+    }
+}
+
+fn sees_first(state: PermissionState, sends_unseen: bool, company: &str) -> Markup {
+    if !matches!(state, PermissionState::KeepingCurrent) {
+        return Markup::default();
+    }
+    if sends_unseen {
+        markup!(
+            r#"
+      <p class="use">{company} can read a new text before you have seen it.</p>"#,
+            company
+        )
+    } else {
+        markup!(
+            r#"
+      <p class="use">You see each new text before {company} can read it.</p>"#,
+            company
+        )
     }
 }
 
@@ -315,24 +377,29 @@ fn held_form(held: &HeldText, permission: &str, company: &str, csrf: &str) -> Ma
         HoldReason::WithoutNote => format!(
             "Your agent wrote this without one of the notes your answer comes from. {company} gets it only if you send it."
         ),
+        HoldReason::Unseen => format!("{company} gets it only if you send it."),
     };
     markup!(
         r#"
         <form class="sub" method="post" action="/permissions/{permission}/held">
           <input type="hidden" name="csrf" value="{csrf}">
           <input type="hidden" name="text" value="{id}">
+          <input type="hidden" name="words" value="{text}">
+          <input type="hidden" name="newest-note" value="{newest_note}">
           <p class="label">Waiting for you</p>
           <p class="use">{text}</p>
           <p class="note">{why}</p>
           <div class="buttons">
-            <button class="btn btn--small" name="held" value="send">Send to {company}</button>
-            <button class="btn btn--small" name="held" value="drop">Don’t send</button>
+            <button class="btn btn--small btn--late" name="held" value="send" hidden>Send to {company}</button>
+            <button class="btn btn--small btn--late" name="held" value="drop" hidden>Don’t send</button>
           </div>
+          <p class="note unstyled">Part of this page did not load. Open it again to choose.</p>
         </form>"#,
         permission,
         csrf,
         id,
         text,
+        newest_note = held.newest_note.to_string(),
         why,
         company
     )

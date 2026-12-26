@@ -31,6 +31,7 @@ enum Expect {
     HoldTyped,
     HoldAside,
     HoldWithoutNote,
+    HoldUnseen,
     PersonAct,
     HeldDecision,
     InFlight,
@@ -210,21 +211,25 @@ fn state_and_event_table() {
             10 | 12 | 14 => &[false],
             _ => &[false, true],
         };
-        for &missing in variants {
+        let variants = variants
+            .iter()
+            .flat_map(|&missing| [(missing, true), (missing, false)]);
+        for (missing, sends_unseen) in variants {
             for (column, &expected) in cells.iter().enumerate() {
                 rows += 1;
-                let expected = if missing && matches!(expected, Publish) {
-                    HoldWithoutNote
-                } else {
-                    expected
+                let expected = match expected {
+                    Publish if missing => HoldWithoutNote,
+                    Publish if !sends_unseen => HoldUnseen,
+                    expected => expected,
                 };
                 let name = format!(
-                    "{} {} / {} (missing note: {missing})",
+                    "{} {} / {} (missing note: {missing}, sends unseen: {sends_unseen})",
                     index + 1,
                     STATES[index],
                     EVENTS[column]
                 );
                 let mut facts = Facts::new();
+                facts.sends_unseen = sends_unseen;
                 let mut seconds = 60;
                 match index + 1 {
                     2 => {
@@ -284,7 +289,7 @@ fn state_and_event_table() {
                     Wait => Step::Wait(origin() + TimeDelta::seconds(60)),
                     RetryWait => Step::Wait(origin() + TimeDelta::seconds(660)),
                     Write => Step::Write,
-                    Publish | HoldUnsure | HoldTyped | HoldAside | HoldWithoutNote => {
+                    Publish | HoldUnsure | HoldTyped | HoldAside | HoldWithoutNote | HoldUnseen => {
                         let check = if matches!(expected, HoldUnsure) {
                             Check::Unsure
                         } else {
@@ -297,6 +302,7 @@ fn state_and_event_table() {
                             HoldTyped => Step::Hold(HoldReason::Typed),
                             HoldAside => Step::Hold(HoldReason::PersonAside),
                             HoldWithoutNote => Step::Hold(HoldReason::WithoutNote),
+                            HoldUnseen => Step::Hold(HoldReason::Unseen),
                             _ => unreachable!(),
                         }
                     }
@@ -317,7 +323,7 @@ fn state_and_event_table() {
             }
         }
     }
-    assert_eq!(rows, 253);
+    assert_eq!(rows, 506);
 }
 
 #[test]

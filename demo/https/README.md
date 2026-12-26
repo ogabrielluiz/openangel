@@ -117,8 +117,8 @@ Use a fresh `manual` trial and transfer the two files as above. Run the followin
 "$PY" -B demo/https/walkthrough.py "$WORK"
 ```
 
-1. Choose **Connect with OpenAngel** in Lunch Club. Register the app. The next screen asks separately about sharing. Uncheck the sentence about frittata and choose **Keep current**, then **Share**.
-2. Do the same in Market Day but uncheck the sentence about cooking time. Look for tortillas, rice and eggs.
+1. Choose **Connect with OpenAngel** in Lunch Club. Register the app. The next screen asks separately about sharing. Uncheck the sentence about frittata and choose **Keep current**. Clear **Show me each new text first**, because in this exercise the new texts go out with nobody at the screen. Then choose **Share**.
+2. Make the same choices in Market Day but uncheck the sentence about cooking time. Look for tortillas, rice and eggs.
 3. On the personal agent's tab enter `Replace wraps with curries and keep risotto.` and choose **Keep this note**. Each app should change on a scheduled read after an hour.
 4. Choose **Stop sharing** on one permission. In that app choose **Check for updates** to see the standard selection. The other app should still be connected.
 5. Press Return in the terminal to close the browser and the two apps.

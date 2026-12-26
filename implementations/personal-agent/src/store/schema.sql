@@ -42,10 +42,13 @@ CREATE TABLE permissions (
     highest_sent INTEGER NOT NULL DEFAULT 0,
     connection INTEGER,
     ask_by INTEGER,
+    sends_unseen INTEGER NOT NULL
+        CHECK (sends_unseen IN (0, 1) AND (sends_unseen = 0 OR ask_by IS NULL)),
     expiry_recorded INTEGER,
     revoked_at INTEGER,
     current_version INTEGER,
     compared_notes TEXT NOT NULL DEFAULT '[]',
+    refused TEXT NOT NULL DEFAULT '{}',
     revision INTEGER NOT NULL DEFAULT 0,
     aside_before_receipt INTEGER NOT NULL DEFAULT 0,
     empty_reply_notes TEXT,

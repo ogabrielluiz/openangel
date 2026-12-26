@@ -20,6 +20,18 @@ pub(super) fn stored<T: FromSql>(row: &Row<'_>, column: &str) -> rusqlite::Resul
     })
 }
 
+/// A column that holds a value as JSON. An empty one is `null`.
+pub(super) fn json<T: serde::de::DeserializeOwned>(
+    row: &Row<'_>,
+    column: &str,
+) -> rusqlite::Result<T> {
+    let raw: Option<String> = stored(row, column)?;
+    serde_json::from_str(raw.as_deref().unwrap_or("null")).map_err(|error| {
+        let index = row.as_ref().column_index(column).unwrap_or_default();
+        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, error.into())
+    })
+}
+
 pub(super) struct Millis(pub(super) Timestamp);
 
 impl FromSql for Millis {
@@ -48,8 +60,9 @@ pub(super) fn load_company(conn: &Connection, id: &ClientId) -> rusqlite::Result
 
 const PERMISSION_FIELDS: &str =
     "SELECT r.*, p.id AS permission_id, c.name AS client_name, p.ask_by,
-            p.expiry_recorded, p.revoked_at,
-            p.highest_sent, p.connection
+            p.sends_unseen, p.expiry_recorded, p.revoked_at,
+            p.highest_sent, p.connection,
+            EXISTS(SELECT 1 FROM held_texts h WHERE h.permission_id = p.id) AS text_waiting
        FROM permissions p JOIN requests r ON r.id = p.request_id
        JOIN clients c ON c.id = r.client_id";
 
@@ -89,6 +102,8 @@ fn permission(row: &Row<'_>) -> rusqlite::Result<Permission> {
         id: stored(row, "permission_id")?,
         request: request_from_row(row)?,
         ask_by: stored::<Option<Millis>>(row, "ask_by")?.map(|at| at.0),
+        sends_unseen: stored(row, "sends_unseen")?,
+        text_waiting: stored(row, "text_waiting")?,
         expired_at: stored::<Option<Millis>>(row, "expiry_recorded")?.map(|at| at.0),
         revoked_at: stored::<Option<Millis>>(row, "revoked_at")?.map(|at| at.0),
         connection: stored(row, "connection")?,

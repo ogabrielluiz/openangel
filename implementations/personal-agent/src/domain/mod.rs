@@ -3,7 +3,7 @@ pub(crate) use answer::HoldReason;
 
 mod default_ignorable;
 mod draft;
-pub(crate) use draft::{Draft, Exclusion, NoteIds, Preview, taken_out};
+pub(crate) use draft::{Draft, Exclusion, NoteIds, Preview, RefusedTexts, taken_out};
 mod request;
 mod sql;
 
@@ -67,15 +67,22 @@ identifier!(RequestId, "r_");
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Sharing {
     ShareOnce,
+    /// The person sees each new text before the company can read it.
     KeepCurrent,
+    /// The company can read a new text before the person has seen it.
+    KeepCurrentUnseen,
 }
 
 impl Sharing {
     pub(crate) fn ask_by(self, now: Timestamp, period: Period) -> Option<Timestamp> {
         match self {
             Self::ShareOnce => Some(now + period.duration()),
-            Self::KeepCurrent => None,
+            Self::KeepCurrent | Self::KeepCurrentUnseen => None,
         }
+    }
+
+    pub(crate) fn sends_unseen(self) -> bool {
+        matches!(self, Self::KeepCurrentUnseen)
     }
 }
 
@@ -222,6 +229,8 @@ pub(crate) struct Permission {
     pub(crate) connection: ConnectionState,
     pub(crate) highest_sent: VersionNumber,
     pub(crate) ask_by: Option<Timestamp>,
+    pub(crate) sends_unseen: bool,
+    pub(crate) text_waiting: bool,
     pub(crate) expired_at: Option<Timestamp>,
     pub(crate) revoked_at: Option<Timestamp>,
 }
@@ -263,10 +272,10 @@ impl Permission {
     }
 
     pub(crate) fn sharing(&self) -> Sharing {
-        if self.ask_by.is_some() {
-            Sharing::ShareOnce
-        } else {
-            Sharing::KeepCurrent
+        match self.ask_by {
+            Some(_) => Sharing::ShareOnce,
+            None if self.sends_unseen => Sharing::KeepCurrentUnseen,
+            None => Sharing::KeepCurrent,
         }
     }
 }

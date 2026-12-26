@@ -93,6 +93,16 @@ async fn browser_responses_match_start() {
     )
     .await;
     record(
+        "share-unseen",
+        visit
+            .post(
+                &path,
+                &format!("{checked}&decision=look&{UNSEEN}&keep=0&keep=1"),
+            )
+            .await,
+    )
+    .await;
+    record(
         "share-unselected",
         visit
             .post(&path, &format!("{checked}&decision=share&mode=once"))

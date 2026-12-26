@@ -51,6 +51,20 @@ fn stored_events_match_the_schema_version_fixture() {
                 reason: HoldReason::WithoutNote,
             },
         ),
+        (
+            true,
+            Event::Held {
+                id: "h_sample".into(),
+                text: AnswerText::parse("I like soup.".into()).unwrap(),
+                reason: HoldReason::Unseen,
+            },
+        ),
+        (
+            true,
+            Event::Shared {
+                mode: Sharing::KeepCurrentUnseen,
+            },
+        ),
     ]);
     for (has_permission, event) in events {
         record(

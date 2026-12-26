@@ -68,6 +68,7 @@ a{color:inherit}
 .reads li:last-child,.list li:last-child a{border-bottom:1px solid var(--rule)}
 .reads time,.list b{font-weight:500}
 .reads span,.list span{font-size:var(--t-small);color:var(--ink-2)}
+.list .waits{color:var(--ink);font-weight:700}
 .list a{min-height:56px;text-decoration:none;overflow-wrap:anywhere}
 .list a:hover b{text-decoration:underline}
 .list a:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
@@ -79,6 +80,11 @@ a{color:inherit}
 .btn--go{background:var(--accent)}
 .btn--go:hover{background:var(--ink);color:var(--accent)}
 .btn--small{min-height:44px;padding:0 var(--s4);font-size:var(--t-small);background:var(--surface)}
+/* A click can bring a page with another text. The second click of a double click must not decide on that one. */
+/* The page hides both buttons beside a waiting text. Without this stylesheet, a line there says to open it again. */
+.btn--late{animation:appear 1s step-end}
+@keyframes appear{from{visibility:hidden}}
+.unstyled{display:none}
 
 .decide{display:grid;gap:var(--s5);padding-top:var(--s5);border-top:2px solid var(--ink);margin-top:var(--s2)}
 .opts{display:grid;gap:var(--s2);border:0;min-width:0}
@@ -87,6 +93,8 @@ a{color:inherit}
 .opt:hover{border-color:var(--ink-3)}
 .opt input{appearance:none;-webkit-appearance:none;width:20px;height:20px;border:2px solid var(--ink);border-radius:50%;background:var(--surface);margin-top:2px;grid-row:1 / span 2}
 .opt input:checked{background:var(--ink);box-shadow:inset 0 0 0 4px var(--surface)}
+.opt--more{margin-left:var(--s5)}
+.opt--more input{border-radius:2px}
 .opt:has(input:checked){border-color:var(--ink);background:var(--accent-tint)}
 .opt:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:3px}
 .opt b{font-weight:700}

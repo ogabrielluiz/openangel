@@ -59,6 +59,10 @@ pub(super) fn append_version(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![id, version, text, Millis(effective_at), author, typed, provenance::encode(cited)],
     )?;
+    let mut refused = provenance::load(tx, id)?.refused;
+    if refused.remove(text.as_str()).is_some() {
+        provenance::write_refused(tx, id, &refused)?;
+    }
     record(
         tx,
         request.subject(Some(id)),

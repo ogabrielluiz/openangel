@@ -1,6 +1,6 @@
 200
 cache-control: no-store
-content-length: 5213
+content-length: 5466
 content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 content-type: text/html; charset=utf-8
 cross-origin-opener-policy: same-origin
@@ -91,7 +91,9 @@ x-frame-options: DENY
     <fieldset class="opts">
       <legend class="label">How long</legend>
       <label class="opt"><input type="radio" name="mode" value="once" checked><b>Share once</b><span>Bento can use this text for 1 minute. Then the sharing ends.</span></label>
-      <label class="opt"><input type="radio" name="mode" value="current"><b>Keep current every 1 minute</b><span>New preferences that answer this question can appear in the answer without asking each time.</span></label>
+      <label class="opt"><input type="radio" name="mode" value="current"><b>Keep current every 1 minute</b><span>Your agent can write a new text when your preferences change.</span></label>
+      <input type="hidden" name="see-first" value="no">
+      <label class="opt opt--more current-only"><input type="checkbox" name="see-first" value="yes" checked><b>Show me each new text first</b><span>Without this, Bento can read a new text before you have seen it.</span></label>
     </fieldset>
     <div class="go">
       <p class="terms">When you stop sharing, <b>Bento must stop using the answer within 10 seconds.</b></p>

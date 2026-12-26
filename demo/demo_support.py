@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager, suppress
 from datetime import datetime, timezone
+from html import unescape
 from http.cookiejar import CookieJar
 from pathlib import Path
 import json
@@ -296,9 +297,10 @@ class Demo:
         token = re.search(r'name="csrf" value="([^"]+)"', page)
         require(token is not None, f"No form check on the page for {path}.")
         form = {"csrf": token[1]}
-        preview = re.search(r'name="preview" value="([^"]+)"', page)
-        if preview:
-            form["preview"] = preview[1]
+        for name in ("preview", "words", "newest-note"):
+            hidden = re.search(f'name="{name}" value="([^"]+)"', page)
+            if hidden:
+                form[name] = unescape(hidden[1])
         return self.browser.fetch(
             self.agent + path, status, form={**form, **fields},
         )

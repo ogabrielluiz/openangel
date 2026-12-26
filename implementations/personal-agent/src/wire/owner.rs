@@ -121,6 +121,7 @@ impl<'a> DetailsView<'a> {
 pub(crate) enum ModeView {
     ShareOnce,
     KeepCurrent,
+    KeepCurrentUnseen,
 }
 
 impl From<Sharing> for ModeView {
@@ -128,6 +129,7 @@ impl From<Sharing> for ModeView {
         match value {
             Sharing::ShareOnce => Self::ShareOnce,
             Sharing::KeepCurrent => Self::KeepCurrent,
+            Sharing::KeepCurrentUnseen => Self::KeepCurrentUnseen,
         }
     }
 }
@@ -137,6 +139,7 @@ impl From<ModeView> for Sharing {
         match value {
             ModeView::ShareOnce => Self::ShareOnce,
             ModeView::KeepCurrent => Self::KeepCurrent,
+            ModeView::KeepCurrentUnseen => Self::KeepCurrentUnseen,
         }
     }
 }
