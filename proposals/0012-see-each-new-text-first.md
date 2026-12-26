@@ -2,7 +2,7 @@
 
 ## Status
 
-open
+in the specification
 
 ## Summary
 
@@ -57,7 +57,7 @@ The personal agent has to remember what the person refused, also when its data g
 
 ## Implementation evidence
 
-The [Rust personal agent](../implementations/personal-agent/README.md#keep-an-answer-current) has the choice on its decision screen and holds each new text until the person sends it. Its [browser tests](../implementations/personal-agent/tests/recorder/browser/model/refresh/seen_first.rs) use fictional notes and a scripted model. They cover a text that the person sends, a refusal and the wait after it, the ways in which a text stops waiting before the person sends or refuses it, and what the company gets in the meantime. The [tests for a refused text](../implementations/personal-agent/tests/recorder/browser/model/refresh/refused.rs) let the agent write the same words again, with the choice on and off. The sample cannot remove a sentence from a text that is already shared, so nothing covers the text after such a removal.
+At [`c13f99c`](https://github.com/ogabrielluiz/openangel/tree/c13f99c3fbe24c750e0a74c1ec989dde79fb636e) the [Rust personal agent](../implementations/personal-agent/README.md#keep-an-answer-current) has the choice on its decision screen and holds each new text until the person sends it. Its [browser tests](../implementations/personal-agent/tests/recorder/browser/model/refresh/seen_first.rs) use fictional notes and a scripted model. They cover a text that the person sends, a refusal and the wait after it, the ways in which a text stops waiting before the person sends or refuses it, and what the company gets in the meantime. The [tests for a refused text](../implementations/personal-agent/tests/recorder/browser/model/refresh/refused.rs) let the agent write the same words again, with the choice on and off. The sample cannot remove a sentence from a text that is already shared, so nothing covers the text after such a removal.
 
 Run `cargo test -p openangel-agent --test recorder -- seen_first refresh::refused` for these tests, and `make demo-check` for the walkthrough with the choice on and off.
 
@@ -66,3 +66,5 @@ Run `cargo test -p openangel-agent --test recorder -- seen_first refresh::refuse
 The [Chrome check](../conformance/CHROME.md) pairs the Rust personal agent with Bento, whose code did not change. Bento held the first text while the new one waited, and got the new one after the person clicked Send to Bento.
 
 ## Decision
+
+On 25 December 2026 UTC the editor chose option 1. [Rule 10 in section 5](../spec/openangel.md#under-keep-current) now has the person see each new text first, until they turn that off on the decision screen. With option 2 nobody could let an answer stay current without looking at each text. With option 3 a text that the person has not seen would go on reaching the company. Someone who turns the choice off lets the company read texts that they have not seen, for that one permission. Apart from the cases that rule 10 names, and after a restore (rule 15), the personal agent waits at least `lastsSeconds`, the time that the company asked for, before it asks again about the same permission. The open questions above stay open. In the sample agent the person stops sharing and connects again to change the choice.

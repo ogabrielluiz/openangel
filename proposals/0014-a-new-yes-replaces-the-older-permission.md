@@ -2,7 +2,7 @@
 
 ## Status
 
-open
+in the specification
 
 ## Summary
 
@@ -48,7 +48,7 @@ The personal agent has to keep what the person removed after the permission has 
 
 ## Options considered
 
-1. End the older permission with the yes. Company agents do not change. The personal agent finds the older permission, names it on the screen and ends it in one step. The specification changes in rules 2, 5 and 6. This is the author's choice.
+1. End the older permission with the yes. Company agents do not change. The personal agent finds the older permission, names it on the screen and ends it in one step. The specification changes in rules 2, 5, 6, 7 and 10. This is the author's choice.
 2. End the older permission when the company first reads the new one. A connection that fails halfway then leaves the older one in place. Until that read both are active, and every stop and removal has to reach both.
 3. Refuse a second request while the first permission is active. The specification needs a new refusal, and company agents have to handle it. A company that lost its data cannot connect until the person finds the older permission and stops it.
 
@@ -61,7 +61,7 @@ The personal agent has to keep what the person removed after the permission has 
 
 ## Implementation evidence
 
-The [Rust personal agent](../implementations/personal-agent/README.md#browser-pages) names and links the older permission on its decision screen, and ends it with the yes. It is stricter than this proposal in one way. Only the button ends a removal, so a text that the person types does not. Its [tests for the older permission](../implementations/personal-agent/tests/recorder/browser/replace.rs) and its [tests for removals](../implementations/personal-agent/tests/recorder/browser/model/refresh/carried.rs) use fictional notes and a scripted model. They cover two open pages for one question, an earlier request that is still open, another press or visit after the yes, spaces that a screen does not show, a stop on the page of the older permission, three answers in a row, a new permission that is never read, and a restore. The [tests for refused texts](../implementations/personal-agent/tests/recorder/browser/model/refresh/refused.rs) follow a refusal into the new permission, before and after the new yes.
+At [`c13f99c`](https://github.com/ogabrielluiz/openangel/tree/c13f99c3fbe24c750e0a74c1ec989dde79fb636e) the [Rust personal agent](../implementations/personal-agent/README.md#browser-pages) names and links the older permission on its decision screen, and ends it with the yes. It is stricter than this proposal in one way. Only the button ends a removal, so a text that the person types does not. Its [tests for the older permission](../implementations/personal-agent/tests/recorder/browser/replace.rs) and its [tests for removals](../implementations/personal-agent/tests/recorder/browser/model/refresh/carried.rs) use fictional notes and a scripted model. They cover two open pages for one question, an earlier request that is still open, another press or visit after the yes, spaces that a screen does not show, a stop on the page of the older permission, three answers in a row, a new permission that is never read, and a restore. The [tests for refused texts](../implementations/personal-agent/tests/recorder/browser/model/refresh/refused.rs) follow a refusal into the new permission, before and after the new yes.
 
 Run `cargo test -p openangel-agent --test recorder -- replace carried refresh::refused` for these tests.
 
@@ -75,3 +75,5 @@ All these runs use the Rust personal agent, and no company agent changed.
 The reference company agent and Bento were each tried once, with two copies that share one client id. After the second yes the first copy read `revoked` and deleted its text. No script in the repository repeats this.
 
 ## Decision
+
+On 26 December 2026 UTC the editor chose option 1. With [rule 5 in section 5](../spec/openangel.md#for-every-permission) the yes ends the older permission in the same step. Rules 2, 6, 7 and 10 say what the yes means for the way back to the company, for what the person removed, for a stop and for a refused text. Option 2 would leave both permissions active until the company reads the new one, and each stop and removal would have to reach both. Option 3 would need a new refusal in the messages. A company that lost its data could then not connect again until the person finds the older permission and stops it. A company agent that means to keep two permissions for the same account, question and purpose loses the older one with the yes. A question that differs by one word counts as another question, so the yes does not end the permission for it. The open questions above stay open.

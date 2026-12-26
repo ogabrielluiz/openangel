@@ -2,7 +2,7 @@
 
 ## Status
 
-open
+in the specification
 
 ## Summary
 
@@ -52,7 +52,7 @@ The company already knows the origin, because it sent the browser there. The ori
 
 ## Implementation evidence
 
-The [Rust personal agent](../implementations/personal-agent/README.md) sends `iss` with each return. Its [process test](../implementations/personal-agent/tests/recorder/process.rs) starts it with `--origin HTTP://127.0.0.1:80/` and expects `http://127.0.0.1`. The reference company agent, Bento and both SDKs compare it.
+At [`c13f99c`](https://github.com/ogabrielluiz/openangel/tree/c13f99c3fbe24c750e0a74c1ec989dde79fb636e) the [Rust personal agent](../implementations/personal-agent/README.md) sends `iss` with each return. Its [process test](../implementations/personal-agent/tests/recorder/process.rs) starts it with `--origin HTTP://127.0.0.1:80/` and expects `http://127.0.0.1`. The reference company agent, Bento and both SDKs compare it.
 
 The [recipient check](../conformance/README.md#real-personal-agent) has a new step, `wrong-agent`. It sends a return without `iss`, with another origin, with a slash at the end, and with the right value twice. Each has to do nothing, and the right return has to connect after it. The [personal check](../conformance/README.md#personal-agent-check) now requires the agent's origin in each return.
 
@@ -74,3 +74,5 @@ make personal-check
 A company agent that works with two personal agents at once has not been tried.
 
 ## Decision
+
+On 26 December 2026 UTC the editor chose option 1. The personal agent adds `iss` to the return ([section 3](../spec/openangel.md#the-person-decides)), and the company agent compares it ([section 4](../spec/openangel.md#connecting)). Option 2 changes no message, but a company that uses one address for all personal agents gets no error and no protection. Option 3 would leave each company agent to find its own answer, and a check could not test it. The price of option 1 is that some agents of draft 7 cannot connect with agents that follow this rule. The SDKs have to change before personal agents send `iss`. Nobody but the author has reviewed this rule. The open questions above stay open.

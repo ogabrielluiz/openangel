@@ -2,7 +2,7 @@
 
 ## Status
 
-open
+in the specification
 
 ## Summary
 
@@ -61,13 +61,13 @@ Everything else comes back as old as the copy. That includes the history, the re
 
 ## Implementation evidence
 
-The [Rust personal agent](../implementations/personal-agent/README.md#back-up-and-restore) keeps its record in `record.sqlite`, or in the file named with `--record`. Its [browser tests](../implementations/personal-agent/tests/recorder/browser/restore.rs) put an older copy of the data back after a stop, a refusal, a yes, an answer set aside and a newer text. They also cover five ways out of a lost text, a page that was open during the restore, a stop and a refusal that the data could not save, and a stop and an answer set aside while the data lacks the permission. The [tests with a scripted model](../implementations/personal-agent/tests/recorder/browser/model/refresh/restored.rs) do the same with a text that waits for the person or that they refused. The [process tests](../implementations/personal-agent/tests/recorder/process.rs) start the agent with no record, an old one, one from another agent, and one that lacks a change that newer data has. They also start it after a kill in the middle of a save.
+At [`c13f99c`](https://github.com/ogabrielluiz/openangel/tree/c13f99c3fbe24c750e0a74c1ec989dde79fb636e) the [Rust personal agent](../implementations/personal-agent/README.md#back-up-and-restore) keeps its record in `record.sqlite`, or in the file named with `--record`. Its [browser tests](../implementations/personal-agent/tests/recorder/browser/restore.rs) put an older copy of the data back after a stop, a refusal, a yes, an answer set aside and a newer text. They also cover five ways out of a lost text, a page that was open during the restore, a stop and a refusal that the data could not save, and a stop and an answer set aside while the data lacks the permission. The [tests with a scripted model](../implementations/personal-agent/tests/recorder/browser/model/refresh/restored.rs) do the same with a text that waits for the person or that they refused. The [process tests](../implementations/personal-agent/tests/recorder/process.rs) start the agent with no record, an old one, one from another agent, and one that lacks a change that newer data has. They also start it after a kill in the middle of a save.
 
 Run `cargo test -p openangel-agent --test recorder -- restor a_record a_kill` for these tests. They use fictional notes.
 
 ## Interoperability results
 
-`make demo-check` pairs the Rust personal agent with Bento, whose code did not change. In its second run the person stops sharing, and the agent goes back to a copy from before the stop. Bento's next read returns `revoked`, and Bento deletes the text.
+[`make demo-check`](../demo/demo.py) pairs the Rust personal agent with Bento, whose code did not change. In its second run the person stops sharing, and the agent goes back to a copy from before the stop. Bento's next read returns `revoked`, and Bento deletes the text.
 
 The reference company agent, Bento and both SDKs were each tried once with two more copies. No script in the repository repeats this.
 
@@ -75,3 +75,5 @@ The reference company agent, Bento and both SDKs were each tried once with two m
 - **A copy without the newest text.** Reads give `unreachable` until the person decides about the text that their agent shows. If they send it, the next read gives `updated` with that text. If they refuse it, the next read gives `cleared` and no text.
 
 ## Decision
+
+On 26 December 2026 UTC the editor chose option 1. [Rule 15 in section 5](../spec/openangel.md#after-a-restore) asks the personal agent to keep a record of the person's decisions in a place that a restore does not change. It also says how the personal agent answers a read from its data and the record together. Option 2 also needs something outside the data, and the person would have to connect every company again after each restore. Option 3 would leave a stop that can be undone without anyone noticing. The rule does not help when the record goes back together with the data, so whoever runs the personal agent has to keep the record somewhere else. For a permission that the data has lost, rule 15 asks for a 404, also when the person had stopped it. Whether `revoked` would be better is still open.

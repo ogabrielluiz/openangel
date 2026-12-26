@@ -13,13 +13,56 @@ Each entry says who has to act on it:
 
 ## Unreleased
 
-- **No action.** The [retry experiment](experiments/request-retry/README.md#what-survives-a-restart) can recover the original request after the company agent restarts. The personal agent limits how many replies it stores per company. [Proposal 0002](proposals/0002-lost-reply-to-a-new-request.md) remains open. The default builds and SDKs are unchanged.
+- **Company agent and personal agent.** The browser's return now names the personal agent ([proposal 0015](proposals/0015-the-return-names-the-personal-agent.md)). It is the only message that changes. The [recorded example](examples/lunch-paragraph/README.md) shows it.
+  - **Personal agent.** Add `iss`, your own origin, to the return, after a yes and after a no (section 3).
+  - **Company agent.** Compare `iss` with the origin of the personal agent that you asked. A return that names another one, or none, does nothing (section 4).
+  - A company agent with this rule cannot connect to a personal agent of draft 7. The TypeScript and Python SDKs of draft 7 ignore a return that has `iss`, so change them first. The new ones are `0.1.0-alpha.2` for TypeScript and `0.1.0a2` for Python.
 
-- **No action.** The [Rust personal agent](implementations/personal-agent/README.md#run-locally) follows the open proposals [0012](proposals/0012-see-each-new-text-first.md), [0013](proposals/0013-a-restore-does-not-undo-a-stop.md) and [0014](proposals/0014-a-new-yes-replaces-the-older-permission.md). It keeps what the person decided in a second file, `record.sqlite`. It does not open a data directory of draft 7. [Stop each permission in the old agent first](implementations/personal-agent/README.md#move-from-an-earlier-draft). Then start with a new directory and connect each company again.
+- **Personal agent.** Under keep current, the person sees each new text before the company can read it, unless they turn that off (section 5, rule 10, [proposal 0012](proposals/0012-see-each-new-text-first.md)). Drafts up to 7 let a version take effect before the person had seen it. No message changes.
+  - Show this as a choice on the decision screen. Seeing each new text first is the choice until the person changes it. Say there that, if they turn it off, the company can read a text that they have not seen (rule 10).
+  - Do not tell the company whether they turned it off, or that a text waits (rule 10).
+  - While there is a current version, ask the person to approve a text only when that text is due and the company agent has said that the current version arrived. Do not ask again sooner than `lastsSeconds` after you last asked. Rule 10 names the texts that these two limits do not cover. While the answer is set aside, there is no current version (rule 14).
+  - When the person refuses a text, the current one stays. Do not let the refused text take effect or ask about it again, until they type it, approve it for a new request, or remove a sentence from the current text so that what remains is the refused text (rule 10).
+  - After a refusal, ask about no other text, and let no other text of your own take effect, until what the answer may say has changed since the refused text was written. Neither this limit nor the one on the refused text covers a text that rule 15 makes you ask about (rule 10).
+  - Count a refusal also when the text no longer waits or the permission has ended. If the person refuses a text that the company can already read, tell them so (rule 10).
+  - If the person approves a waiting text and it does not take effect, tell them that it was not sent. Drop a text that can no longer take effect (rule 13).
+  - When the person removes a sentence from a text already shared, the text without it still takes effect at once. Make it from the last text alone, so that it says nothing that the last one did not (rule 6). Drop a waiting text that says something the person removed (rule 12).
+  - After a press, the next screen can show another text or other terms. Do not count the second press of a double click as a decision on those (rule 1).
+  - Protect every other screen on which the person approves a text, removes something, puts it back, sets the answer aside or stops sharing in the same way as the decision screen. Do not count a post that another website makes the browser send, and never let another page show the screen inside it (rule 1).
+  - For a permission from an earlier draft, show each new text first.
 
-- **No action.** The open proposal [0015](proposals/0015-the-return-names-the-personal-agent.md) adds `iss` to the browser return. The Rust personal agent sends it. Both SDKs, Bento and the reference company agent compare it, so they cannot connect to a personal agent of draft 7. The SDKs are now `0.1.0-alpha.2` for TypeScript and `0.1.0a2` for Python. The [recipient check](conformance/README.md#recipient-check) has a new step, `wrong-agent`, and the [personal check](conformance/README.md#personal-agent-check) requires `iss` in each return.
+- **Personal agent.** A new yes ends the older permission for the same company, account, question and purpose (section 5, rule 5, [proposal 0014](proposals/0014-a-new-yes-replaces-the-older-permission.md)). Compare the account, the question and the purpose with all white space taken out. A company with a second client id counts as another company. No message changes. A company that asks the same question twice, for the same account and purpose, loses the first permission with the second yes.
+  - Name on the decision screen the active permission that a yes would end. If that is no longer right, or if more has to stay removed than when the screen was made, do not count the yes, and show the screen as it is now (rule 5).
+  - End the older permission in the same step as the yes, as if the person had revoked it. Say in the history that a new yes ended it (rule 5).
+  - In that step, also end each open request for the same company, account, question and purpose that came before the one that the person answered. It no longer counts as open (section 3). A later request stays open (rule 5).
+  - What the person removed from their last answer stays out of the new one, also when that permission has ended, when the company never read it or when a restore lost it. The same holds for what that answer took over from an earlier one, and for each text that they refused (rule 5).
+  - A removal ends when the person puts it back, or when they approve a text into which they typed it. On the decision screen, removing a sentence or putting it back counts only with the yes (rule 6).
+  - After a newer yes, count a refusal on a page of the older permission for the newer one (rule 10).
+  - If the company never reads the new permission, do not bring the older one back (rule 2).
+  - Until the company has read the new permission, keep a way back to the company for the browser session that said yes. Answer the same yes by sending the browser back again. After any other press or visit, say that the person already shared an answer, and offer the way back. Both end at `decideBy`, and also when the person stops the permission or a newer yes ends it (rule 2).
+  - When the person tries to stop a permission that has ended, or that you removed because the company never read it, while a newer one for the same question goes on, say that nothing was stopped and lead them to the newer one (rule 7).
+  - If a person already has two such permissions from an earlier draft, end all but the newest.
 
-- **No action.** The [Rust personal agent](implementations/personal-agent/README.md) starts again after it was killed while it saved something. Before, it could refuse its own data directory and ask for a new one, although nothing in it was lost.
+- **Personal agent.** A restore of older data no longer undoes a stop, a removal, a refusal or an answer set aside (section 5, rule 15, [proposal 0013](proposals/0013-a-restore-does-not-undo-a-stop.md)). No message changes.
+  - Keep a record of these decisions in a place that a restore does not change. Rule 15 lists what it holds. Write each change to the record before you change the data. Record each of them also when the data has lost the permission.
+  - Answer each read from the record and the data together, in the order that rule 15 gives. If the data has lost the permission, answer 404, also when the record says that it ended. Any other permission that has ended returns `revoked` or `expired`, also when the restore lost its newest text.
+  - If a restore lost the newest text of an active permission whose answer is not set aside, fail its reads with a 5xx. Ask the person to approve a text or to set the answer aside. If they remove something then, set the answer aside, in place of the text without it. The 5xx ends when they approve a text, when the answer is set aside or when they stop sharing.
+  - Give each text that takes effect a version above the highest one in the record. Treat each request in the record as decided. A yes also ends an older permission that only the record knows. The screen cannot name that one, and the yes still counts.
+  - If the record is missing, or lacks a change that the data has, answer no read, except with a 5xx.
+  - When you add the record to data from an earlier draft, fill it from that data once, before you answer a read. After that, a missing record counts as lost, and the line above applies.
+
+- **Personal agent.** If you run the [sample personal agent](implementations/personal-agent/README.md), [stop each permission in the old one first](implementations/personal-agent/README.md#move-from-an-earlier-draft). The new agent does not open a data directory of draft 7. Start it with a new directory, and connect each company again. It keeps the record in `record.sqlite`. It follows the changes above, except in five places.
+  - It cannot remove a sentence from a text already shared (rule 6). To leave one out, stop sharing, wait until the company has read that, connect again and remove the sentence before you share.
+  - When the person clears a sentence and shares, it does not check whether the others say the same thing (rule 6). Read them before you share.
+  - When nothing is left that the answer may say, it leaves the answer in place and does not set it aside (rule 14).
+  - When its check says that a new text tells something that was removed, it asks the person and does not drop that text (rule 12).
+  - Only **Put back** ends a removal. Typing the words into a text that the person approves does not (rule 6).
+
+- **No action.** The [sample personal agent](implementations/personal-agent/README.md) starts again after it was killed while it saved something. Before, it could refuse its own data directory and ask for a new one, although nothing in it was lost.
+
+- **No action.** The [recipient check](conformance/README.md#recipient-check) has a new step, `wrong-agent`. The [personal check](conformance/README.md#personal-agent-check) requires the personal agent's origin in each return.
+
+- **No action.** The [retry experiment](experiments/request-retry/README.md#what-survives-a-restart) can recover the original request after the company agent restarts. The personal agent limits how many replies it stores per company. [Proposal 0002](proposals/0002-lost-reply-to-a-new-request.md) remains open. The experiment does not change the default builds or the SDKs.
 
 ## v0.2.0-draft.7 (2026-12-23 UTC)
 

@@ -2,13 +2,6 @@
 
 The personal agent serves [OpenAngel 0.2](../../spec/openangel.md). A company obtains a bearer token, sends a request, and reads the resulting permission after the person agrees. The [recorded exchanges](../../examples/lunch-paragraph/README.md) show the company messages and the address the browser returns to. The person reviews the request and decides what to share in their agent's browser pages.
 
-The sample also follows these open proposals. The specification does not have their rules yet.
-
-- [The person sees each new text first](../../proposals/0012-see-each-new-text-first.md)
-- [A restore does not undo a stop or a removal](../../proposals/0013-a-restore-does-not-undo-a-stop.md)
-- [A new yes replaces the older permission](../../proposals/0014-a-new-yes-replaces-the-older-permission.md)
-- [The return names the personal agent](../../proposals/0015-the-return-names-the-personal-agent.md)
-
 ## Run locally
 
 ```sh
@@ -24,7 +17,7 @@ The data directory holds the owner token in `owner-token`, the browser code in `
 The new agent starts empty. It does not take over your notes, companies, permissions or history, and it cannot stop a permission that the old agent gave. So do the first three steps with the old version, before you update the code.
 
 1. In the old agent, open each active permission and press **Stop sharing**. If that agent does not start and says `Unsupported OpenAngel database format`, run `sqlite3 data/openangel.sqlite "PRAGMA integrity_check"` once and start it again.
-2. Leave the old agent running until each of those pages lists a later read, marked **Nothing**. The company then knows that you stopped. An app on one of the SDKs normally reads again within half the period that the page names, or at once when it calls `sync()`. A company that does not read again has to stop using your answer within that period.
+2. Leave the old agent running until each of those pages lists a later read, marked **Nothing**. The company then knows that you stopped. An app on one of the SDKs normally reads again within half the period that the page names, or at once when it calls `sync()`. A company that does not read again has to stop using your answer within that period, so you can go on when it has passed. If the page says that the company has not read your answer yet, you can go on at once.
 3. Stop the old agent, and keep its data directory.
 4. Start the new agent with a new data directory. Add your notes and your companies again.
 5. Give each company its new credentials. An app on one of the SDKs of draft 7 needs the new SDK first, because it ignores the return of this agent. Then connect again from each app.

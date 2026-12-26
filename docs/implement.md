@@ -104,7 +104,7 @@ List the cases, try one by name, then run the suite. Run the last command separa
 "$check" --check-restores -- "$company"
 ```
 
-The full run has [33 steps with the personal executable](../conformance/README.md#real-personal-agent) and [39 with scripted replies](../conformance/README.md#scripted-personal-agent). The five restore cases put back an older state file while the current record survives. [Check your actual storage and backups](deletion.md) separately.
+The full run has [33 steps with the personal executable](../conformance/README.md#real-personal-agent) and [39 with scripted replies](../conformance/README.md#scripted-personal-agent). The five restore cases put back an older copy of the file that holds the answer. They do not change the file that says how the connection stands. [Check your actual storage and backups](deletion.md) separately.
 
 **Try the product, too.** Approve “gardening, walking” and check the app suggests a community garden day. Remove the answer and check the app returns to the general list. Approve “music”, then revoke. Verify the suggestions stop using that preference when the agent learns of revocation or reaches `useBy`, whichever comes first. The checker can't see the event list.
 
