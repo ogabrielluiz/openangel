@@ -10,7 +10,7 @@ The [specification](../spec/openangel.md) defines what the agents send each othe
 
 Use a shell on macOS or Linux with Git, [rustup](https://rustup.rs/), a C compiler and Python 3.11 or newer for the Python examples. The first build may download the [pinned Rust toolchain](../rust-toolchain.toml). You need no account, model or API key.
 
-Start in a directory where you can clone the public repository. If you already have a checkout, start at `git rev-parse HEAD` in its root. Keep the commit ID with your results. These commands use the tools on `main`. Drafts 6 and 7 use the same permission messages. The tools on `main` also expect `iss` in the browser return ([proposal 0015](../proposals/0015-the-return-names-the-personal-agent.md)).
+Start in a directory where you can clone the public repository. If you already have a checkout, start at `git rev-parse HEAD` in its root. Keep the commit ID with your results. These commands use the tools on `main`, which follow Draft 8. Draft 8 adds `iss` to the browser return ([proposal 0015](../proposals/0015-the-return-names-the-personal-agent.md)). The other permission messages are the same as in drafts 6 and 7.
 
 ```sh
 git clone --depth 1 https://github.com/ogabrielluiz/openangel.git

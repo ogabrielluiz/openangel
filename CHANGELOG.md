@@ -13,6 +13,14 @@ Each entry says who has to act on it:
 
 ## Unreleased
 
+## v0.2.0-draft.8 (2026-12-26 UTC)
+
+The entries below sum up each change, and the [specification](spec/openangel.md) has the exact rules. Update in this order.
+
+1. If your app uses one of the SDKs, [install the new one](sdks/README.md#install-a-package) first. The SDKs of draft 7 ignore the new browser return, and the new SDKs ignore the old one. If the people who use your app run personal agents of draft 7, keep the SDKs of draft 7 until those agents change.
+2. If you run the sample personal agent, [stop each permission in the old one](implementations/personal-agent/README.md#move-from-an-earlier-draft). Keep it running until the page of each permission lists a later read, marked **Nothing**, or until the period that the page names has passed. The company then knows that you stopped, or had to stop using your answer.
+3. Start the new personal agent with a new data directory. Add each company again, give it its new credentials, and connect again from each app. The new agent cannot stop what the old one shares.
+
 - **Company agent and personal agent.** The browser's return now names the personal agent ([proposal 0015](proposals/0015-the-return-names-the-personal-agent.md)). It is the only message that changes. The [recorded example](examples/lunch-paragraph/README.md) shows it.
   - **Personal agent.** Add `iss`, your own origin, to the return, after a yes and after a no (section 3).
   - **Company agent.** Compare `iss` with the origin of the personal agent that you asked. A return that names another one, or none, does nothing (section 4).

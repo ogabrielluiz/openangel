@@ -5,6 +5,25 @@ The repository contains a Rust personal agent and two company agents, Bento (Typ
 - **Go personal agent.** An independent AI implementer used the 0.2 specification, the recorded examples and a description of the test controls. The implementer had no access to the Rust personal agent or the recipient check's source. The person entered the text directly.
 - **Python personal agent and Node.js lunch app.** The draft 5 follow-up paired these two new implementations with each other and with each earlier implementation of the opposite role.
 
+## `v0.2.0-draft.8` (2026-12-26 UTC)
+
+On 26 December 2026 UTC we tested the [code at `c13f99c`](https://github.com/ogabrielluiz/openangel/tree/c13f99c3fbe24c750e0a74c1ec989dde79fb636e) on macOS with fictional data. Only documentation changed between this commit and the tag `v0.2.0-draft.8`. The checks used the Rust personal agent. The [message schemas](schema/) match Draft 7. The [recorded exchanges](examples/README.md) differ from Draft 7 only in the browser return, which now has `iss`.
+
+| Company agent | Steps with the Rust personal agent | Steps with scripted replies | One-file restore cases |
+| --- | --- | --- | --- |
+| Rust reference recipient | 33/33 | 39/39 | 5/5 |
+| Bento (TypeScript) | 33/33 | 39/39 | 5/5 |
+
+The step `wrong-agent` is new. The [personal check](conformance/README.md#personal-agent-check) passed all six checks, including the sample's five-request limit, and now requires the agent's origin in each return. The checker reported the expected failure in each of its 198 test cases across 88 deliberate faults. The [restore cases](conformance/README.md#deletion-and-recovery-check) are about the company's side. The company agent keeps the answer in one file, and in another file how the connection stands. Each case put back an older copy of the first and left the second as it was. They do not establish protection when both files go back, backup retention or physical erasure.
+
+In Chrome 159.0.8154.113 the test script approved the preview for Bento. It then deleted Bento's data and connected again, and the second yes ended the older permission. Bento kept its text while a new one waited, and got the new one after the script clicked **Send to Bento**. Then the script stopped sharing, and Bento cleared the text on its next read. The TypeScript and Python Reading Room examples each passed registration, consent, selection, update and revocation. These runs used the optional registration experiment for Reading Room.
+
+In `make demo-check` the script stopped sharing and then put back a copy of the personal agent's data from before the stop. Bento's next read still returned `revoked`, and Bento deleted the text.
+
+Everything except the two Chrome checks, `make browser-check` and `make sdk-browser-check`, also passed on Linux (Debian 13, arm64). We did not repeat the [Decidim example](demo/decidim/README.md), the exercise with two machines over HTTPS, or the runs with the Go and Python personal agents and the Node.js lunch app. Those three were built for earlier drafts. The proposals say what we tried by hand: [agents of Draft 7 with this version](proposals/0015-the-return-names-the-personal-agent.md#interoperability-results), and [older copies of the data under each company agent](proposals/0013-a-restore-does-not-undo-a-stop.md#interoperability-results).
+
+To repeat the runs, follow the [release checklist](docs/releasing.md) for setup, the full checks, the walkthrough and both Chrome checks.
+
 ## `v0.2.0-draft.7` (2026-12-23 UTC)
 
 On 18 December 2026 UTC we tested the [implementation at `366802e`](https://github.com/ogabrielluiz/openangel/tree/366802e543e38acd12c2cbd3de9cdd415b35a7de) on macOS with fictional data. Only documentation changed between this run and the release candidate. The checks used the Rust personal agent. The [message schemas](schema/) and [recorded exchanges](examples/README.md) match Draft 6.
