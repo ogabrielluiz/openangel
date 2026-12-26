@@ -2,6 +2,8 @@
 
 use super::*;
 
+const ALREADY_SENT: &str = "You are sharing that text now. To take it back, stop sharing.";
+
 async fn refuse(visit: &Visit, id: &str) {
     let path = format!("/permissions/{id}");
     let waiting = page(held_page(visit, &path).await, 200).await;
@@ -61,6 +63,38 @@ async fn a_text_refused_after_a_set_aside_does_not_go_out_later() {
 }
 
 #[tokio::test]
+async fn a_refused_text_stays_refused_until_the_person_approves_it_for_a_new_request() {
+    let model = Listener::start().await;
+    let (visit, token, older) = start_seen_first(&model).await;
+    add(&visit, LATER).await;
+    write(&model, LATER, 3).await;
+    refuse(&visit, &older).await;
+
+    // The refusal goes along from one answer to the next. In the last one, a new text can go out
+    // before the person has seen it.
+    let next = ask(&visit, &model, &token, &[1, 2, 3], &[(FIRST, 1)], &[]).await;
+    next.approve(&visit, "keep=0").await;
+    let next = ask(&visit, &model, &token, &[1, 2, 3], &[(FIRST, 1)], &[]).await;
+    let id = next.approve(&visit, "keep=0").await;
+    due(&visit, &id, &next.request, &token).await;
+    add(&visit, COAT).await;
+    write(&model, LATER, 3).await;
+    nothing_comes_of_it(&visit, &model, &id, &token, 1).await;
+
+    let next = ask(&visit, &model, &token, &[1, 2, 3, 4], &[(LATER, 3)], &[]).await;
+    let id = next.approve(&visit, "keep=0").await;
+    due(&visit, &id, &next.request, &token).await;
+    add(&visit, NEXT).await;
+    write(&model, NEXT, 5).await;
+    written(&visit, &id, 2).await;
+    receive(&visit, &id, &token, 2).await;
+    visit.server.clock.advance(TimeDelta::seconds(60));
+    add(&visit, "My hat is black.").await;
+    write(&model, LATER, 3).await;
+    assert_eq!(written(&visit, &id, 3).await["text"], LATER);
+}
+
+#[tokio::test]
 async fn the_agent_asks_about_a_refused_text_again_only_after_the_person_approved_it() {
     let model = Listener::start().await;
     let (visit, token, id) = start_seen_first(&model).await;
@@ -95,24 +129,93 @@ async fn the_agent_asks_about_a_refused_text_again_only_after_the_person_approve
     assert!(again.contains(LATER));
 }
 
-/// The person typed an answer in the meantime, so the text had stopped waiting.
+/// Why the text had stopped waiting when the person refused it.
+#[derive(Clone, Copy, Debug)]
+enum Gone {
+    Typed,
+    Stopped,
+    SharedAgain,
+}
+
 #[tokio::test]
 async fn a_text_refused_on_an_old_page_does_not_come_back() {
     let words = "I like \"spicy\" <b>soup</b> & rice, don't you?";
-    let model = Listener::start().await;
-    let (visit, token, id) = start_seen_first(&model).await;
-    let path = format!("/permissions/{id}");
-    add(&visit, LATER).await;
-    write(&model, words, 3).await;
-    let old = page(held_page(&visit, &path).await, 200).await;
-    type_text(&visit, &id, &token, "I like rice.").await;
+    for gone in [Gone::Typed, Gone::Stopped, Gone::SharedAgain] {
+        let model = Listener::start().await;
+        let (visit, token, id) = start_seen_first(&model).await;
+        let path = format!("/permissions/{id}");
+        add(&visit, LATER).await;
+        write(&model, words, 3).await;
+        let old = page(held_page(&visit, &path).await, 200).await;
+        let refuse = async || {
+            let late = page(press(&visit, &path, &old, "drop").await, 200).await;
+            assert!(late.contains(STAYS_OUT), "{gone:?}");
+        };
+        // In the newer answer, a new text can go out before the person has seen it.
+        let share_again = async || {
+            let next = ask(&visit, &model, &token, &[1, 2, 3], &[(FIRST, 1)], &[]).await;
+            (next.approve(&visit, "keep=0").await, next.request)
+        };
+        let (id, version) = match gone {
+            Gone::Typed => {
+                type_text(&visit, &id, &token, "I like rice.").await;
+                refuse().await;
+                visit.server.clock.advance(TimeDelta::seconds(60));
+                (id, 2)
+            }
+            Gone::Stopped => {
+                end(&visit, &id).await;
+                refuse().await;
+                let (newer, request) = share_again().await;
+                due(&visit, &newer, &request, &token).await;
+                (newer, 1)
+            }
+            Gone::SharedAgain => {
+                let (newer, request) = share_again().await;
+                refuse().await;
+                due(&visit, &newer, &request, &token).await;
+                (newer, 1)
+            }
+        };
 
-    let late = page(press(&visit, &path, &old, "drop").await, 200).await;
-    assert!(late.contains(STAYS_OUT));
-    visit.server.clock.advance(TimeDelta::seconds(60));
-    add(&visit, COAT).await;
-    write(&model, words, 3).await;
-    nothing_comes_of_it(&visit, &model, &id, &token, 2).await;
+        add(&visit, COAT).await;
+        write(&model, words, 3).await;
+        nothing_comes_of_it(&visit, &model, &id, &token, version).await;
+    }
+}
+
+/// The agent wrote the same text for the newer answer, and the older page still shows it.
+#[tokio::test]
+async fn a_text_refused_on_the_page_of_an_older_answer_does_not_wait_for_the_newer_one() {
+    for (choice, waits) in [(SEEN_FIRST, true), (UNSEEN, false)] {
+        let model = Listener::start().await;
+        let (visit, token, older) = start_seen_first(&model).await;
+        let path = format!("/permissions/{older}");
+        add(&visit, LATER).await;
+        write(&model, LATER, 3).await;
+        let old = page(held_page(&visit, &path).await, 200).await;
+        let next = ask(&visit, &model, &token, &[1, 2, 3], &[(FIRST, 1)], &[]).await;
+        let newer = next.approve_as(&visit, choice, "keep=0").await;
+        due(&visit, &newer, &next.request, &token).await;
+        add(&visit, COAT).await;
+        write(&model, LATER, 3).await;
+        if waits {
+            held_page(&visit, &format!("/permissions/{newer}")).await;
+        } else {
+            written(&visit, &newer, 2).await;
+        }
+
+        let late = page(press(&visit, &path, &old, "drop").await, 200).await;
+        assert!(late.contains(&format!("<a href=\"/permissions/{newer}\">")));
+        if waits {
+            assert!(late.contains(STAYS_OUT));
+            visit.server.clock.advance(TimeDelta::seconds(60));
+            nothing_comes_of_it(&visit, &model, &newer, &token, 1).await;
+        } else {
+            assert!(late.contains(ALREADY_SENT));
+            assert_eq!(current(&visit, &newer, &token, 1).await["text"], LATER);
+        }
+    }
 }
 
 /// The agent wrote the same text once more, from more notes, and an older page still shows it.
@@ -146,6 +249,6 @@ async fn refusing_a_text_that_was_sent_says_that_the_person_shares_it() {
     decide(&visit, &path, &old, "send").await;
 
     let late = page(press(&visit, &path, &old, "drop").await, 200).await;
-    assert!(late.contains("You are sharing that text now. To take it back, stop sharing."));
+    assert!(late.contains(ALREADY_SENT));
     assert_eq!(current(&visit, &id, &token, 1).await["text"], LATER);
 }

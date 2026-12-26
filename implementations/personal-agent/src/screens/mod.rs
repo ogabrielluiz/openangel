@@ -157,8 +157,8 @@ pub(crate) fn registration(name: &str, address: &str, id: &str, csrf: &str) -> M
     <p>Both buttons return you to the app. Continue only if you recognize this address.</p>
     <p class="use"><bdi>{address}</bdi></p>
     <div class="buttons">
-      <button class="btn btn--go" name="decision" value="register">Register app</button>
-      <button class="btn" name="decision" value="decline">Decline</button>
+      <button class="btn btn--go btn--late" name="decision" value="register">Register app</button>
+      <button class="btn btn--late" name="decision" value="decline">Decline</button>
     </div>
   </div>
 </form>"#,

@@ -35,20 +35,15 @@ def register(agent, name, port):
     return dict(address=address, issuer=agent.origin, secret=result["clientSecret"], account=ACCOUNT)
 
 
-def consent(agent, name, call, terms, first, private):
+def consent(agent, name, call, terms, first, private, again):
     url = call("start")
-    until = time.monotonic() + 5
-    while True:
-        path, page, csrf = agent.page(url)
-        preview = re.search(r'name="preview" value="([^"]+)"', page)
-        if preview:
-            break
-        require(time.monotonic() < until, "No preview arrived")
-        time.sleep(0.025)
+    if again:
+        agent.put_back(url, private)
+    path, page, csrf, preview = agent.preview(url)
     require(all(item in page for item in (name.title(), ACCOUNT, *terms)), "Original terms changed")
     choices = re.findall(r'name="keep" value="(\d+)"[^>]*aria-label="Send: ([^"]+)"', page)
     require([text for _, text in choices] == [first, private], "Unexpected preview")
-    form = {"csrf": csrf, "preview": preview[1], "mode": "once", "decision": "share",
+    form = {"csrf": csrf, "preview": preview, "mode": "once", "decision": "share",
             "keep": choices[0][0]}
     status, headers, _ = agent.call(path, form=form, headers={"Sec-Fetch-Site": "same-origin"})
     redirect = headers.get("Refresh", "")
@@ -170,7 +165,7 @@ def replay(agent, clients, scenario, private):
                               canonical=scenario.canonical, stop=scenario.stop)
                 calls[name] = stack.enter_context(open_reader(config, folder))
                 empty(calls[name], name, "none")
-                grants[name] = consent(agent, name, calls[name], terms, seed.text, private)
+                grants[name] = consent(agent, name, calls[name], terms, seed.text, private, again=scenario.expiry)
                 deadline = active(calls[name], name, seed, 1)
                 if scenario.expiry:
                     deadlines[grants[name], 1] = check_expiry(calls[name], name, seed, deadline)

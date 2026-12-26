@@ -7,6 +7,7 @@ use crate::browser::pages::record;
 mod allocation;
 mod allocation_edges;
 mod boundaries;
+mod carried;
 mod crowded;
 mod exclusion;
 mod fixtures;

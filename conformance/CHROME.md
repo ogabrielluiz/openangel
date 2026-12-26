@@ -6,7 +6,11 @@ From the repository root, run the check with a current Google Chrome installatio
 make browser-check
 ```
 
-The default run starts the Rust personal agent with a scripted loopback model and Bento with its scheduler enabled. The check opens a fresh headless Chrome session, starts in Bento's settings, signs in to the personal agent, inspects the exact proposed text, selects keep current, and clicks Share. It compares Bento's stored answer with the preview. It then enters a changed preference in the owner's page and waits until the home page says that a text is waiting. It checks that Bento still holds the first text, clicks Send to Bento, waits for Bento to hold the exact new text at version 2, and clicks Stop sharing. The check inspects the first recorded read after that click and verifies that Bento's stored state says revoked with no held text.
+The default run starts the Rust personal agent with a scripted loopback model and Bento with its scheduler enabled. The check opens a fresh headless Chrome session, starts in Bento's settings, signs in to the personal agent, removes one sentence, inspects the exact proposed text, selects keep current, and clicks Share. It compares Bento's stored answer with the preview.
+
+Next, it deletes Bento's data and connects again. The page must link to the older permission and leave out the sentence that was removed before. The check clicks Put back, removes the sentence again and clicks Share. The history must say that the new permission replaced the older one.
+
+The check then enters a changed preference in the owner's page and waits until the home page says that a text is waiting. It checks that Bento still holds the first text, clicks Send to Bento, waits for Bento to hold the exact new text at version 2, and clicks Stop sharing. The check inspects the first recorded read after that click and verifies that Bento's stored state says revoked with no held text.
 
 To exercise the independently authored Go personal agent, supply its executable. The Go agent is not in this repository. The executable must accept the same `serve --listen <address> --data-dir <path>` flags as `openangel-agent`. Its author chose manual drafting, so for this run the owner types the first answer and uses the owner's replacement form for the update.
 

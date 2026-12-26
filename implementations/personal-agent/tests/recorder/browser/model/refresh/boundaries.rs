@@ -1,9 +1,5 @@
 use super::*;
 
-async fn draft(call: &mut Call, text: &str, notes: &[i64]) {
-    reply(call, json!({"sentences":[{"text":text,"notes":notes}]})).await;
-}
-
 fn local(listener: &Listener) -> Arc<ModelDrafter> {
     Arc::new(
         ModelDrafter::new(
@@ -127,7 +123,7 @@ async fn a_queued_page_goes_ahead_of_the_check() {
     due(&visit, &id, &request_id, &token).await;
     add(&visit, LATER).await;
     let mut background = model.accept().await;
-    let page_path = format!("{CONNECT}{}", request(visit.http(), &token).await);
+    let page_path = format!("{CONNECT}{}", TIFFIN.request(visit.http(), &token).await);
     writing(&visit, &page_path).await;
     draft(&mut background, LATER, &[3]).await;
     let mut foreground = model.accept().await;

@@ -1,6 +1,6 @@
 200
 cache-control: no-store
-content-length: 1482
+content-length: 1483
 content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 content-type: text/html; charset=utf-8
 cross-origin-opener-policy: same-origin
@@ -24,7 +24,7 @@ x-frame-options: DENY
   <section class="sub">
     <p class="label">Shared with</p>
     <ul class="list">
-      <li><a href="/permissions/p_AAAAAAAAAAs"><b>Bento</b><span>Ended on Tue 1 Dec</span></a></li>
+      <li><a href="/permissions/p_AAAAAAAAAA0"><b>Tiffin</b><span>Ended on Tue 1 Dec</span></a></li>
       <li><a href="/permissions/p_AAAAAAAAAAk"><b>Bento</b><span>You stopped sharing</span></a></li>
     </ul>
   </section>

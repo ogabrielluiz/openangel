@@ -1,12 +1,12 @@
 200
 cache-control: no-store
-content-length: 685
+content-length: 688
 content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 content-type: text/html; charset=utf-8
 cross-origin-opener-policy: same-origin
 cross-origin-resource-policy: same-origin
 referrer-policy: no-referrer
-refresh: 0; url=https://bento.example/agent/return?request=r_AAAAAAAAAAo&permission=p_AAAAAAAAAAs
+refresh: 0; url=https://tiffin.example/agent/return?request=r_AAAAAAAAAAw&permission=p_AAAAAAAAAA0
 x-content-type-options: nosniff
 x-frame-options: DENY
 
@@ -15,7 +15,7 @@ x-frame-options: DENY
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Going back to Bento</title>
+<title>Going back to Tiffin</title>
 <link rel="stylesheet" href="/screen.css">
 </head>
 <body>
@@ -23,8 +23,8 @@ x-frame-options: DENY
 <main>
 <div class="page">
   <div class="column">
-    <h1 class="status">Going back to Bento</h1>
-    <div><a class="btn btn--go" href="https://bento.example/agent/return?request=r_AAAAAAAAAAo&amp;permission=p_AAAAAAAAAAs">Continue</a></div>
+    <h1 class="status">Going back to Tiffin</h1>
+    <div><a class="btn btn--go" href="https://tiffin.example/agent/return?request=r_AAAAAAAAAAw&amp;permission=p_AAAAAAAAAA0">Continue</a></div>
   </div>
 </div>
 </main>

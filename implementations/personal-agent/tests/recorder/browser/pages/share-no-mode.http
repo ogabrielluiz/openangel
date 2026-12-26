@@ -1,6 +1,6 @@
 200
 cache-control: no-store
-content-length: 5483
+content-length: 5522
 content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 content-type: text/html; charset=utf-8
 cross-origin-opener-policy: same-origin
@@ -98,10 +98,10 @@ x-frame-options: DENY
     <div class="go">
       <p class="terms">When you stop sharing, <b>Bento must stop using the answer within 10 seconds.</b></p>
       <div class="buttons">
-        <button class="btn btn--go if-something" name="decision" value="share" hidden>Share</button>
-        <button class="btn" name="decision" value="none">Don’t share</button>
+        <button class="btn btn--go btn--late if-something" name="decision" value="share" hidden>Share</button>
+        <button class="btn btn--late" name="decision" value="none">Don’t share</button>
       </div>
-      <p class="note if-something">If you don’t share, Bento gets nothing.</p>
+      <p class="note if-something">If you don’t share, Bento gets no answer to this question.</p>
       <p class="note if-nothing">Nothing is left to share. Put a sentence back, or don’t share.</p>
       <p class="note unsupported">This browser cannot show exactly what would be sent. You can still choose not to share.</p>
     </div>

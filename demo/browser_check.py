@@ -22,7 +22,8 @@ from demo_model import scripted_model
 from demo_support import Browser, NOTES, SOUPS, bento_address, require, stop, wait_for
 from screens import ACCOUNT, QUESTION, ROOT, browser_agent_env
 
-FIRST = " ".join(NOTES[:3])
+REMOVED = NOTES[2]
+FIRST = " ".join(NOTES[:2])
 LASTS = 12
 STOP_WITHIN = 8
 
@@ -107,16 +108,56 @@ def start_services(folder, stack, go_binary):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("OA_", "BENTO_"))}
     env.update(OA_PERSONAL_AGENT_URL=agent, OA_CLIENT_ID="bento", OA_CLIENT_SECRET=secret,
                OA_ACCOUNT=ACCOUNT, OA_LASTS_SECONDS=str(LASTS), OA_STOP_WITHIN_SECONDS=str(STOP_WITHIN),
-               OA_LISTEN_ADDR=bento_listen, OA_STATE_PATH=str(state_file), BENTO_SCHEDULER="on",
-               BENTO_PAUSE_SECONDS="1")
-    company = start(stack, ["node", ROOT / "implementations/bento/src/main.ts"], env)
-    ready(company, bento + "/settings")
+               OA_LISTEN_ADDR=bento_listen, OA_STATE_PATH=str(state_file),
+               OA_FACTS_PATH=str(folder / "bento-facts"), BENTO_SCHEDULER="on", BENTO_PAUSE_SECONDS="1")
 
-    return agent, bento, owner_token, code, state_file
+    def start_bento():
+        company = start(stack, ["node", ROOT / "implementations/bento/src/main.ts"], env)
+        ready(company, bento + "/settings")
+        return company
+
+    company = start_bento()
+
+    def lose_bento_data():
+        stop(company)
+        for path in folder.glob("bento-*"):
+            path.unlink()
+        start_bento()
+
+    return agent, bento, owner_token, code, state_file, lose_bento_data
+
+
+def connect(page, bento):
+    page.goto(bento + "/settings")
+    page.get_by_role("button", name="Personalize lunches with my agent").click()
+
+
+def expect_preview(page, text):
+    # The page hides a removed sentence with CSS alone.
+    preview = page.locator(".panel--sends .out.if-something")
+    expect(preview).to_have_text(text, use_inner_text=True, timeout=15000)
+
+
+def remove_sentence(page):
+    expect_preview(page, f"{FIRST} {REMOVED}")
+    page.locator(".sentences li", has_text=REMOVED).get_by_text("Remove", exact=True).click()
+    expect_preview(page, FIRST)
+
+
+def share_again(page, bento, older):
+    """What Bento asks after it lost its data. The yes ends the older permission."""
+    connect(page, bento)
+    expect_preview(page, FIRST)
+    expect(page.get_by_role("link", name="an answer to this question")).to_have_attribute(
+        "href", f"/permissions/{older}")
+    submit(page, f"Put back: {REMOVED}")
+    remove_sentence(page)
+    page.get_by_role("radio", name=re.compile("Keep current", re.I)).check()
+    submit(page, "Share")
 
 
 def check(folder, stack, go_binary, chrome, observations):
-    agent, bento, owner_token, code, state_file = start_services(folder, stack, go_binary)
+    agent, bento, owner_token, code, state_file, lose_bento_data = start_services(folder, stack, go_binary)
     rust = go_binary is None
     driver = stack.enter_context(sync_playwright())
     browser = driver.chromium.launch(channel="chrome", executable_path=chrome, chromium_sandbox=True)
@@ -124,14 +165,13 @@ def check(folder, stack, go_binary, chrome, observations):
     observations["chrome"] = browser.version
     page = browser.new_page()
     page.set_default_timeout(15000)
-    page.goto(bento + "/settings")
-    page.get_by_role("button", name="Personalize lunches with my agent").click()
+    connect(page, bento)
     page.locator("input[name=code]").fill(code)
     submit(page, "Sign in")
     expect(page.get_by_text(QUESTION, exact=True)).to_be_visible()
     page.get_by_role("radio", name=re.compile("Keep (it )?current", re.I)).check()
     if rust:
-        expect(page.locator(".panel--sends .out.if-something")).to_have_text(FIRST, timeout=15000)
+        remove_sentence(page)
     else:
         preview = page.get_by_label("The text that would be sent", exact=False)
         preview.fill(FIRST)
@@ -139,6 +179,16 @@ def check(folder, stack, go_binary, chrome, observations):
     observations["share_http"] = submit(page, "Share")
     permission = verify_held(state_file, 1, FIRST)
     observations["bento_v1_matches_preview"] = True
+
+    if rust:
+        older = permission
+        lose_bento_data()
+        share_again(page, bento, older)
+        permission = verify_held(state_file, 1, FIRST)
+        replaced = [row["by"] for row in owner_call(agent, owner_token, "/owner/history")["entries"]
+                    if row["kind"] == "replaced" and row["permission"] == older]
+        require(replaced == [permission], "The second yes did not end the older permission.")
+        observations["second_yes_ended_the_older_permission"] = True
 
     page.goto(agent)
     if rust:
@@ -150,7 +200,7 @@ def check(folder, stack, go_binary, chrome, observations):
             return page.get_by_text("A text is waiting for you", exact=True).count()
 
         wait_for("the new text to wait for the person", waiting, 2 * LASTS)
-        page.get_by_role("link", name=re.compile("Bento")).click()
+        page.locator(f'a[href="/permissions/{permission}"]').click()
         expect(page.get_by_text(SOUPS, exact=True)).to_be_visible()
         require(recipient_state(state_file)[1] == FIRST, "Bento held a text that the person had not sent.")
         observations["bento_waits_for_send"] = True

@@ -46,6 +46,8 @@ CREATE TABLE drafts (
 CREATE TABLE permissions (
     id TEXT PRIMARY KEY NOT NULL,
     request_id TEXT NOT NULL UNIQUE REFERENCES requests(id),
+    approved_form TEXT,
+    approved_in BLOB,
     highest_sent INTEGER NOT NULL DEFAULT 0,
     connection INTEGER,
     ask_by INTEGER,
@@ -53,6 +55,7 @@ CREATE TABLE permissions (
         CHECK (sends_unseen IN (0, 1) AND (sends_unseen = 0 OR ask_by IS NULL)),
     expiry_recorded INTEGER,
     revoked_at INTEGER,
+    replaced_by TEXT CHECK (replaced_by IS NULL OR revoked_at IS NOT NULL),
     current_version INTEGER,
     compared_notes TEXT NOT NULL DEFAULT '[]',
     refused TEXT NOT NULL DEFAULT '{}',

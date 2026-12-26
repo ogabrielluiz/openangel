@@ -1,6 +1,6 @@
 200
 cache-control: no-store
-content-length: 3511
+content-length: 3521
 content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 content-type: text/html; charset=utf-8
 cross-origin-opener-policy: same-origin
@@ -84,7 +84,7 @@ x-frame-options: DENY
 
   <section class="decide">
     <p class="terms">When you stop sharing, <b>Bento must stop using the answer within 10 seconds.</b></p>
-    <form class="buttons" method="post" action="/permissions/p_AAAAAAAAAAg/stop"><input type="hidden" name="csrf" value="AAAAAAAAAAQ"><button class="btn btn--go">Stop sharing</button></form>
+    <form class="buttons" method="post" action="/permissions/p_AAAAAAAAAAg/stop"><input type="hidden" name="csrf" value="AAAAAAAAAAQ"><button class="btn btn--go btn--late">Stop sharing</button></form>
   </section>
 </div>
 </main>

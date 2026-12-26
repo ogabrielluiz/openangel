@@ -6,7 +6,8 @@ use crate::current::{self, Memory};
 use super::{
     answers::{VersionSource, active_permission, publish},
     rows::{
-        Millis, list_permissions, load_company, load_current, load_permission, stored, version,
+        Millis, active_for, list_permissions, load_company, load_current, load_permission, stored,
+        version,
     },
     *,
 };
@@ -18,6 +19,8 @@ pub(crate) struct ReadRecord {
 
 pub(crate) struct PermissionFacts {
     pub(crate) permission: Permission,
+    /// The active permission for the same question, when this one has ended.
+    pub(crate) newer: Option<Permission>,
     pub(crate) now: Timestamp,
     pub(crate) standing: Standing,
     pub(super) latest_effective_at: Timestamp,
@@ -47,6 +50,14 @@ impl Standing {
             Self::Aside { .. } | Self::NewestLost => Position::Nothing,
         }
     }
+}
+
+pub(crate) enum StopOutcome {
+    Ended,
+    /// Rule 15: only the record has the stop, because the store has lost the permission.
+    EndedInRecord,
+    /// Rule 7: this one had already ended, and a newer permission for the same question goes on.
+    NewerGoesOn(PermissionId),
 }
 
 impl PermissionFacts {
@@ -81,8 +92,13 @@ pub(super) fn permission_facts(
         }
     };
     let removed = provenance::removed(conn, id)?;
+    let newer = match permission.status(now) {
+        Status::Active => None,
+        Status::Revoked | Status::Expired => active_for(conn, &permission.request, now)?,
+    };
     Ok(PermissionFacts {
         permission,
+        newer,
         now,
         standing,
         latest_effective_at: answers::latest(conn, id)?.effective_at,
@@ -94,24 +110,29 @@ pub(super) fn permission_facts(
     })
 }
 
-pub(crate) enum StopOutcome {
-    Ended,
-    /// Rule 15: only the record has the stop, because the store has lost the permission.
-    EndedInRecord,
-}
-
 impl Store {
     pub(crate) fn revoke(&self, _: &Change, id: &PermissionId) -> Result<StopOutcome> {
         self.0.write(|tx, now| {
-            let Some(permission) = load_permission(tx, id)? else {
-                tx.record.require(id)?;
-                answers::end_lost(tx, id, now)?;
-                return Ok(StopOutcome::EndedInRecord);
+            let revocation = Revocation {
+                at: now,
+                replaced_by: None,
             };
-            if permission.status(now) == Status::Active {
-                answers::end(tx, &permission, now)?;
+            let active = |permission: &Permission| permission.status(now) == Status::Active;
+            let pressed = load_permission(tx, id)?;
+            if let Some(permission) = pressed.as_ref().filter(|pressed| active(pressed)) {
+                answers::revoke(tx, permission, revocation)?;
+                return Ok(StopOutcome::Ended);
             }
-            Ok(StopOutcome::Ended)
+            let last = tx.record.last_for(id)?;
+            match load_permission(tx, &last)? {
+                Some(newer) if active(&newer) => return Ok(StopOutcome::NewerGoesOn(last)),
+                Some(_) => {}
+                None => answers::revoke_lost(tx, &last, revocation)?,
+            }
+            Ok(match pressed {
+                Some(_) => StopOutcome::Ended,
+                None => StopOutcome::EndedInRecord,
+            })
         })
     }
 
@@ -151,6 +172,7 @@ impl Store {
                 "INSERT INTO notes (id, text, created_at) VALUES (?1, ?2, ?3)",
                 params![note.id, note.text, Millis(note.created_at)],
             )?;
+            tx.record.new_note(tx.last_insert_rowid())?;
             Ok(note)
         })
     }
@@ -200,12 +222,9 @@ impl Store {
                 Some(permission) if permission.status(now) == Status::Active => {
                     answers::set_aside(tx, &permission, now)?;
                 }
-                Some(_) => return Err(Failure::Denied),
                 // Rule 15: this counts also when the store has lost the permission.
-                None => {
-                    tx.record.require(id)?;
-                    tx.record.set_aside(id, now)?;
-                }
+                None if tx.record.last_for(id)? == *id => tx.record.set_aside(id, now)?,
+                _ => return Err(Failure::Denied),
             }
             Ok(())
         })

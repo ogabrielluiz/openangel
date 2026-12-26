@@ -76,7 +76,7 @@ async fn retry_requires_a_checked_post_and_keeps_one_call_in_flight() {
     let form = format!("csrf={}&decision=again", csrf(&markup));
     let (first, second) = tokio::join!(visit.post(&path, &form), visit.post(&path, &form));
     for response in [first, second] {
-        assert_eq!(response.headers()[header::REFRESH], "2");
+        assert_eq!(response.headers()[header::REFRESH], OPENS_AGAIN);
         assert!(page(response, 200).await.contains("is writing a draft"));
     }
     next(&mut replies)
@@ -105,12 +105,49 @@ async fn work_that_dies_shows_the_failed_page_and_can_be_tried_again() {
     assert!(replies.try_recv().is_err());
     let form = format!("csrf={}&decision=again", csrf(&markup));
     let response = visit.post(&path, &form).await;
-    assert_eq!(response.headers()[header::REFRESH], "2");
+    assert_eq!(response.headers()[header::REFRESH], OPENS_AGAIN);
     next(&mut replies)
         .await
         .send(Ok(DraftOutput::File(vec![FIRST.to_owned()])))
         .unwrap();
     assert!(page(visit.get(&path).await, 200).await.contains(FIRST));
+}
+
+/// The buttons wait for the second press of a double click. No press leads to a page that opens
+/// itself again.
+#[tokio::test]
+async fn the_button_for_a_no_stays_while_the_page_opens_itself_again() {
+    const WAITS: &str = "<button class=\"btn btn--late\" name=\"decision\" value=\"none\">";
+    const STAYS: &str = "<button class=\"btn\" name=\"decision\" value=\"none\">";
+    let (visit, mut replies) = gated().await;
+    let token = BENTO.token(visit.http()).await;
+    let path = format!("{CONNECT}{}", request(visit.http(), &token).await);
+    let again = format!("{path}?again");
+    let first = writing(&visit, &path).await;
+    assert!(first.contains(WAITS));
+    let by_itself = writing(&visit, &again).await;
+    assert_eq!(by_itself, first.replace(WAITS, STAYS));
+    let changed = visit.get(&format!("{path}?changed")).await;
+    assert_eq!(changed.headers()[header::REFRESH], "2; url=?changed");
+    assert!(page(changed, 200).await.contains(STAYS));
+
+    next(&mut replies)
+        .await
+        .send(Err(DraftFailure::Unreachable))
+        .unwrap();
+    assert!(page(visit.get(&again).await, 200).await.contains(WAITS));
+    let form = format!("csrf={}&decision=again", csrf(&first));
+    assert!(
+        page(visit.post(&path, &form).await, 200)
+            .await
+            .contains(WAITS)
+    );
+    next(&mut replies)
+        .await
+        .send(Ok(DraftOutput::File(vec![FIRST.to_owned()])))
+        .unwrap();
+    let ready = page(visit.get(&again).await, 200).await;
+    assert!(ready.contains(FIRST) && ready.contains(WAITS));
 }
 
 #[tokio::test]
@@ -162,10 +199,20 @@ async fn a_draft_that_cannot_be_saved_shows_the_failed_page() {
     database.execute_batch("DROP TRIGGER refuse_draft").unwrap();
     let form = format!("csrf={}&decision=again", csrf(&markup));
     let again = visit.post(&path, &form).await;
-    assert_eq!(again.headers()[header::REFRESH], "2");
+    assert_eq!(again.headers()[header::REFRESH], OPENS_AGAIN);
     next(&mut replies)
         .await
         .send(Ok(DraftOutput::File(vec![SECOND.to_owned()])))
         .unwrap();
     assert!(page(visit.get(&path).await, 200).await.contains(SECOND));
+}
+
+#[tokio::test]
+async fn a_fixed_draft_needs_no_notes() {
+    let limit = Duration::from_secs(5);
+    let server = Server::start_without_notes(Script::new(&[FIRST]), None, limit, false).await;
+    let visit = Visit::sign_in(server).await;
+    let token = BENTO.token(visit.http()).await;
+    let path = format!("{CONNECT}{}", request(visit.http(), &token).await);
+    assert!(page(visit.get(&path).await, 200).await.contains(FIRST));
 }

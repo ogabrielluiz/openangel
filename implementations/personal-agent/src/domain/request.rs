@@ -28,19 +28,26 @@ impl ReturnAddress {
     pub(crate) fn as_str(&self) -> &str {
         self.0.as_str()
     }
+}
 
-    pub(crate) fn destination(
-        mut self,
-        request: &RequestId,
-        permission: Option<&PermissionId>,
-    ) -> Url {
-        let mut query = self.0.query_pairs_mut();
-        query.append_pair("request", request.as_str());
-        if let Some(permission) = permission {
+/// What the browser brings back to the company after a decision.
+pub(crate) struct Return {
+    pub(crate) company: Line,
+    pub(crate) address: ReturnAddress,
+    pub(crate) request: RequestId,
+    pub(crate) permission: Option<PermissionId>,
+}
+
+impl Return {
+    pub(crate) fn url(&self) -> Url {
+        let mut url = self.address.0.clone();
+        let mut query = url.query_pairs_mut();
+        query.append_pair("request", self.request.as_str());
+        if let Some(permission) = &self.permission {
             query.append_pair("permission", permission.as_str());
         }
         drop(query);
-        self.0
+        url
     }
 }
 
@@ -65,6 +72,22 @@ pub(crate) struct Request {
     pub(crate) company: Company,
     pub(crate) details: RequestDetails,
     pub(crate) decide_by: Timestamp,
+}
+
+impl Request {
+    /// Rule 5: a yes replaces the older permission with the same topic. White space does not
+    /// count, because a screen does not show every difference in it.
+    pub(crate) fn topic(&self) -> String {
+        let details = &self.details;
+        let parts = [
+            self.company.id.as_str(),
+            details.account.as_str(),
+            details.question.as_str(),
+            details.purpose.as_str(),
+        ];
+        let parts = parts.map(|part| part.split_whitespace().collect::<String>());
+        serde_json::to_string(&parts).expect("text serializes")
+    }
 }
 
 pub(crate) enum Decision {

@@ -245,7 +245,7 @@ async fn deadlines_follow_the_approved_mode_and_stay_within_thirty_days() {
         )
         .await
         .id;
-    let long_id = BENTO
+    let long_id = TIFFIN
         .connect(
             http,
             &token,
@@ -254,7 +254,11 @@ async fn deadlines_follow_the_approved_mode_and_stay_within_thirty_days() {
         )
         .await
         .id;
-    let once_id = BENTO
+    let once = Fixture {
+        question: "What do you like for breakfast?",
+        ..BENTO
+    };
+    let once_id = once
         .connect(http, &token, Terms::new(10, 10), Sharing::ShareOnce)
         .await
         .id;
@@ -288,7 +292,7 @@ async fn deadlines_follow_the_approved_mode_and_stay_within_thirty_days() {
     assert_eq!(
         expired,
         json!({
-            "status": "expired", "question": BENTO.question, "purpose": BENTO.purpose,
+            "status": "expired", "question": once.question, "purpose": once.purpose,
             "askBy": start + TimeDelta::seconds(10), "answer": null,
         })
     );

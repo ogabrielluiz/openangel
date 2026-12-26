@@ -144,6 +144,8 @@ def show_screens(agent, folder, bento_port):
     save(folder, "home", agent.page("/"))
     save(folder, "nothing", agent.page(path, 404))
     _, css = agent.call("/screen.css")
+    # On the real page the two buttons appear after one second. The pictures are taken before that.
+    css += ".btn{animation:none}\n"
     (folder / "screen.css").write_text(css, encoding="utf-8")
     return f"{agent.base}/openangel/connect/{agent.ask(token)}"
 

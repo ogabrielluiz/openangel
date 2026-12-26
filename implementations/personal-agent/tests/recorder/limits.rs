@@ -195,7 +195,7 @@ async fn answers_refuse_default_ignorable_characters_on_every_approval_path() {
         .connect(http, &token, Terms::new(60, 10), Sharing::KeepCurrent)
         .await;
 
-    let request = request(http, &token).await;
+    let request = TIFFIN.request(http, &token).await;
 
     for character in ['\u{ad}', '\u{200b}', '\u{200d}', '\u{fe0f}', '\u{e0041}'] {
         let text = format!("Some{character} text");

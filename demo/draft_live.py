@@ -67,7 +67,7 @@ def follow(agent, path):
                 raise RuntimeError(f"The first draft page took {elapsed:.2f} seconds.")
             print(f"First page in {elapsed:.2f}s (Refresh: {headers.get('Refresh', 'none')}).", flush=True)
             first = False
-        if headers.get("Refresh") == "2":
+        if headers.get("Refresh", "").startswith("2;"):
             time.sleep(2)
             continue
         sentences = Sentences()

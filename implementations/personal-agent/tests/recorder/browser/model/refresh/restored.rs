@@ -264,6 +264,30 @@ async fn a_refusal_on_an_older_page_leaves_the_question_about_a_lost_text() {
     assert_eq!(current(&visit, &id, &token, 2).await["version"], 3);
 }
 
+/// The older answer had a text that waits in the same words as the one that the newer answer lost.
+#[tokio::test]
+async fn a_refusal_for_an_older_answer_leaves_the_question_about_a_lost_text() {
+    let model = Listener::start().await;
+    let (mut visit, token, older) = start_seen_first(&model).await;
+    let path = format!("/permissions/{older}");
+    add(&visit, LATER).await;
+    write(&model, LATER, 3).await;
+    let waiting = page(held_page(&visit, &path).await, 200).await;
+    let next = ask(&visit, &model, &token, &[1, 2, 3], &[(LATER, 3)], &[]).await;
+    let newer = next.approve_as(&visit, SEEN_FIRST, "keep=0").await;
+    due(&visit, &newer, &next.request, &token).await;
+    let copy = visit.server.copy_store();
+    type_text(&visit, &newer, &token, "I like rice.").await;
+    restore(&mut visit, &model, &copy).await;
+
+    let refused = page(press(&visit, &path, &waiting, "drop").await, 200).await;
+    assert!(refused.contains(STAYS_OUT));
+    let shown = page(visit.get(&format!("/permissions/{newer}")).await, 200).await;
+    assert!(shown.contains(LOST));
+    let read = visit.http().read_received(&newer, &token, 2).await;
+    read.problem(503);
+}
+
 #[tokio::test]
 async fn a_refusal_that_the_store_could_not_save_still_counts() {
     let model = Listener::start().await;

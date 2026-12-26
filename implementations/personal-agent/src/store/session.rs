@@ -51,7 +51,7 @@ impl Store {
             tx.execute(
                 "INSERT INTO sessions (id_hash, expires_at, csrf) VALUES (?1, ?2, ?3)",
                 params![
-                    digest(&session.id),
+                    session.digest(),
                     Millis(now + SESSION_LIFETIME),
                     session.csrf
                 ],
@@ -81,7 +81,7 @@ impl Store {
         self.0.write(|tx, _| {
             tx.execute(
                 "DELETE FROM sessions WHERE id_hash = ?1",
-                [digest(&session.id)],
+                [session.digest()],
             )?;
             Ok(())
         })
@@ -91,6 +91,11 @@ impl Store {
 impl Session {
     pub(crate) fn id(&self) -> &str {
         &self.id
+    }
+
+    /// How the store names this session.
+    pub(super) fn digest(&self) -> [u8; 32] {
+        digest(&self.id)
     }
 
     pub(crate) fn csrf(&self) -> &str {

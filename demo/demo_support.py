@@ -181,18 +181,18 @@ class Demo:
         secret = self.owner_json("/owner/clients", {
             "clientId": "bento", "name": "Bento", "returnAddress": self.bento + "/settings/return",
         })["clientSecret"]
-        env = dict(os.environ, OA_PERSONAL_AGENT_URL=self.agent, OA_CLIENT_ID="bento",
-                   OA_CLIENT_SECRET=secret, OA_ACCOUNT=ACCOUNT, OA_LASTS_SECONDS=str(30 * DAY),
-                   OA_STOP_WITHIN_SECONDS=str(DAY), OA_LISTEN_ADDR=bento_listen,
-                   OA_STATE_PATH=str(self.state_file), OA_FACTS_PATH=str(folder / "bento-facts"),
-                   BENTO_SCHEDULER="on",
-                   BENTO_PAUSE_SECONDS="2", BENTO_CLOCK_OFFSET_FILE=str(self.clock))
-        bento_args = ["node"]
+        self.bento_env = dict(
+            os.environ, OA_PERSONAL_AGENT_URL=self.agent, OA_CLIENT_ID="bento",
+            OA_CLIENT_SECRET=secret, OA_ACCOUNT=ACCOUNT, OA_LASTS_SECONDS=str(30 * DAY),
+            OA_STOP_WITHIN_SECONDS=str(DAY), OA_LISTEN_ADDR=bento_listen,
+            OA_STATE_PATH=str(self.state_file), OA_FACTS_PATH=str(folder / "bento-facts"),
+            BENTO_SCHEDULER="on",
+            BENTO_PAUSE_SECONDS="2", BENTO_CLOCK_OFFSET_FILE=str(self.clock))
+        self.bento_args = ["node"]
         if bento_import is not None:
-            bento_args.extend(["--import", bento_import])
-        bento_args.append(ROOT / "implementations/bento/src/main.ts")
-        self.start("Bento", bento_args, self.bento_log, env)
-        self.wait_for_page("Bento's settings page", self.bento + "/settings")
+            self.bento_args.extend(["--import", bento_import])
+        self.bento_args.append(ROOT / "implementations/bento/src/main.ts")
+        self.start_bento()
         say(f"Bento: {self.bento}")
         say(f"Personal agent: {self.agent}")
 
@@ -207,6 +207,17 @@ class Demo:
         env = browser_agent_env()
         env.pop("OA_FACTS_PATH", None)
         self.start("Personal agent", [*self.agent_args, "--listen", listen], self.agent_log, env)
+
+    def start_bento(self):
+        self.start("Bento", self.bento_args, self.bento_log, self.bento_env)
+        self.wait_for_page("Bento's settings page", self.bento + "/settings")
+
+    def lose_bento_data(self):
+        """Start Bento again without the files in which it keeps its permission and text."""
+        stop(self.processes["Bento"])
+        for path in self.folder.glob("bento-*"):
+            path.unlink()
+        self.start_bento()
 
     def check_processes(self):
         for name, process in self.processes.items():
@@ -321,7 +332,7 @@ class Demo:
         token = re.search(r'name="csrf" value="([^"]+)"', page)
         require(token is not None, f"No form check on the page for {path}.")
         form = {"csrf": token[1]}
-        for name in ("preview", "words", "newest-note"):
+        for name in ("preview", "replaces", "words", "newest-note"):
             hidden = re.search(f'name="{name}" value="([^"]+)"', page)
             if hidden:
                 form[name] = unescape(hidden[1])

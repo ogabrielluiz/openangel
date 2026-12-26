@@ -1,17 +1,35 @@
 use std::collections::BTreeSet;
 
 use rusqlite::Transaction;
-use serde::Deserialize;
-use url::Url;
 
 use crate::{current::Memory, ports::DraftNote};
 
 use super::{
     answers::{VersionSource, publish},
     engine::Writing,
-    rows::{Millis, request_from_row, stored},
+    rows::{Millis, active_for, json, load_permission, request_from_row, stored},
     *,
 };
+
+pub(crate) enum ShareOutcome {
+    Shared(Return),
+    /// The person kept no sentence.
+    NothingKept,
+    /// The page was out of date, so nothing changed.
+    Changed,
+}
+
+/// An answer that the person shared in this browser, and that the company has not read yet.
+pub(crate) struct Unread {
+    pub(crate) id: PermissionId,
+    pub(crate) back: Return,
+}
+
+/// How the next draft differs from the one on the page. One press can do both.
+pub(crate) struct Redraft<'a> {
+    pub(crate) put_back: Option<&'a str>,
+    pub(crate) leave_out: &'a NoteIds,
+}
 
 impl Store {
     pub(crate) fn request(&self, id: &RequestId) -> Result<Request> {
@@ -29,13 +47,8 @@ impl Store {
             let preview = match load_preview(tx, id)? {
                 Some(preview) => preview,
                 None => {
-                    let preview = Preview {
-                        revision: 0,
-                        inputs: provenance::inputs(tx, &NoteIds::new())?,
-                        exclusions: Vec::new(),
-                        mode: Sharing::ShareOnce,
-                        draft: None,
-                    };
+                    let inputs = provenance::inputs(tx, &NoteIds::new())?;
+                    let preview = Preview::new(inputs, tx.record.last_yes(&request)?.removed);
                     save_preview(tx, id, &preview)?;
                     preview
                 }
@@ -55,34 +68,61 @@ impl Store {
         })
     }
 
+    /// The permission that a yes to this request replaces.
+    pub(crate) fn older_permission(&self, request: &Request) -> Result<Option<Permission>> {
+        self.0.read(|conn, now| Ok(active_for(conn, request, now)?))
+    }
+
+    /// `false` means that the page was out of date, so nothing changed.
     pub(crate) fn redraft(
         &self,
         _: &Change,
         id: &RequestId,
-        shown: &str,
-        excluded: &NoteIds,
+        shown: Option<&str>,
         kept: &BTreeSet<usize>,
         mode: Sharing,
-    ) -> Result<()> {
+        redraft: Redraft<'_>,
+    ) -> Result<bool> {
+        let Redraft {
+            put_back,
+            leave_out,
+        } = redraft;
         self.0.write(|tx, _| {
             open_request(tx, id)?;
-            let mut preview = shown_preview(tx, id, shown)?;
-            if excluded.is_empty() || !excluded.is_subset(&preview.allowed()) {
+            let mut preview = load_preview(tx, id)?.ok_or(Failure::Denied)?;
+            let unticked: Vec<_> = match (shown, &preview.draft) {
+                (Some(shown), Some(draft)) if preview.id(id) == shown => {
+                    let kept = draft.kept(kept).ok_or(Failure::Denied)?;
+                    draft.excluded(&kept).collect()
+                }
+                (Some(_), _) => return Ok(false),
+                // The page had no draft, so there was nothing to tick or untick.
+                (None, _) if kept.is_empty() && leave_out.is_empty() => Vec::new(),
+                (None, _) => return Err(Failure::Denied),
+            };
+            if !leave_out.is_subset(&preview.allowed())
+                || (put_back.is_none() && leave_out.is_empty())
+            {
                 return Err(Failure::Denied);
             }
-            let draft = preview.draft.take().ok_or(Failure::Denied)?;
-            let kept = draft.kept(kept).ok_or(Failure::Denied)?;
-            preview.exclusions.extend(draft.excluded(&kept));
-            for source in provenance::notes_at(tx, excluded)? {
+            if let Some(removal) = put_back {
+                let before = preview.exclusions.len();
+                preview.exclusions.retain(|other| other.id() != removal);
+                if preview.exclusions.len() == before {
+                    return Ok(true); // An earlier press put it back.
+                }
+            }
+            preview.exclusions.extend(unticked);
+            for source in provenance::notes_at(tx, leave_out)? {
                 preview.exclusions.push(Exclusion {
                     text: source.text,
                     notes: [source.number].into_iter().collect(),
                 });
             }
-            preview.revision = preview.revision.checked_add(1).ok_or(Failure::Internal)?;
             preview.mode = mode;
-            preview.draft = preview.allowed().is_empty().then(Draft::empty);
-            save_preview(tx, id, &preview)
+            preview.restart();
+            save_preview(tx, id, &preview)?;
+            Ok(true)
         })
     }
 
@@ -101,50 +141,100 @@ impl Store {
         self.0.write(|tx, _| {
             let mut preview = pending_preview(tx, id, revision)?;
             preview.draft = Some(draft);
-            save_preview(tx, id, &preview)
+            Ok(save_preview(tx, id, &preview)?)
         })
     }
 
     pub(crate) fn approve_preview(
         &self,
         _: &Change,
+        session: &Session,
         id: &RequestId,
-        shown: &str,
-        indices: &BTreeSet<usize>,
-        mode: Sharing,
-    ) -> Result<Option<Url>> {
+        approved: &Approved<'_>,
+    ) -> Result<ShareOutcome> {
+        let form = approved.id();
         self.0.write(|tx, now| {
+            if let Some(unread) = unread(tx, session, id, Some(&form))? {
+                return Ok(ShareOutcome::Shared(unread.back));
+            }
             let request = open_request(tx, id)?;
-            let preview = shown_preview(tx, id, shown)?;
-            let draft = preview.draft.ok_or(Failure::Denied)?;
-            let kept = draft.kept(indices).ok_or(Failure::Denied)?;
-            let decision = draft.select(&kept, mode, preview.exclusions);
-            decision
-                .map(|decision| self.decide_open(tx, &request, decision, now))
-                .transpose()
+            let older = active_for(tx, &request, now)?;
+            let preview = load_preview(tx, id)?.filter(|now| now.id(id) == approved.preview);
+            let Some(Preview {
+                draft: Some(draft),
+                exclusions,
+                ..
+            }) = preview
+            else {
+                return Ok(ShareOutcome::Changed);
+            };
+            if older.as_ref().map(|older| older.id.as_str()) != approved.replaces {
+                return Ok(ShareOutcome::Changed);
+            }
+            let kept = draft.kept(approved.kept).ok_or(Failure::Denied)?;
+            let Some(decision) = draft.select(&kept, approved.mode, exclusions) else {
+                return Ok(ShareOutcome::NothingKept);
+            };
+            let back = decide_request(tx, &request, decision, now)?;
+            tx.execute(
+                "UPDATE permissions SET approved_form = ?1, approved_in = ?2 WHERE request_id = ?3",
+                params![form, session.digest(), id],
+            )?;
+            Ok(ShareOutcome::Shared(back))
         })
     }
 
-    pub(crate) fn decide(&self, _: &Change, id: &RequestId, decision: Decision) -> Result<Url> {
-        self.0
-            .write(|tx, now| self.decide_open(tx, &open_request(tx, id)?, decision, now))
+    /// The answer to a request that is over, if this browser can still go back with it.
+    pub(crate) fn unread(&self, session: &Session, id: &RequestId) -> Result<Option<Unread>> {
+        self.0.read(|conn, _| Ok(unread(conn, session, id, None)?))
     }
 
-    fn decide_open(
-        &self,
-        tx: &Writing<'_>,
-        request: &Request,
-        decision: Decision,
-        now: Timestamp,
-    ) -> Result<Url> {
-        let address: ReturnAddress = tx.query_row(
-            "SELECT return_address FROM clients WHERE id = ?1",
-            [&request.company.id],
-            |row| stored(row, "return_address"),
-        )?;
-        let permission = decide_request(tx, request, decision, now)?;
-        Ok(address.destination(&request.id, permission.as_ref()))
+    pub(crate) fn decide(&self, _: &Change, id: &RequestId, decision: Decision) -> Result<Return> {
+        self.0
+            .write(|tx, now| decide_request(tx, &open_request(tx, id)?, decision, now))
     }
+}
+
+fn way_back(
+    conn: &Connection,
+    request: &Request,
+    permission: Option<PermissionId>,
+) -> rusqlite::Result<Return> {
+    let address = conn.query_row(
+        "SELECT return_address FROM clients WHERE id = ?1",
+        [&request.company.id],
+        |row| stored(row, "return_address"),
+    )?;
+    Ok(Return {
+        company: request.company.name.clone(),
+        address,
+        request: request.id.clone(),
+        permission,
+    })
+}
+
+/// Rule 2: until the company has read the answer, the browser that said yes can still go back. With
+/// a `form`, only if the yes came with exactly that one, as in a double click.
+fn unread(
+    conn: &Connection,
+    session: &Session,
+    request: &RequestId,
+    form: Option<&str>,
+) -> rusqlite::Result<Option<Unread>> {
+    let id: Option<PermissionId> = conn
+        .query_row(
+            "SELECT id FROM permissions WHERE request_id = ?1 AND approved_in = ?2
+                 AND approved_form = IFNULL(?3, approved_form)
+                 AND connection IS NULL AND revoked_at IS NULL",
+            params![request, session.digest(), form],
+            |row| stored(row, "id"),
+        )
+        .optional()?;
+    let (Some(id), Some(request)) = (id, load_request(conn, request)?) else {
+        return Ok(None);
+    };
+    let back = way_back(conn, &request, Some(id.clone()))?;
+    Ok(Some(Unread { id, back }))
 }
 
 pub(super) fn insert_request(
@@ -184,37 +274,40 @@ fn decide_request(
     request: &Request,
     decision: Decision,
     now: Timestamp,
-) -> Result<Option<PermissionId>> {
-    match decision {
+) -> Result<Return> {
+    let permission = match decision {
         Decision::Share {
             text,
             sharing,
             source,
         } => {
             let permission = PermissionId::generated(tx.ids.opaque());
+            let last = tx.record.last_yes(request)?;
             let (removed, written_from, cited, typed) = match source {
                 Approval::Draft {
                     removed,
                     written_from,
                     cited,
                 } => (removed, written_from, cited, false),
-                Approval::Typed => (
-                    Vec::new(),
-                    provenance::inputs(tx, &NoteIds::new())?,
-                    NoteIds::new(),
-                    true,
-                ),
+                Approval::Typed => {
+                    let written_from = provenance::inputs(tx, &taken_out(&last.removed))?;
+                    (last.removed, written_from, NoteIds::new(), true)
+                }
             };
             let ask_by = sharing.ask_by(now, request.details.terms.lasts);
-            tx.record.shared(request, &permission)?;
+            settle_others(tx, request, &removed, now)?;
+            replace_older(tx, request, &permission, now)?;
+            tx.record
+                .shared(request, &permission, &removed, &last.refused)?;
             tx.execute(
-                "INSERT INTO permissions (id, ask_by, sends_unseen, request_id)
-                 VALUES (?1, ?2, ?3, ?4)",
+                "INSERT INTO permissions (id, ask_by, sends_unseen, request_id, refused)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![
                     permission,
                     ask_by.map(Millis),
                     sharing.sends_unseen(),
-                    request.id
+                    request.id,
+                    provenance::encode_refused(&last.refused),
                 ],
             )?;
             record(
@@ -237,14 +330,92 @@ fn decide_request(
                     params![permission, position as i64, sentence.as_str(), provenance::encode(&sentence.notes)],
                 )?;
             }
-            Ok(Some(permission))
+            Some(permission)
         }
         Decision::DoNotShare => {
-            tx.record.not_shared(&request.id)?;
-            end_request(tx, request.subject(None), now, Event::NotShared)?;
-            Ok(None)
+            close_without_sharing(tx, request, now, Event::NotShared)?;
+            None
+        }
+    };
+    Ok(way_back(tx, request, permission)?)
+}
+
+/// Rule 5: what a yes does to the other open requests for the same question. The company gave up
+/// the earlier ones when it asked again. What the person removed stays out of the later ones.
+fn settle_others(
+    tx: &Writing<'_>,
+    request: &Request,
+    removed: &[Exclusion],
+    now: Timestamp,
+) -> rusqlite::Result<()> {
+    let topic = request.topic();
+    let open = open_requests(tx)?.into_iter();
+    let mut same = open.filter(|open| open.topic() == topic);
+    for earlier in same.by_ref().take_while(|open| open.id != request.id) {
+        let by = request.id.clone();
+        close_without_sharing(tx, &earlier, now, Event::RequestReplaced { by })?;
+    }
+    for later in same {
+        carry_removals(tx, &later.id, removed)?;
+    }
+    Ok(())
+}
+
+/// Rule 5: one yes ends the older permission for the same question, also one that the store lost.
+fn replace_older(
+    tx: &Writing<'_>,
+    request: &Request,
+    new: &PermissionId,
+    now: Timestamp,
+) -> rusqlite::Result<()> {
+    for id in tx.record.not_revoked(request)? {
+        let older = load_permission(tx, &id)?;
+        if older
+            .as_ref()
+            .is_some_and(|older| older.status(now) != Status::Active)
+        {
+            continue; // It ran out before this yes.
+        }
+        let revocation = Revocation {
+            at: now,
+            replaced_by: Some(new.clone()),
+        };
+        match older {
+            Some(older) => answers::revoke(tx, &older, revocation)?,
+            None => answers::revoke_lost(tx, &id, revocation)?,
         }
     }
+    Ok(())
+}
+
+/// Rule 5: what the person removed from the last answer that they shared stays out of the draft of
+/// an open request for the same question.
+pub(super) fn carry_removals(
+    conn: &Connection,
+    open: &RequestId,
+    removed: &[Exclusion],
+) -> rusqlite::Result<()> {
+    let Some(mut preview) = load_preview(conn, open)? else {
+        return Ok(());
+    };
+    let mut missing = removed.to_vec();
+    missing.retain(|removal| !preview.exclusions.contains(removal));
+    if missing.is_empty() {
+        return Ok(());
+    }
+    preview.exclusions.extend(missing);
+    preview.restart();
+    save_preview(conn, open, &preview)
+}
+
+fn close_without_sharing(
+    tx: &Writing<'_>,
+    request: &Request,
+    at: Timestamp,
+    event: Event,
+) -> rusqlite::Result<()> {
+    tx.record.not_shared(&request.id)?;
+    end_request(tx, request.subject(None), at, event)
 }
 
 pub(super) fn end_request(
@@ -259,7 +430,7 @@ pub(super) fn end_request(
     Ok(())
 }
 
-fn save_preview(conn: &Connection, id: &RequestId, preview: &Preview) -> Result<()> {
+fn save_preview(conn: &Connection, id: &RequestId, preview: &Preview) -> rusqlite::Result<()> {
     let saved = serde_json::to_string(preview).expect("preview serializes");
     conn.execute(
         "INSERT INTO drafts (request_id, draft) VALUES (?1, ?2)
@@ -269,12 +440,6 @@ fn save_preview(conn: &Connection, id: &RequestId, preview: &Preview) -> Result<
     Ok(())
 }
 
-fn shown_preview(conn: &Connection, id: &RequestId, shown: &str) -> Result<Preview> {
-    load_preview(conn, id)?
-        .filter(|preview| preview.draft.is_some() && preview.id(id) == shown)
-        .ok_or(Failure::Denied)
-}
-
 fn pending_preview(conn: &Connection, id: &RequestId, revision: u64) -> Result<Preview> {
     open_request(conn, id)?;
     load_preview(conn, id)?
@@ -282,34 +447,13 @@ fn pending_preview(conn: &Connection, id: &RequestId, revision: u64) -> Result<P
         .ok_or(Failure::Denied)
 }
 
-fn load_preview(conn: &Connection, id: &RequestId) -> Result<Option<Preview>> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Saved {
-        Preview(Preview),
-        Draft(Draft),
-    }
-    let raw: Option<String> = conn
-        .query_row(
-            "SELECT draft FROM drafts WHERE request_id = ?1",
-            [id],
-            |row| stored(row, "draft"),
-        )
-        .optional()?;
-    raw.map(|raw| {
-        let saved = serde_json::from_str(&raw).map_err(|_| Failure::Internal)?;
-        Ok(match saved {
-            Saved::Preview(preview) => preview,
-            Saved::Draft(draft) => Preview {
-                revision: 0,
-                inputs: draft.written_from.clone(),
-                exclusions: Vec::new(),
-                mode: Sharing::ShareOnce,
-                draft: Some(draft),
-            },
-        })
-    })
-    .transpose()
+fn load_preview(conn: &Connection, id: &RequestId) -> rusqlite::Result<Option<Preview>> {
+    conn.query_row(
+        "SELECT draft FROM drafts WHERE request_id = ?1",
+        [id],
+        |row| json(row, "draft"),
+    )
+    .optional()
 }
 
 impl Request {
@@ -333,10 +477,12 @@ pub(super) fn open_request(conn: &Connection, id: &RequestId) -> Result<Request>
     .ok_or(Failure::RequestUnavailable)
 }
 
+/// The open requests, in the order in which they came.
 pub(super) fn open_requests(conn: &Connection) -> rusqlite::Result<Vec<Request>> {
     conn.prepare(
-        "SELECT r.*, c.name AS client_name FROM open_requests r
-         JOIN clients c ON c.id = r.client_id",
+        "SELECT r.*, c.name AS client_name FROM requests r
+         JOIN open_requests o ON o.id = r.id
+         JOIN clients c ON c.id = r.client_id ORDER BY r.rowid",
     )?
     .query_map([], request_from_row)?
     .collect()

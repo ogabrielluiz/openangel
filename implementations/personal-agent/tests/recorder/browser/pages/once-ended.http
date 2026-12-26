@@ -1,6 +1,6 @@
 200
 cache-control: no-store
-content-length: 1964
+content-length: 1968
 content-security-policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 content-type: text/html; charset=utf-8
 cross-origin-opener-policy: same-origin
@@ -14,7 +14,7 @@ x-frame-options: DENY
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bento: Ended on Tue 1 Dec</title>
+<title>Tiffin: Ended on Tue 1 Dec</title>
 <link rel="stylesheet" href="/screen.css">
 </head>
 <body>
@@ -23,10 +23,10 @@ x-frame-options: DENY
 <div class="page">
   <section class="request">
     <div class="cell">
-      <p class="label">Bento</p>
+      <p class="label">Tiffin</p>
       <h1 class="status">Ended on Tue 1 Dec</h1>
-      <p class="use">What should we know about your weekday lunch tastes to recommend meals?</p>
-      <p class="use">For the Bento account <b>ana@mail.example</b></p>
+      <p class="use">What should we know about your dinner tastes to plan your weekly menu?</p>
+      <p class="use">For the Tiffin account <b>ana@mail.example</b></p>
     </div>
   </section>
 
@@ -49,7 +49,7 @@ x-frame-options: DENY
 
     <div class="side">
       <div class="panel panel--sends">
-        <header><span>Bento can read now</span></header>
+        <header><span>Tiffin can read now</span></header>
         <div class="body">
           <p class="out out--none">Nothing</p>
         </div>
@@ -57,7 +57,7 @@ x-frame-options: DENY
       <div class="record">
         <p class="note">This was shared once, for 1 minute.</p>
         <div class="sub">
-          <p class="label">The last times Bento read it</p>
+          <p class="label">The last times Tiffin read it</p>
           <ul class="reads">
             <li><time>Tue 1 Dec · 12:00</time><span>Nothing</span></li>
             <li><time>Tue 1 Dec · 12:00</time><span>Version 1</span></li>

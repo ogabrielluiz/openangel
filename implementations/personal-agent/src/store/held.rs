@@ -178,38 +178,40 @@ fn send(
 }
 
 /// Rule 10: a refusal counts also when the text no longer waits. The agent writes again only after a
-/// note that is newer than those behind the refused text. Rule 15: a refusal counts also when the
-/// store has lost the permission, and so does setting the answer aside.
+/// note that is newer than those behind the refused text. After a newer yes to the same question the
+/// refusal counts there. Rule 15: it counts also when the store has lost the permission, and so does
+/// setting the answer aside.
 fn refuse(
     tx: &Writing<'_>,
-    id: &PermissionId,
+    pressed: &PermissionId,
     text: &str,
     newest_note: i64,
     sets_aside: bool,
     now: Timestamp,
 ) -> Result<HeldOutcome> {
-    tx.record.require(id)?;
-    let waiting = load(tx, id)?.filter(|held| {
-        // Only a page that asked about a lost text can answer that question (rule 1).
-        let asked = sets_aside || held.reason != HoldReason::NewestLost;
-        asked && held.text.as_str() == text
+    let last = tx.record.last_for(pressed)?;
+    let same_permission = last == *pressed;
+    // Only a page that asked about this permission's lost text can set its answer aside (rule 1).
+    let can_set_aside = sets_aside && same_permission;
+    let waiting = load(tx, &last)?.filter(|held| {
+        (can_set_aside || held.reason != HoldReason::NewestLost) && held.text.as_str() == text
     });
     // The page can be older than the text that waits, and the same words can rest on newer notes.
     let newest_waiting = waiting.as_ref().map_or(0, |held| held.newest_note);
-    let mut refused = tx.record.refused_texts(id)?;
+    let mut refused = tx.record.refused_texts(&last)?;
     let behind = refused.entry(text.to_owned()).or_default();
     *behind = newest_note.max(newest_waiting).max(*behind);
-    provenance::save_refused(tx, id, &refused)?;
+    provenance::save_refused(tx, &last, &refused)?;
 
-    let Some(permission) = rows::load_permission(tx, id)? else {
-        if sets_aside {
-            tx.record.set_aside(id, now)?;
+    let Some(permission) = rows::load_permission(tx, &last)? else {
+        if can_set_aside {
+            tx.record.set_aside(&last, now)?;
         }
         return Ok(HeldOutcome::StaysOut);
     };
     let Some(held) = waiting else {
         let active = permission.status(now) == Status::Active;
-        let current = load_current(tx, id)?;
+        let current = load_current(tx, &last)?;
         let readable = active && current.is_some_and(|current| current.text.as_str() == text);
         return Ok(if readable {
             HeldOutcome::AlreadySent
@@ -222,7 +224,11 @@ fn refuse(
         // There is no text left that the person approved.
         answers::set_aside(tx, &permission, now)?;
     }
-    Ok(HeldOutcome::Done)
+    Ok(if same_permission {
+        HeldOutcome::Done
+    } else {
+        HeldOutcome::StaysOut
+    })
 }
 
 impl Store {

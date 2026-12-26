@@ -175,28 +175,36 @@ async fn the_history_has_a_stop_from_before_the_store_lost_the_permission() {
 
 /// The copy is from before Bento's first read, so the agent removes the permission as unread.
 #[tokio::test]
-async fn a_stop_counts_while_the_store_has_lost_the_first_read() {
-    let mut visit = Visit::sign_in(Server::start().await).await;
-    let token = BENTO.token(visit.http()).await;
-    let asked = request(visit.http(), &token).await;
-    let yes = BENTO.share(Sharing::KeepCurrent);
-    let id = permission_from(&destination(visit.http().decide(&asked, yes).await));
-    let before_first_read = visit.server.copy_store();
-    let read = visit.http().read_with_request(&id, &token, &asked).await;
-    read.expect(200);
-    let after_first_read = visit.server.copy_store();
+async fn a_stop_or_a_newer_yes_counts_while_the_store_has_lost_the_first_read() {
+    for stops in [true, false] {
+        let mut visit = Visit::sign_in(Server::start().await).await;
+        let token = BENTO.token(visit.http()).await;
+        let asked = request(visit.http(), &token).await;
+        let yes = BENTO.share(Sharing::KeepCurrent);
+        let id = permission_from(&destination(visit.http().decide(&asked, yes).await));
+        let before_first_read = visit.server.copy_store();
+        let read = visit.http().read_with_request(&id, &token, &asked).await;
+        read.expect(200);
+        let after_first_read = visit.server.copy_store();
 
-    visit.server.restore(&before_first_read).await;
-    visit.server.clock.advance(TimeDelta::minutes(15));
-    let read = visit.http().read_with_request(&id, &token, &asked).await;
-    read.problem(404);
-    let path = format!("/owner/permissions/{id}");
-    let stop = visit.http().owner(Method::DELETE, &path, Value::Null).await;
-    stop.expect(204);
+        visit.server.restore(&before_first_read).await;
+        visit.server.clock.advance(TimeDelta::minutes(15));
+        let read = visit.http().read_with_request(&id, &token, &asked).await;
+        read.problem(404);
+        if stops {
+            let path = format!("/owner/permissions/{id}");
+            let stop = visit.http().owner(Method::DELETE, &path, Value::Null).await;
+            stop.expect(204);
+        } else {
+            let asked = request(visit.http(), &token).await;
+            let yes = BENTO.share(Sharing::KeepCurrent);
+            visit.http().decide(&asked, yes).await.expect(200);
+        }
 
-    visit.server.restore(&after_first_read).await;
-    let read = visit.http().read_received(&id, &token, 1).await;
-    assert_eq!(read.expect(200).body["status"], "revoked");
+        visit.server.restore(&after_first_read).await;
+        let read = visit.http().read_received(&id, &token, 1).await;
+        assert_eq!(read.expect(200).body["status"], "revoked", "{stops}");
+    }
 }
 
 #[tokio::test]
@@ -383,6 +391,24 @@ async fn the_page_for_a_lost_text_says_what_happened() {
 }
 
 #[tokio::test]
+async fn a_choice_about_a_lost_text_is_not_one_for_a_newer_permission() {
+    let mut shared = Copied::start(Sharing::KeepCurrent).await;
+    shared.lose_newest().await;
+    let (older, question) = (shared.path(), shared.page().await);
+    shared.id = shared.share_again().await.id;
+    shared.answer(1).await;
+    shared.copy = shared.visit.server.copy_store();
+    shared.lose_newest().await;
+
+    // Both pages ask about the same words.
+    page(press(&shared.visit, &older, &question, "aside").await, 200).await;
+    let markup = shared.page().await;
+    assert!(markup.contains(LOST));
+    assert_eq!(posted(&markup, "words"), posted(&question, "words"));
+    shared.read(2).await.problem(503);
+}
+
+#[tokio::test]
 async fn a_choice_about_a_lost_text_holds_when_the_same_copy_comes_back_again() {
     let mut shared = Copied::start(Sharing::KeepCurrent).await;
     shared.write(NEWER).await;
@@ -485,10 +511,10 @@ async fn a_lost_text_stops_waiting_when_the_sharing_ends() {
 async fn a_request_counts_once_even_if_its_decision_was_lost() {
     let mut shared = Copied::start(Sharing::KeepCurrent).await;
     let http = shared.visit.http();
-    let yes = request(http, &shared.token).await;
+    let yes = TIFFIN.request(http, &shared.token).await;
     let no = request(http, &shared.token).await;
     shared.copy = shared.visit.server.copy_store();
-    let approved = http.decide(&yes, BENTO.share(Sharing::KeepCurrent)).await;
+    let approved = http.decide(&yes, TIFFIN.share(Sharing::KeepCurrent)).await;
     let lost = permission_from(&destination(approved));
     let refusal = json!({"decision": "doNotShare"});
     http.decide(&no, refusal).await.expect(200);
@@ -522,6 +548,117 @@ async fn a_request_counts_once_even_if_its_decision_was_lost() {
     assert_eq!(stops.len(), 1);
     assert_eq!(stops[0]["permission"], lost);
     // The other permission was not touched, so it goes on.
+    assert_eq!(shared.answer(1).await["version"], 1);
+}
+
+impl Copied {
+    /// Shares an answer to the same question again, and Bento reads it.
+    async fn share_again(&self) -> Connected {
+        let http = self.visit.http();
+        let terms = Terms::new(600, 60);
+        BENTO
+            .connect(http, &self.token, terms, Sharing::KeepCurrent)
+            .await
+    }
+
+    async fn status(&self, id: &str) -> Value {
+        let read = self.visit.http().read_received(id, &self.token, 1).await;
+        read.expect(200).body["status"].clone()
+    }
+}
+
+#[tokio::test]
+async fn a_replaced_permission_stays_replaced() {
+    for mode in [Sharing::KeepCurrent, Sharing::ShareOnce] {
+        let mut shared = Copied::start(mode).await;
+        let newer = shared.share_again().await;
+        let replaced_at = shared.now();
+        shared.restore().await;
+
+        assert_eq!(shared.status(&shared.id).await, "revoked");
+        let replaced = shared.events("replaced").await;
+        assert_eq!(replaced.len(), 1);
+        assert_eq!(replaced[0]["permission"], shared.id);
+        assert_eq!(replaced[0]["by"], newer.id);
+        assert_eq!(time(&replaced[0]["at"]), replaced_at);
+        let markup = shared.page().await;
+        assert!(
+            markup.contains("You shared an answer to this question again on Tue 1 Dec · 12:01")
+        );
+
+        // The copy does not know the newer one, so nobody can read it any more.
+        let http = shared.visit.http();
+        let lost = http.read_received(&newer.id, &shared.token, 1).await;
+        lost.problem(404);
+    }
+}
+
+#[tokio::test]
+async fn a_yes_also_ends_a_permission_that_the_store_lost() {
+    let mut shared = Copied::start(Sharing::KeepCurrent).await;
+    let lost = shared.share_again().await;
+    let with_lost = shared.visit.server.copy_store();
+    shared.restore().await;
+    let last = shared.share_again().await;
+    assert_eq!(shared.status(&last.id).await, "active");
+    let while_lost = shared.events("replaced").await;
+
+    // A copy that has the lost one again does not bring it back.
+    shared.copy = with_lost;
+    shared.restore().await;
+    assert_eq!(shared.status(&lost.id).await, "revoked");
+    for replaced in [while_lost, shared.events("replaced").await] {
+        let by: Vec<_> = replaced.iter().map(|event| &event["by"]).collect();
+        assert_eq!(by, [&json!(lost.id), &json!(last.id)]);
+    }
+}
+
+/// The person stops on the page of the answer that the lost one had replaced.
+#[tokio::test]
+async fn a_stop_counts_for_the_last_answer_that_the_store_lost() {
+    for lost_both in [false, true] {
+        let mut shared = Copied::start(Sharing::KeepCurrent).await;
+        let open = shared.page().await;
+        let last = shared.share_again().await;
+        let with_last = shared.visit.server.copy_store();
+        if lost_both {
+            shared.lose_permission().await;
+        } else {
+            shared.restore().await;
+        }
+        let stop = format!("{}/stop", shared.path());
+        let form = format!("csrf={}", csrf(&open));
+        let stopped = shared.visit.post(&stop, &form).await;
+        let status = if lost_both { 200 } else { 303 };
+        page(stopped, status).await;
+        let while_lost = shared.events("revoked").await;
+
+        shared.copy = with_last;
+        shared.restore().await;
+        assert_eq!(shared.status(&last.id).await, "revoked", "{lost_both}");
+        for stops in [while_lost, shared.events("revoked").await] {
+            assert_eq!(stops.len(), 1, "{lost_both}");
+            assert_eq!(stops[0]["permission"], last.id);
+        }
+    }
+}
+
+#[tokio::test]
+async fn setting_the_older_answer_aside_leaves_the_newer_one_while_the_store_has_lost_both() {
+    let mut shared = Copied::start(Sharing::KeepCurrent).await;
+    shared.lose_newest().await;
+    let (older, question) = (shared.path(), shared.page().await);
+    let older_answer = format!("/owner/answers/{}", shared.id);
+    shared.id = shared.share_again().await.id;
+    let newest = shared.visit.server.copy_store();
+    shared.lose_permission().await;
+
+    page(press(&shared.visit, &older, &question, "aside").await, 200).await;
+    let http = shared.visit.http();
+    let set_aside = http.owner(Method::DELETE, &older_answer, Value::Null).await;
+    set_aside.problem(404);
+
+    shared.visit.server.restore(&newest).await;
     assert_eq!(shared.answer(1).await["version"], 1);
 }
 
@@ -583,6 +720,8 @@ async fn a_page_from_before_a_restore_cannot_approve_another_text() {
             checked_preview(markup)
         )
     };
-    page(visit.post(&path, &approve(&old)).await, 403).await;
-    page(visit.post(&path, &approve(&new)).await, 200).await;
+    let shown = out_of_date(&visit, &path, &approve(&old)).await;
+    assert!(shown.contains("I like oysters."));
+    let shared = visit.post(&path, &approve(&new)).await;
+    super::choice::destination(shared, &id).await;
 }

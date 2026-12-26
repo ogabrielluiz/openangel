@@ -8,6 +8,7 @@ use std::{
 
 use openangel_agent::ports::{DraftFuture, DraftNote, DraftOutput, Drafter};
 use reqwest::{Method, Response, header};
+use serde_json::Value;
 
 use crate::support::*;
 
@@ -18,6 +19,7 @@ mod model;
 mod notes;
 mod pages;
 mod permission;
+mod replace;
 mod restore;
 mod session;
 
@@ -26,6 +28,10 @@ const SECOND: &str = "I usually enjoy extra heat.";
 const CONNECT: &str = "/openangel/connect/";
 /// Keep current with the box cleared. A new text can take effect before the person has seen it.
 const UNSEEN: &str = "mode=current&see-first=no";
+/// The page opens itself again while the agent writes.
+const OPENS_AGAIN: &str = "2; url=?again";
+const OUT_OF_DATE: &str =
+    "Nothing was shared yet. This page changed while it was open, so look again before you share.";
 
 struct Script {
     calls: AtomicUsize,
@@ -140,8 +146,77 @@ fn preview_id(markup: &str) -> &str {
     posted(markup, "preview").unwrap()
 }
 
+/// The hidden fields that a browser posts with a decision.
 fn checked_preview(markup: &str) -> String {
-    format!("csrf={}&preview={}", csrf(markup), preview_id(markup))
+    let replaces = posted(markup, "replaces").map(|older| format!("&replaces={older}"));
+    format!(
+        "csrf={}&preview={}{}",
+        csrf(markup),
+        preview_id(markup),
+        replaces.unwrap_or_default()
+    )
+}
+
+fn yes(markup: &str, keep: &str) -> String {
+    yes_as(markup, UNSEEN, keep)
+}
+
+fn yes_as(markup: &str, choice: &str, keep: &str) -> String {
+    let hidden = checked_preview(markup);
+    format!("{hidden}&decision=share&{choice}&{keep}")
+}
+
+/// A decision page that the person has open.
+struct Asked {
+    request: String,
+    path: String,
+    markup: String,
+}
+
+impl Asked {
+    async fn open(visit: &Visit, asks: &Fixture, token: &str) -> Self {
+        Self::with(visit, token, asks.ask_body(Terms::new(60, 10))).await
+    }
+
+    async fn with(visit: &Visit, token: &str, body: Value) -> Self {
+        let asked = visit.http().ask(Some(token), body).await.expect(201);
+        let request = field(&asked.body, "request");
+        let path = format!("{CONNECT}{request}");
+        let markup = page(visit.get(&path).await, 200).await;
+        Self {
+            request,
+            path,
+            markup,
+        }
+    }
+
+    async fn approve(&self, visit: &Visit, keep: &str) -> String {
+        self.approve_as(visit, UNSEEN, keep).await
+    }
+
+    async fn approve_as(&self, visit: &Visit, choice: &str, keep: &str) -> String {
+        let form = yes_as(&self.markup, choice, keep);
+        let reply = visit.post(&self.path, &form).await;
+        let (_, permission) = choice::destination(reply, &self.request).await;
+        permission.unwrap()
+    }
+}
+
+/// Posts a form from a page that is out of date. Nothing changes, and the person gets the page as
+/// it is now.
+async fn out_of_date(visit: &Visit, path: &str, form: &str) -> String {
+    let before = visit.http().history().await;
+    let markup = page(visit.post(path, form).await, 200).await;
+    assert!(markup.contains(OUT_OF_DATE));
+    assert_eq!(visit.http().history().await, before);
+    markup
+}
+
+/// The person ends a permission.
+async fn end(visit: &Visit, id: &str) {
+    let path = format!("/owner/permissions/{id}");
+    let ended = visit.http().owner(Method::DELETE, &path, Value::Null);
+    ended.await.expect(204);
 }
 
 fn held_id(markup: &str) -> &str {
@@ -177,7 +252,7 @@ async fn within<T>(future: impl Future<Output = T>) -> T {
 
 async fn writing(visit: &Visit, path: &str) -> String {
     let response = within(visit.get(path)).await;
-    assert_eq!(response.headers()[header::REFRESH], "2");
+    assert_eq!(response.headers()[header::REFRESH], OPENS_AGAIN);
     let markup = page(response, 200).await;
     assert!(markup.contains("Your agent is writing a draft from your notes."));
     assert!(markup.contains("<fieldset class=\"opts\" disabled>"));

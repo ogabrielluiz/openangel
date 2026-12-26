@@ -12,6 +12,21 @@ pub(super) async fn reply(call: &mut Call, answer: Value) {
         .unwrap();
 }
 
+pub(super) async fn draft(call: &mut Call, text: &str, notes: &[i64]) {
+    reply(call, json!({"sentences":[{"text":text,"notes":notes}]})).await;
+}
+
+pub(super) fn check_prompt(call: &Call, excluded: &[&str], new: &str) {
+    assert_eq!(call.body["response_format"]["json_schema"]["name"], "check");
+    assert_eq!(
+        call.body["messages"][1]["content"].as_str().unwrap(),
+        format!(
+            "Removed sentences:\n- {}\nNew sentences:\n1. {new}",
+            excluded.join("\n- ")
+        ),
+    );
+}
+
 pub(super) async fn add(visit: &Visit, text: &str) {
     visit
         .http()
@@ -75,9 +90,7 @@ pub(super) async fn share_as(
     selection: &str,
     citations: [Vec<i64>; 2],
 ) -> (String, String) {
-    let request = request(visit.http(), token).await;
-    let path = format!("{CONNECT}{request}");
-    let (page, ()) = tokio::join!(visit.get(&path), async {
+    let (asked, ()) = tokio::join!(Asked::open(visit, &BENTO, token), async {
         let mut call = model.accept().await;
         reply(
             &mut call,
@@ -88,24 +101,8 @@ pub(super) async fn share_as(
         )
         .await;
     });
-    let markup = super::page(page, 200).await;
-    let result = visit
-        .post(
-            &path,
-            &format!(
-                "{}&decision=share&{choice}&{selection}",
-                checked_preview(&markup)
-            ),
-        )
-        .await;
-    let id = result.headers()[header::REFRESH]
-        .to_str()
-        .unwrap()
-        .split_once("&permission=")
-        .unwrap()
-        .1
-        .to_owned();
-    (id, request)
+    let permission = asked.approve_as(visit, choice, selection).await;
+    (permission, asked.request)
 }
 
 pub(super) async fn held_page(visit: &Visit, path: &str) -> Response {
@@ -249,6 +246,68 @@ pub(super) async fn clear(model: &Listener) {
     reply(
         &mut check,
         json!({"verdicts":[{"sentence":1,"tells":false}]}),
+    )
+    .await;
+}
+
+/// Opens the page of a new request, whose draft has these sentences from these notes. `removed` is
+/// what the check has to look for. Without it, there is no check.
+pub(super) async fn ask(
+    visit: &Visit,
+    model: &Listener,
+    token: &str,
+    given: &[i64],
+    sentences: &[(&str, i64)],
+    removed: &[&str],
+) -> Asked {
+    ask_other(&BENTO, visit, model, token, given, sentences, removed).await
+}
+
+pub(super) async fn ask_other(
+    question: &Fixture,
+    visit: &Visit,
+    model: &Listener,
+    token: &str,
+    given: &[i64],
+    sentences: &[(&str, i64)],
+    removed: &[&str],
+) -> Asked {
+    let (asked, ()) = tokio::join!(
+        Asked::open(visit, question, token),
+        write_draft(model, given, sentences, removed)
+    );
+    let first = format!("<span class=\"out-0\">{}", sentences[0].0);
+    assert!(asked.markup.contains(&first));
+    asked
+}
+
+pub(super) async fn write_draft(
+    model: &Listener,
+    given: &[i64],
+    sentences: &[(&str, i64)],
+    removed: &[&str],
+) {
+    let mut call = model.accept().await;
+    assert_eq!(numbers(&call), given);
+    let written = sentences.iter();
+    let written = written.map(|(text, note)| json!({"text": text, "notes": [note]}));
+    reply(&mut call, json!({"sentences": written.collect::<Vec<_>>()})).await;
+    if removed.is_empty() {
+        return;
+    }
+    let mut check = model.accept().await;
+    let lines = sentences.iter().enumerate();
+    let lines: Vec<_> = lines
+        .map(|(line, (text, _))| match line {
+            0 => (*text).to_owned(),
+            _ => format!("{}. {text}", line + 1),
+        })
+        .collect();
+    check_prompt(&check, removed, &lines.join("\n"));
+    let verdicts = (1..=sentences.len()).map(|line| json!({"sentence": line, "tells": false}));
+    reply(
+        &mut check,
+        json!({"verdicts": verdicts.collect::<Vec<_>>()}),
     )
     .await;
 }

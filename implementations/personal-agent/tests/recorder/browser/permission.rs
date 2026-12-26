@@ -3,8 +3,14 @@ use serde_json::{Value, json};
 
 use super::*;
 
-async fn share(visit: &Visit, token: &str, mode: &str) -> (String, String) {
-    let id = request(visit.http(), token).await;
+/// Shares the first sentence of the draft.
+pub(super) async fn share(
+    visit: &Visit,
+    asks: &Fixture,
+    token: &str,
+    mode: &str,
+) -> (String, String) {
+    let id = asks.request(visit.http(), token).await;
     let path = format!("{CONNECT}{id}");
     let markup = page(visit.get(&path).await, 200).await;
     let post = format!(
@@ -20,7 +26,7 @@ async fn share(visit: &Visit, token: &str, mode: &str) -> (String, String) {
 async fn a_permission_shows_its_state_and_last_three_reads() {
     let visit = Visit::start(Script::new(&[FIRST, SECOND])).await;
     let token = BENTO.token(visit.http()).await;
-    let (request, current) = share(&visit, &token, "current").await;
+    let (request, current) = share(&visit, &BENTO, &token, "current").await;
     let path = format!("/permissions/{current}");
     let unread = page(visit.get(&path).await, 200).await;
     assert!(unread.contains("Keeping current every 1\u{a0}minute"));
@@ -104,8 +110,8 @@ async fn an_unknown_permission_shows_the_missing_page() {
 async fn sharing_once_ends_and_the_list_orders_newest_first() {
     let visit = Visit::start(Script::new(&[FIRST, SECOND])).await;
     let token = BENTO.token(visit.http()).await;
-    let (_, current) = share(&visit, &token, "current").await;
-    let (request, once) = share(&visit, &token, "once").await;
+    let (_, current) = share(&visit, &BENTO, &token, "current").await;
+    let (request, once) = share(&visit, &TIFFIN, &token, "once").await;
     let path = format!("/permissions/{once}");
     let read = visit
         .http()

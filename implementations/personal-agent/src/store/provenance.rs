@@ -82,12 +82,15 @@ pub(super) fn save_refused_in_store(
     id: &PermissionId,
     refused: &RefusedTexts,
 ) -> rusqlite::Result<()> {
-    let refused = serde_json::to_string(refused).expect("texts serialize");
     tx.execute(
         "UPDATE permissions SET refused = ?1 WHERE id = ?2",
-        params![refused, id],
+        params![encode_refused(refused), id],
     )?;
     Ok(())
+}
+
+pub(super) fn encode_refused(texts: &RefusedTexts) -> String {
+    serde_json::to_string(texts).expect("texts serialize")
 }
 
 pub(super) fn cited(

@@ -1,15 +1,24 @@
 use std::collections::BTreeSet;
 
 use crate::{
-    domain::{Draft, Exclusion, Request, Sharing},
+    domain::{Draft, Exclusion, Permission, Request, Sharing},
     drafting::{PreviewPage, PreviewState, ReadyPreview},
     ports::DraftNote,
+    store::Unread,
 };
 
-use super::{Markup, markup::markup, page, period_words, stop_line};
+use super::{Markup, ScreenZone, markup::markup, page, period_words, stop_line};
+
+/// While the agent writes, the page opens itself again with one of these queries. `CHANGED` also
+/// keeps the notice about a page that was out of date.
+pub(crate) const AGAIN: &str = "again";
+pub(crate) const CHANGED: &str = "changed";
 
 pub(crate) struct SharePage {
     request: Request,
+    older: Option<Permission>,
+    changed: bool,
+    by_itself: bool,
     state: ShareState,
     mode: Option<Sharing>,
     exclusions: Vec<Exclusion>,
@@ -31,11 +40,16 @@ enum ShareState {
 
 pub(crate) struct Rendered {
     pub(crate) body: Markup,
-    pub(crate) refresh: Option<&'static str>,
+    pub(crate) refresh: Option<String>,
 }
 
 impl SharePage {
-    pub(crate) fn new(preview: PreviewPage, selection: Option<Selection>) -> Option<Self> {
+    pub(crate) fn new(
+        preview: PreviewPage,
+        selection: Option<Selection>,
+        changed: bool,
+        by_itself: bool,
+    ) -> Option<Self> {
         let mode = selection
             .as_ref()
             .map_or(Some(preview.mode), |selection| selection.mode);
@@ -52,6 +66,9 @@ impl SharePage {
         };
         Some(Self {
             request: preview.request,
+            older: preview.older,
+            changed,
+            by_itself,
             state,
             mode,
             exclusions: preview.exclusions,
@@ -59,7 +76,7 @@ impl SharePage {
     }
 }
 
-pub(crate) fn render(data: &SharePage, csrf: &str) -> Rendered {
+pub(crate) fn render(data: &SharePage, zone: ScreenZone, csrf: &str) -> Rendered {
     let request = &data.request;
     let company = request.company.name.as_str();
     let details = &request.details;
@@ -87,13 +104,44 @@ pub(crate) fn render(data: &SharePage, csrf: &str) -> Rendered {
         ),
         ShareState::Writing | ShareState::Failed => (Markup::default(), Markup::default()),
     };
-    let exclusions = excluded_notes(&data.exclusions);
+    let writing = matches!(data.state, ShareState::Writing);
+    // No press led to a page that opened itself again. Its button would come and go if it waited.
+    let late = if writing && data.by_itself {
+        ""
+    } else {
+        " btn--late"
+    };
+    let exclusions = excluded_notes(&data.exclusions, writing);
+    let notice = if data.changed {
+        markup!(
+            r#"
+  <p class="error">Nothing was shared yet. This page changed while it was open, so look again before you share.</p>"#
+        )
+    } else {
+        Markup::default()
+    };
+    let (replaces, older, no_change) = match &data.older {
+        Some(older) => (
+            markup!(
+                r#"
+  <input type="hidden" name="replaces" value="{id}">"#,
+                id = older.id.as_str()
+            ),
+            older_line(older, zone, company),
+            "nothing changes".to_owned(),
+        ),
+        None => (
+            Markup::default(),
+            Markup::default(),
+            format!("{company} gets no answer to this question"),
+        ),
+    };
     struct Panels {
         draft_block: Markup,
         output: Markup,
         nothing_note: &'static str,
         locked: &'static str,
-        refresh: Option<&'static str>,
+        refresh: Option<String>,
     }
     let Panels {
         draft_block,
@@ -123,7 +171,10 @@ pub(crate) fn render(data: &SharePage, csrf: &str) -> Rendered {
             output: Markup::default(),
             nothing_note: "There is nothing to share yet.",
             locked: " disabled",
-            refresh: Some("2"),
+            refresh: Some(format!(
+                "2; url=?{}",
+                if data.changed { CHANGED } else { AGAIN }
+            )),
         },
         ShareState::Failed => Panels {
             draft_block: markup!(
@@ -144,7 +195,7 @@ pub(crate) fn render(data: &SharePage, csrf: &str) -> Rendered {
     let body = markup!(
         r###"<form class="page share" method="post" action="/openangel/connect/{id}">
   <button class="guard" name="decision" value="look" tabindex="-1" aria-hidden="true"></button>
-  <input type="hidden" name="csrf" value="{form_value}">{preview}
+  <input type="hidden" name="csrf" value="{form_value}">{preview}{replaces}{notice}
 
   <section class="request">
     <div class="cell">
@@ -197,12 +248,12 @@ pub(crate) fn render(data: &SharePage, csrf: &str) -> Rendered {
       <label class="opt opt--more current-only"><input type="checkbox" name="see-first" value="yes"{see_first}><b>Show me each new text first</b><span>Without this, {company} can read a new text before you have seen it.</span></label>
     </fieldset>
     <div class="go">
-      <p class="terms">{stop_line}</p>
+      <p class="terms">{stop_line}</p>{older}
       <div class="buttons">
-        <button class="btn btn--go if-something" name="decision" value="share" hidden>Share</button>
-        <button class="btn" name="decision" value="none">Don’t share</button>
+        <button class="btn btn--go btn--late if-something" name="decision" value="share" hidden>Share</button>
+        <button class="btn{late}" name="decision" value="none">Don’t share</button>
       </div>
-      <p class="note if-something">If you don’t share, {company} gets nothing.</p>
+      <p class="note if-something">If you don’t share, {no_change}.</p>
       <p class="note if-nothing">{nothing_note}</p>
       <p class="note unsupported">This browser cannot show exactly what would be sent. You can still choose not to share.</p>
     </div>
@@ -211,6 +262,8 @@ pub(crate) fn render(data: &SharePage, csrf: &str) -> Rendered {
         id,
         form_value,
         preview,
+        replaces,
+        notice,
         company,
         question,
         purpose,
@@ -225,6 +278,9 @@ pub(crate) fn render(data: &SharePage, csrf: &str) -> Rendered {
         see_first,
         lasts,
         stop_line,
+        older,
+        late,
+        no_change,
         nothing_note,
     );
     Rendered {
@@ -235,6 +291,30 @@ pub(crate) fn render(data: &SharePage, csrf: &str) -> Rendered {
         ),
         refresh,
     }
+}
+
+/// The person comes back to a request that they said yes to, and the company has not read it.
+pub(crate) fn unread(unread: &Unread, csrf: &str) -> Markup {
+    let Unread { id, back } = unread;
+    let company = back.company.as_str();
+    let title = format!("You already shared an answer with {company}");
+    let body = markup!(
+        r#"<div class="page">
+  <div class="column">
+    <h1 class="status">{title}</h1>
+    <p>{company} has not read it yet. To finish, go back to {company}. To take the answer back, open what you shared and stop it there.</p>
+    <div class="buttons">
+      <a class="btn btn--go" href="{address}">Go back to {company}</a>
+      <a class="btn" href="/permissions/{id}">See what you shared</a>
+    </div>
+  </div>
+</div>"#,
+        title = &title,
+        company,
+        address = back.url().as_str(),
+        id = id.as_str(),
+    );
+    page(&title, &body, Some(csrf))
 }
 
 fn source_choices(sources: &[DraftNote]) -> Markup {
@@ -258,19 +338,49 @@ fn source_choices(sources: &[DraftNote]) -> Markup {
     )
 }
 
-fn excluded_notes(exclusions: &[Exclusion]) -> Markup {
+fn older_line(older: &Permission, zone: ScreenZone, company: &str) -> Markup {
+    let until = match older.ask_by {
+        Some(at) => format!("until {}", zone.date(at)),
+        None => format!(
+            "kept current every {}",
+            period_words(older.request.details.terms.lasts)
+        ),
+    };
+    markup!(
+        r#"
+      <p class="terms">You already share <a href="/permissions/{id}">an answer to this question</a> with {company}, {until}. <b>If you share this one, that one ends.</b></p>"#,
+        id = older.id.as_str(),
+        company,
+        until
+    )
+}
+
+fn excluded_notes(exclusions: &[Exclusion], writing: bool) -> Markup {
     if exclusions.is_empty() {
         return Markup::default();
     }
     let items = Markup::join(
-        exclusions
-            .iter()
-            .map(|exclusion| markup!("<li>{text}</li>", text = exclusion.as_str())),
+        exclusions.iter().map(|exclusion| {
+            let put_back = if writing {
+                Markup::default()
+            } else {
+                markup!(
+                    r#"<button class="btn btn--small" name="put-back" value="{id}" aria-label="Put back: {text}">Put back</button>"#,
+                    id = &exclusion.id(),
+                    text = exclusion.as_str()
+                )
+            };
+            markup!(
+                "<li><span>{text}</span>{put_back}</li>",
+                text = exclusion.as_str(),
+                put_back
+            )
+        }),
         "\n",
     );
     markup!(
         r#"
-        <div class="sub"><p class="label">Left out of this answer and later updates</p><ul class="hold">{items}</ul></div>"#,
+        <div class="sub"><p class="label">Left out of this answer and later updates</p><ul class="sentences">{items}</ul></div>"#,
         items
     )
 }

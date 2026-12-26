@@ -100,7 +100,8 @@ async fn every_browser_page_has_the_same_headers_and_no_script() {
             200,
         ),
         (visit.get("/").await, 200),
-        (visit.get(&path).await, 404),
+        (visit.get(&path).await, 200),
+        (visit.get(&format!("{CONNECT}unknown")).await, 404),
         (visit.get("/permissions/unknown").await, 404),
         (visit.post(&path, "csrf=wrong").await, 403),
     ] {

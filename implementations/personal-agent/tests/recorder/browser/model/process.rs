@@ -216,7 +216,7 @@ async fn model_timeout_closes_the_connection_and_logs_the_failure() {
     let id = request(&agent.http, &token).await;
     let path = format!("{CONNECT}{id}");
     let (response, mut call) = tokio::join!(agent.get(&path), model.accept());
-    assert_eq!(response.headers()[header::REFRESH], "2");
+    assert_eq!(response.headers()[header::REFRESH], OPENS_AGAIN);
     call.closed().await;
     agent.log(&id, "failed", "0 sentences timed out").await;
     assert_failed(agent.get(&path).await).await;
@@ -244,7 +244,7 @@ async fn the_model_key_stays_off_pages_and_notes_appear_only_in_the_owners_previ
     let id = request(&agent.http, &token).await;
     let path = format!("{CONNECT}{id}");
     let (response, mut call) = tokio::join!(agent.get(&path), model.accept());
-    assert_eq!(response.headers()[header::REFRESH], "2");
+    assert_eq!(response.headers()[header::REFRESH], OPENS_AGAIN);
     let writing = page(response, 200).await;
     assert!(call.headers["authorization"] == format!("Bearer {key}"));
     assert_eq!(call.body["reasoning_effort"], "medium");
@@ -305,12 +305,12 @@ async fn restarting_with_unfinished_work_starts_one_new_call() {
     let id = request(&agent.http, &token).await;
     let path = format!("{CONNECT}{id}");
     let (response, mut call) = tokio::join!(agent.get(&path), model.accept());
-    assert_eq!(response.headers()[header::REFRESH], "2");
+    assert_eq!(response.headers()[header::REFRESH], OPENS_AGAIN);
     drop(agent);
     call.closed().await;
     let agent = Running::model(data.path(), &model.endpoint(), &[]).await;
     let (response, mut restarted) = tokio::join!(agent.get(&path), model.accept());
-    assert_eq!(response.headers()[header::REFRESH], "2");
+    assert_eq!(response.headers()[header::REFRESH], OPENS_AGAIN);
     restarted.reply(&[FIRST]).await;
     assert!(page(agent.get(&path).await, 200).await.contains(FIRST));
     model.no_call().await;
@@ -424,7 +424,7 @@ async fn a_draft_arrives_when_the_log_line_cannot_be_written() {
         .unwrap()
     };
     let (response, mut call) = tokio::join!(get(), model.accept());
-    assert_eq!(response.headers()[header::REFRESH], "2");
+    assert_eq!(response.headers()[header::REFRESH], OPENS_AGAIN);
     call.reply(&[FIRST]).await;
     let mut markup = String::new();
     for _ in 0..4 {

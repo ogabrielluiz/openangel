@@ -1,17 +1,17 @@
 use std::{collections::BTreeSet, fmt::Display, str::FromStr};
 
 use axum::{
-    extract::State,
+    extract::{RawQuery, State},
     http::{HeaderValue, StatusCode, header},
     response::Response,
 };
 use url::Url;
 
 use crate::{
-    domain::{Decision, NoteIds, RequestId, Sharing},
+    domain::{Approved, Decision, NoteIds, RequestId, Return, Sharing},
     drafting::{PreviewPage, PreviewState},
     screens::{self, share::Selection},
-    store::{Failure, Session},
+    store::{Failure, Redraft, Session, ShareOutcome},
 };
 
 use super::{
@@ -44,143 +44,187 @@ fn sends_unseen(fields: &Fields) -> bool {
     fields.values("see-first").eq(["no"])
 }
 
-fn nothing(session: &Session) -> Response {
-    html(StatusCode::NOT_FOUND, screens::nothing(session.csrf()))
-}
-
 pub(super) async fn get(
     State(browser): State<Browser>,
     PagePath(session, id): PagePath<RequestId>,
+    RawQuery(query): RawQuery,
 ) -> Result<Response> {
-    sharing_page(browser.drafting.open(&id).await, None, &session)
+    let query = query.as_deref();
+    let changed = query == Some(screens::share::CHANGED);
+    let reply = Reply {
+        browser: &browser,
+        session: &session,
+        id: &id,
+        by_itself: changed || query == Some(screens::share::AGAIN),
+    };
+    let preview = browser.drafting.open(&id).await;
+    reply.page(preview, None, changed)
 }
 
-fn sharing_page(
-    result: crate::store::Result<PreviewPage>,
-    selection: Option<(&str, Selection)>,
-    session: &Session,
-) -> Result<Response> {
-    let preview = match result {
-        Ok(value) => value,
-        Err(Failure::RequestUnavailable) => return Ok(nothing(session)),
-        Err(error) => return Err(error.into()),
-    };
-    let selection = if let Some((shown, selection)) = selection {
-        if !matches!(&preview.state, PreviewState::Ready(ready) if ready.id == shown) {
-            return Err(BrowserError::Refused);
+/// What the person had chosen, and on which preview.
+struct Posted<'a> {
+    preview: &'a str,
+    selection: Selection,
+}
+
+/// Who gets the reply, and about which request.
+struct Reply<'a> {
+    browser: &'a Browser,
+    session: &'a Session,
+    id: &'a RequestId,
+    /// The page opened itself again while the agent writes. No press led to it.
+    by_itself: bool,
+}
+
+impl Reply<'_> {
+    /// `changed` means that the page of the person was out of date, so what they pressed did not count.
+    fn page(
+        &self,
+        result: crate::store::Result<PreviewPage>,
+        posted: Option<Posted<'_>>,
+        mut changed: bool,
+    ) -> Result<Response> {
+        let preview = match result {
+            Ok(value) => value,
+            Err(failure) => return self.failed(failure),
+        };
+        let selection = posted.and_then(|posted| {
+            let current =
+                matches!(&preview.state, PreviewState::Ready(ready) if ready.id == posted.preview);
+            changed |= !current;
+            current.then_some(posted.selection)
+        });
+        let data = screens::share::SharePage::new(preview, selection, changed, self.by_itself)
+            .ok_or(BrowserError::Refused)?;
+        let page = screens::share::render(&data, self.browser.zone, self.session.csrf());
+        let mut response = html(StatusCode::OK, page.body);
+        if let Some(refresh) = page.refresh {
+            let refresh = HeaderValue::try_from(refresh).expect("the page can set this header");
+            response.headers_mut().insert(header::REFRESH, refresh);
         }
-        Some(selection)
-    } else {
-        None
-    };
-    let data = screens::share::SharePage::new(preview, selection).ok_or(BrowserError::Refused)?;
-    let page = screens::share::render(&data, session.csrf());
-    let mut response = html(StatusCode::OK, page.body);
-    if let Some(refresh) = page.refresh {
-        response
-            .headers_mut()
-            .insert(header::REFRESH, HeaderValue::from_static(refresh));
+        Ok(response)
     }
-    Ok(response)
+
+    fn failed(&self, failure: Failure) -> Result<Response> {
+        let csrf = self.session.csrf();
+        match failure {
+            // Rule 2: the person can have said yes here before, and not have seen the reply.
+            Failure::RequestUnavailable => {
+                Ok(match self.browser.store.unread(self.session, self.id)? {
+                    Some(unread) => html(StatusCode::OK, screens::share::unread(&unread, csrf)),
+                    None => html(StatusCode::NOT_FOUND, screens::nothing(csrf)),
+                })
+            }
+            Failure::Denied => Err(BrowserError::Refused),
+            error => Err(error.into()),
+        }
+    }
+
+    fn decided(&self, back: &Return) -> Response {
+        go_back(back.company.as_str(), &back.url(), self.session)
+    }
 }
 
 pub(super) async fn post(
     State(browser): State<Browser>,
     FormPath(form, id): FormPath<RequestId>,
 ) -> Result<Response> {
-    let session = &form.session;
-    let request = match browser.store.request(&id) {
-        Ok(request) => request,
-        Err(Failure::RequestUnavailable) => return Ok(nothing(session)),
-        Err(error) => return Err(error.into()),
+    let reply = Reply {
+        browser: &browser,
+        session: &form.session,
+        id: &id,
+        by_itself: false,
     };
-    let company = request.company.name.as_str();
     let fields = &form.fields;
     let decision = fields.one("decision");
     if decision == Some("none") {
-        return completed(
-            browser
-                .store
-                .decide(&form.change, &id, Decision::DoNotShare),
-            company,
-            session,
+        let decided = browser
+            .store
+            .decide(&form.change, &id, Decision::DoNotShare);
+        return decided.map_or_else(
+            |failure| reply.failed(failure),
+            |back| Ok(reply.decided(&back)),
         );
     }
     let shown = fields.one("preview");
     let keep = chosen::<usize>(fields, "keep")?;
     let mode = mode(fields);
-    match decision {
-        Some("redraft") => {
-            let shown = shown.ok_or(BrowserError::Refused)?;
-            let excluded: NoteIds = chosen(fields, "exclude")?;
-            let mode = mode.ok_or(BrowserError::Refused)?;
-            match browser
-                .store
-                .redraft(&form.change, &id, shown, &excluded, &keep, mode)
-            {
-                Ok(()) => sharing_page(browser.drafting.open(&id).await, None, session),
-                Err(Failure::RequestUnavailable) => Ok(nothing(session)),
-                Err(Failure::Denied) => Err(BrowserError::Refused),
-                Err(error) => Err(error.into()),
+    let put_back = fields.one("put-back").filter(|_| decision.is_none());
+    if put_back.is_some() || decision == Some("redraft") {
+        let leave_out: NoteIds = chosen(fields, "exclude")?;
+        let mode = mode.ok_or(BrowserError::Refused)?;
+        let redraft = Redraft {
+            put_back,
+            leave_out: &leave_out,
+        };
+        let counted = browser
+            .store
+            .redraft(&form.change, &id, shown, &keep, mode, redraft);
+        return match counted {
+            Ok(counted) => {
+                let preview = browser.drafting.open(&id).await;
+                reply.page(preview, None, !counted)
             }
-        }
+            Err(failure) => reply.failed(failure),
+        };
+    }
+    match decision {
         Some("share") => {
             if fields.values("exclude").next().is_some() {
                 return Err(BrowserError::Refused);
             }
-            let shown = shown.ok_or(BrowserError::Refused)?;
+            let preview = shown.ok_or(BrowserError::Refused)?;
             let mode = mode.ok_or(BrowserError::Refused)?;
-            match browser
-                .store
-                .approve_preview(&form.change, &id, shown, &keep, mode)
-            {
-                Ok(None) => sharing_page(
-                    browser.drafting.open(&id).await,
-                    Some((
-                        shown,
-                        Selection {
-                            keep,
-                            mode: Some(mode),
-                        },
-                    )),
-                    session,
-                ),
-                Ok(Some(address)) => completed(Ok(address), company, session),
-                Err(error) => completed(Err(error), company, session),
-            }
+            let approved = Approved {
+                preview,
+                replaces: fields.one("replaces"),
+                kept: &keep,
+                mode,
+            };
+            let outcome =
+                browser
+                    .store
+                    .approve_preview(&form.change, &form.session, &id, &approved);
+            let changed = match outcome {
+                Ok(ShareOutcome::Shared(back)) => return Ok(reply.decided(&back)),
+                Ok(ShareOutcome::NothingKept) => false,
+                Ok(ShareOutcome::Changed) => true,
+                Err(failure) => return reply.failed(failure),
+            };
+            let mode = Some(mode);
+            let posted = Posted {
+                preview,
+                selection: Selection { keep, mode },
+            };
+            let preview = browser.drafting.open(&id).await;
+            reply.page(preview, Some(posted), changed)
         }
         Some("again") if keep.is_empty() => {
-            sharing_page(browser.drafting.retry(&id).await, None, session)
+            let preview = browser.drafting.retry(&id).await;
+            reply.page(preview, None, false)
         }
         Some("again") => Err(BrowserError::Refused),
         _ => {
             if shown.is_none() && !keep.is_empty() {
                 return Err(BrowserError::Refused);
             }
-            let selection = shown.map(|shown| (shown, Selection { keep, mode }));
-            sharing_page(browser.drafting.open(&id).await, selection, session)
+            let posted = shown.map(|preview| Posted {
+                preview,
+                selection: Selection { keep, mode },
+            });
+            let preview = browser.drafting.open(&id).await;
+            reply.page(preview, posted, false)
         }
     }
 }
 
-pub(super) fn completed(
-    result: crate::store::Result<Url>,
-    company: &str,
-    session: &Session,
-) -> Result<Response> {
-    match result {
-        Ok(address) => {
-            let mut response = html(
-                StatusCode::OK,
-                screens::back(company, address.as_str(), session.csrf()),
-            );
-            let refresh = HeaderValue::from_str(&format!("0; url={address}"))
-                .expect("URL can be used in a header");
-            response.headers_mut().insert(header::REFRESH, refresh);
-            Ok(response)
-        }
-        Err(Failure::RequestUnavailable) => Ok(nothing(session)),
-        Err(Failure::Denied) => Err(BrowserError::Refused),
-        Err(error) => Err(error.into()),
-    }
+pub(super) fn go_back(company: &str, address: &Url, session: &Session) -> Response {
+    let mut response = html(
+        StatusCode::OK,
+        screens::back(company, address.as_str(), session.csrf()),
+    );
+    let refresh =
+        HeaderValue::from_str(&format!("0; url={address}")).expect("URL can be used in a header");
+    response.headers_mut().insert(header::REFRESH, refresh);
+    response
 }

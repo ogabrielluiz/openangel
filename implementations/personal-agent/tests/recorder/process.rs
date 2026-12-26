@@ -394,7 +394,7 @@ const LONG_NOTE: &str =
 #[tokio::test]
 async fn a_kill_during_a_commit_does_not_stop_the_next_start() {
     let table = "CREATE TABLE notes (text TEXT NOT NULL)";
-    let decision = "INSERT INTO decisions (request_id) VALUES (printf('%.9000c', 'x'))";
+    let decision = "INSERT INTO decisions (request_id, change) VALUES (printf('%.9000c', 'x'), 1)";
     for (file, first_start, change) in [
         ("record.sqlite", true, table),
         ("openangel.sqlite", true, table),

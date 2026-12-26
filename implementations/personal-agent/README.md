@@ -6,6 +6,7 @@ The sample also follows these open proposals. The specification does not have th
 
 - [The person sees each new text first](../../proposals/0012-see-each-new-text-first.md)
 - [A restore does not undo a stop or a removal](../../proposals/0013-a-restore-does-not-undo-a-stop.md)
+- [A new yes replaces the older permission](../../proposals/0014-a-new-yes-replaces-the-older-permission.md)
 
 ## Run locally
 
@@ -15,7 +16,7 @@ make serve DATA_DIR=data
 
 The default listener is `127.0.0.1:8787`. The binary accepts `serve --listen <address> --data-dir <path>`. Use a loopback address and port `0` to let the OS pick a free port. The server prints the bound address and owner token file path. For deployment, put the loopback listener behind an HTTPS reverse proxy.
 
-The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and two SQLite files. The store, `openangel.sqlite`, holds your notes, the requests, the answers and the history. The record, `record.sqlite`, says what you decided and holds each text that you declined. The agent needs it [after a restore](#back-up-and-restore). Keep both files where only you can read them. The agent opens a new store or one with the current schema version, 21. Drafts 4 to 7 use version 20 and keep no record, so this release does not open their data directories. See [how to move from an earlier draft](#move-from-an-earlier-draft). If a newer version wrote the files, open them with that version.
+The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and two SQLite files. The store, `openangel.sqlite`, holds your notes, the requests, the answers and the history. The record, `record.sqlite`, says what you decided. It also holds the company, account, question and purpose of each permission, what you left out of each answer, and each text that you declined. The agent needs it when a company asks you the same question again and [after a restore](#back-up-and-restore). Keep both files where only you can read them. The agent opens a new store or one with the current schema version, 21. Drafts 4 to 7 use version 20 and keep no record, so this release does not open their data directories. See [how to move from an earlier draft](#move-from-an-earlier-draft). If a newer version wrote the files, open them with that version.
 
 ### Move from an earlier draft
 
@@ -39,9 +40,17 @@ Sign in with the code in the data directory's `sign-in-code` file. Deleting that
 
 Use **Tell your agent** and **Keep this note** on the home page to add a private note. The agent trims the surrounding whitespace and requires one nonempty line of at most 500 Unicode code points. The notes appear newest first. For an answer you keep current, a new note can contribute to a later version under the usual sharing rules. `POST /owner/notes` does not apply the one-line, 500-code-point rule. It takes any text that is not blank, within its 64 KiB body limit, so a note added there can be longer than the page allows.
 
-When you open a request, the agent saves the list of notes for the draft and starts writing. While it writes, the page locks the sharing options and reloads every two seconds. A ready draft lets you choose sentences. If writing fails, use **Try again**. An unfinished request resumes with the same notes and exclusions after a restart. **Don’t share** works throughout.
+When you open a request, the agent saves the list of notes for the draft and starts writing. While it writes, the page locks the sharing options and reloads every two seconds. A ready draft lets you choose sentences. If you clear one and share, the agent does not check whether the others say the same thing, so read them first. If writing fails, use **Try again**. An unfinished request resumes with the same notes and exclusions after a restart. **Don’t share** works throughout.
 
-To leave out one preference when a sentence combines several, open **Leave out a preference**. Choose the notes to exclude and click **Update preview**. The agent writes from the remaining notes and checks that the new text leaves out what you removed. Review the new preview and click **Share** when it shows what you want the company to receive. If the agent cannot confirm the exclusions, you can try again or decline.
+To leave out one preference when a sentence combines several, open **Leave out a preference**. Choose the notes to exclude and click **Update preview**. The agent writes from the remaining notes and checks that the new text leaves out what you removed. Review the new preview and click **Share** when it shows what you want the company to receive. If the agent cannot confirm the exclusions, you can try again, put one back or decline.
+
+If you already share an answer to the same question with that company, for the same account and purpose, the page says so and links to it. Spaces make no difference, because you cannot always see them. When you share the new answer, the older permission ends at once, and its page links to the new one. If you press **Stop sharing** on an old copy of that page, the agent says that nothing was stopped and leads you to the new one. Earlier requests for the same question end too, so an old tab cannot replace your new answer.
+
+A click on **Share** counts only while the page is up to date. If something changed since you opened it, nothing is shared, and the page asks you to look again. On every page, the buttons that decide something appear a second after the page itself, so the second click of a double click cannot decide on a page that you have not read.
+
+If the way back to the company fails after you shared, open the request again in the same browser. The page takes you back to the company, or to what you shared. A second click on **Share** takes you back at once. This works until the company has read your answer, and for at most 15 minutes after it asked. After that the agent removes an answer that the company never read, and you have to connect again.
+
+What you left out of your last answer to a question stays out when the same question comes again, even if that permission has ended. The page lists it under **Left out of this answer and later updates**. Only **Put back** lets the agent use it again. What you leave out or put back on this page counts for later answers only if you then share.
 
 The browser pages use the listen address as their origin. Set `--origin` to the agent's own HTTPS origin when it sits behind a proxy. The origin must have no credentials, path, query, or fragment.
 The pages use the machine's time zone by default. Set `--time-zone UTC` or supply a fixed offset such as `--time-zone=-03:00`.
@@ -82,8 +91,9 @@ A draft with the same text or the same cited notes leaves the current version
 in place.
 
 Each note keeps its number. The agent leaves excluded notes out of later drafts
-for that permission. If you remove a sentence, the notes it came from also stay
-out, even if a sentence you kept came from the same note. The agent first picks up to 25 notes and 4,000 characters
+for that permission and out of your next answer to the same question. If you
+remove a sentence, the notes it came from also stay out, even if a sentence
+you kept came from the same note. The agent first picks up to 25 notes and 4,000 characters
 from the notes behind the current answer, newest first. It then fills the rest
 with the newest notes that fit, including notes it passed over the first time.
 It sends up to 50 notes and 8,000 characters in note number order. If a draft
@@ -104,7 +114,8 @@ text, the removed sentences, and the numbered proposed sentences. A text waits f
 if a verdict is missing, or if the check fails. Sentences from a file cite no
 notes, so removing one does not take any notes out. The file drafter cannot
 answer the check, so every later proposed version waits for you on a permission
-with a removed sentence.
+with a removed sentence. If the same question comes again, its draft fails until
+you put the sentence back.
 
 The permission page shows the waiting text and why it needs your approval.
 Choose **Send to** and the company's name to send that text at once and restart the wait. If
@@ -112,9 +123,11 @@ the text is no longer waiting, or the agent cannot save your choice, the agent s
 that nothing was sent.
 
 Choose **Don't send** to leave the current answer in place. It counts even if the text
-is no longer waiting. The agent won't write again from the same notes after you decline
-a text. It won't send that text later or ask you about it again, unless you type the
-same words yourself. If you already share that text, the agent tells you so.
+is no longer waiting, or if you have shared a newer answer to the question since. The
+agent won't write again from the same notes after you decline a text. It won't send that
+text later or ask you about it again, even after you answer the same question again. This
+ends when you type the same words yourself or share them in a new answer. If you already
+share that text, the agent tells you so.
 
 Both buttons appear a second after the page. A click can bring a page with another
 text, and the second click of a double click cannot decide on that one.
@@ -139,6 +152,8 @@ The check is a small model's judgment about each sentence separately. Two
 sentences can together tell something that neither tells on its own. It has
 been tried only with one removed sentence and up to twelve notes, not with more
 than one removed sentence, a note with two facts, or larger sets of notes.
+What you leave out adds up over your answers to one question, so the check can
+get several removed sentences.
 
 ## Back up and restore
 
@@ -167,7 +182,8 @@ Leave `record.sqlite` and `record.sqlite-journal` as they are. The agent writes 
 decision to the record before it changes the store. When it finds that the store is
 behind, it puts these things right before it answers anyone.
 
-- A permission you stopped stays stopped, and an answer you set aside stays aside.
+- A permission that you stopped or replaced stays ended, and an answer you set aside
+  stays aside.
 - A text you declined stays declined, and the agent still waits for a newer note before it
   writes another one.
 - You cannot decide a request a second time. If the copy is from before you shared, it
@@ -178,6 +194,9 @@ behind, it puts these things right before it answers anyone.
   or write another. If you refuse it, your answer is set aside. A company agent keeps its
   own text until `useBy`, as in any outage.
 - A new version takes a number above every earlier one.
+- What you left out of your last answer to a question stays out of the next one. A new
+  note never takes the number of an earlier one, because the list of what you left out
+  names notes by number.
 
 If the copy is from before you shared, you can still press **Stop sharing** or **Don’t send**
 on a page that you have open. The record keeps it, so it also counts if you go on to a newer
@@ -187,11 +206,20 @@ Everything else since the copy is lost, such as notes, reads and the rest of the
 The agent also forgets when it last asked you about a text, so it can ask about another
 one sooner.
 
+If the store is lost or damaged and you have no copy, start the agent with the record
+alone. Take a damaged `openangel.sqlite` and its journal out of the directory first. The
+agent makes a new store without notes or companies. Add your notes again. Add each
+company with the client id that it had, and give it the new client secret. Then connect
+again from each app. An app on one of the SDKs needs a new receipt file for that. What you
+left out of your last answers stays out only for a company with the same client id. An app
+that registers itself gets a new one.
+
 The agent does not start without its record, with a damaged or older one, or with the
 record of another store. If the right one is gone, do steps 4 and 5 of
 [the move from an earlier draft](#move-from-an-earlier-draft). The agent cannot tell when
 the store and the record both went back. If you restore whole directories or disks, keep
-the record outside of them and name the file with `--record <FILE>` at every start.
+the record outside of them and name the file with `--record <FILE>` at every start. It
+holds the text of what you left out, so keep it where only you can read it.
 
 ## Move the clock for a demo
 
@@ -353,7 +381,7 @@ Use the browser to decide. For scripts in tests, start the agent with `OPENANGEL
 {"decision":"doNotShare"}
 ```
 
-A share decision requires `mode`. Use `shareOnce` to share once, `keepCurrent` to see each new text first, or `keepCurrentUnseen` to let new texts go out unseen. A yes creates the permission and its first version in a single transaction. Both decisions return 200 with a `returnTo` URL containing `request` and, after a yes, `permission`. Send the browser to that address. The company first reads the permission with `?request=<handle>` before `decideBy`, then sends its highest retained version as `?received=<version>`. An unread permission is removed at `decideBy`.
+A share decision requires `mode`. Use `shareOnce` to share once, `keepCurrent` to see each new text first, or `keepCurrentUnseen` to let new texts go out unseen. A yes creates the permission and its first version together, and ends an active permission for the same company, account, question and purpose. What you left out of your last answer to that question stays out of later versions. The agent does not check the text you send here against it. Both decisions return 200 with a `returnTo` URL containing `request` and, after a yes, `permission`. Send the browser to that address. The company first reads the permission with `?request=<handle>` before `decideBy`, then sends its highest retained version as `?received=<version>`. An unread permission is removed at `decideBy`.
 
 Both periods are whole seconds from 1 to 2592000. A share-once permission expires `lastsSeconds` after the first approval. In either mode each answer has a `useBy` of the read time plus `stopWithinSeconds`, capped at the permission's expiry when it has one.
 
@@ -361,14 +389,14 @@ Both periods are whole seconds from 1 to 2592000. A share-once permission expire
 
 | Request | Result |
 | --- | --- |
-| `GET /owner/permissions` | List permissions. Filter with `?status=active`, `revoked`, or `expired`. |
+| `GET /owner/permissions` | List permissions. Filter with `?status=active`, `revoked`, or `expired`. A permission that a newer one replaced is `revoked`. |
 | `POST /owner/answers/{id}` | Approve the exact text in `{"text":"..."}` as the next version in either mode. It takes effect immediately. |
 | `DELETE /owner/answers/{id}` | Set the answer aside. The permission stays active with no answer until the person approves new text or the permission ends. |
 | `GET /owner/answers/{id}` | List versions with their exact text, `effectiveAt`, and `author`. The author is `person` for approved text and `personalAgent` for automatic versions. |
-| `DELETE /owner/permissions/{id}` | Revoke an active permission immediately. A permission that has ended or was already revoked keeps its status. |
-| `GET /owner/history` | Read flat activity records for requests, decisions, reads, versions, held text and its outcome, answers set aside, revocations, expiries, and unread permissions removed at `decideBy`. |
+| `DELETE /owner/permissions/{id}` | Revoke an active permission immediately. A permission that has ended or was already revoked keeps its status. If a newer permission for the same question goes on, the reply is a 409 that names it. |
+| `GET /owner/history` | Read flat activity records for requests, decisions, reads, versions, held text and its outcome, answers set aside, revocations, replacements, expiries, and unread permissions removed at `decideBy`. |
 | `GET /owner/notes`, `POST /owner/notes` | List private notes or add one with `{"text":"..."}`. |
 
-A read row records `version` sent, `received` reported by the company, and `highestReceived` accepted so far. A reported value above the highest version already sent is recorded and does not advance `highestReceived`. Version rows preserve the exact text, including for permissions removed before their first read. A `held` row records the proposed text, its ID, and the reason. The resulting row is `heldSent`, `heldDropped`, or `heldDiscarded` if another owner action superseded it. The hold reasons are `unsure`, `personAside`, `typed`, `withoutNote`, `unseen`, and `newestLost`. `setAside` records the owner's action. `decisionLost` says that you had decided the request, but a restore lost what followed.
+A read row records `version` sent, `received` reported by the company, and `highestReceived` accepted so far. A reported value above the highest version already sent is recorded and does not advance `highestReceived`. Version rows preserve the exact text, including for permissions removed before their first read. A `held` row records the proposed text, its ID, and the reason. The resulting row is `heldSent`, `heldDropped`, or `heldDiscarded` if another owner action superseded it. The hold reasons are `unsure`, `personAside`, `typed`, `withoutNote`, `unseen`, and `newestLost`. `setAside` records the owner's action. `replaced` says that a newer yes ended the permission, and `by` is the id of the new one. `requestReplaced` says that a yes to a later request for the same question ended this request, and `by` is the id of that request. `decisionLost` says that you had decided the request, but a restore lost what followed.
 
 History returns `entries` and `after`. Pass `?after=<row>` with the returned row number for the next page. A null value means the page contains the newest row. The default page holds 50 entries and the maximum is 100.

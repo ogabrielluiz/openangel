@@ -89,9 +89,9 @@ async fn the_deadline_refuses_late_decisions_and_removes_unread_permissions() {
     let server = Server::start().await;
     let http = &server.http;
     let token = BENTO.token(http).await;
-    let open = request(http, &token).await;
     let unread = request(http, &token).await;
     let read = request(http, &token).await;
+    let open = request(http, &token).await;
     let unread_id = permission_from(&destination(
         http.decide(&unread, BENTO.share(Sharing::KeepCurrent))
             .await,
@@ -217,8 +217,9 @@ async fn deadlines_reached_in_one_clock_jump_are_recorded_in_time_order() {
         .await
         .expect(200);
     let open = request(http, &token).await;
-    let connected = BENTO
-        .connect(http, &token, Terms::new(1200, 10), Sharing::ShareOnce)
+    let tiffin = TIFFIN.token(http).await;
+    let connected = TIFFIN
+        .connect(http, &tiffin, Terms::new(1200, 10), Sharing::ShareOnce)
         .await;
 
     server.clock.advance(TimeDelta::seconds(1200));

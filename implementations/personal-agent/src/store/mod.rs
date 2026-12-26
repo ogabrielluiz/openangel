@@ -11,6 +11,7 @@ mod refresh;
 mod registration;
 pub(crate) use registration::Registrations;
 mod requests;
+pub(crate) use requests::{Redraft, ShareOutcome, Unread};
 mod restore;
 #[cfg(feature = "request-retry")]
 mod retry;

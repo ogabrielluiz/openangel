@@ -60,7 +60,7 @@ pub(super) fn load_company(conn: &Connection, id: &ClientId) -> rusqlite::Result
 
 const PERMISSION_FIELDS: &str =
     "SELECT r.*, p.id AS permission_id, c.name AS client_name, p.ask_by,
-            p.sends_unseen, p.expiry_recorded, p.revoked_at,
+            p.sends_unseen, p.expiry_recorded, p.revoked_at, p.replaced_by,
             p.highest_sent, p.connection,
             (SELECT h.reason FROM held_texts h WHERE h.permission_id = p.id) AS waiting
        FROM permissions p JOIN requests r ON r.id = p.request_id
@@ -76,6 +76,18 @@ pub(super) fn load_permission(
         permission,
     )
     .optional()
+}
+
+/// The active permission for the same question. A yes to this request replaces it.
+pub(super) fn active_for(
+    conn: &Connection,
+    request: &Request,
+    now: Timestamp,
+) -> rusqlite::Result<Option<Permission>> {
+    let topic = request.topic();
+    Ok(list_permissions(conn)?.into_iter().find(|permission| {
+        permission.status(now) == Status::Active && permission.request.topic() == topic
+    }))
 }
 
 pub(super) fn company_permission(
@@ -105,10 +117,21 @@ fn permission(row: &Row<'_>) -> rusqlite::Result<Permission> {
         sends_unseen: stored(row, "sends_unseen")?,
         waiting: stored(row, "waiting")?,
         expired_at: stored::<Option<Millis>>(row, "expiry_recorded")?.map(|at| at.0),
-        revoked_at: stored::<Option<Millis>>(row, "revoked_at")?.map(|at| at.0),
+        revocation: revocation(row)?,
         connection: stored(row, "connection")?,
         highest_sent: stored(row, "highest_sent")?,
     })
+}
+
+pub(super) fn revocation(row: &Row<'_>) -> rusqlite::Result<Option<Revocation>> {
+    let at: Option<Millis> = stored(row, "revoked_at")?;
+    at.map(|at| {
+        Ok(Revocation {
+            at: at.0,
+            replaced_by: stored(row, "replaced_by")?,
+        })
+    })
+    .transpose()
 }
 
 pub(super) fn request_from_row(row: &Row<'_>) -> rusqlite::Result<Request> {
