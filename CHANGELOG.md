@@ -15,6 +15,8 @@ Each entry says who has to act on it:
 
 - **No action.** The [retry experiment](experiments/request-retry/README.md#what-survives-a-restart) can recover the original request after the company agent restarts. The personal agent limits how many replies it stores per company. [Proposal 0002](proposals/0002-lost-reply-to-a-new-request.md) remains open. The default builds and SDKs are unchanged.
 
+- **No action.** The [Rust personal agent](implementations/personal-agent/README.md) starts again after it was killed while it saved something. Before, it could refuse its own data directory and ask for a new one, although nothing in it was lost. A directory that was refused opens again.
+
 ## v0.2.0-draft.7 (2026-12-23 UTC)
 
 - **Personal agent.** [Proposal 0003](proposals/0003-when-a-request-counts-as-open.md) clarifies the [limit on open requests](spec/openangel.md#open-request-limits). If you enforce a limit, count a request from creation, even if the company agent loses the 201. Stop counting on approval, refusal or `decideBy`, whichever comes first. Count per company. A different token, account or browser for the same company does not give it a separate limit. A 429 creates no request. Approval frees a place before the first read, which still has the original deadline. The messages are unchanged.

@@ -1,8 +1,8 @@
 use std::{
     fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError},
-    io::{self, Write},
+    io::{self, Read, Write},
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
-    path::Path,
+    path::{Path, PathBuf},
     sync::Mutex,
 };
 
@@ -106,17 +106,17 @@ fn open_lock(
     }
 }
 
-fn check_existing_database(
-    path: &Path,
-) -> Result<store::Database, Box<dyn std::error::Error + Send + Sync>> {
+fn check_existing_database(path: &Path) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let path = match fs::canonicalize(path) {
         Ok(path) => path,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(store::Database::Empty),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error.into()),
     };
-    let mut wal = path.as_os_str().to_owned();
-    wal.push("-wal");
-    let database = if Path::new(&wal).try_exists()? {
+    if commit_was_cut_off(&path)? {
+        // The file can look damaged until SQLite has undone the commit. The check after that decides.
+        return Ok(());
+    }
+    let database = if beside(&path, "-wal").try_exists()? {
         // An exclusive SQLite lock lets this probe read the WAL with an in-memory index.
         let database = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         database.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
@@ -130,7 +130,26 @@ fn check_existing_database(
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
         )?
     };
-    store::check_database(&database)
+    store::check_database(&database)?;
+    Ok(())
+}
+
+/// Whether SQLite undoes a commit when it opens this database. The journal of a commit that
+/// finished is gone, empty or starts with a zero.
+fn commit_was_cut_off(database: &Path) -> io::Result<bool> {
+    let mut first = [0];
+    match File::open(beside(database, "-journal")) {
+        Ok(mut journal) => Ok(journal.read(&mut first)? > 0 && first != [0]),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// A file that SQLite keeps next to the database.
+fn beside(database: &Path, suffix: &str) -> PathBuf {
+    let mut name = database.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
 }
 
 fn private_file(path: &Path) -> io::Result<File> {

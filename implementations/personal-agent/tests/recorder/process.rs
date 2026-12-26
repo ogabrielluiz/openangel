@@ -356,6 +356,43 @@ async fn a_journal_from_a_start_that_died_before_its_commit_is_rolled_back() {
     assert_eq!(tables, 1);
 }
 
+/// Leaves a database as a kill during a commit does: every page is written but the last one.
+fn cut_off_a_commit(path: &Path, change: &str) {
+    let mut db = rusqlite::Connection::open(path).unwrap();
+    // The journal is then complete before the commit.
+    db.execute_batch("PRAGMA synchronous = OFF").unwrap();
+    let tx = db.transaction().unwrap();
+    tx.execute_batch(change).unwrap();
+    let journal = path.with_extension("sqlite-journal");
+    let undo = fs::read(&journal).unwrap();
+    tx.commit().unwrap();
+    drop(db);
+    let written = fs::read(path).unwrap();
+    fs::write(path, &written[..written.len() - 4096]).unwrap();
+    fs::write(journal, undo).unwrap();
+}
+
+#[tokio::test]
+async fn a_kill_during_a_commit_does_not_stop_the_next_start() {
+    for first_start in [true, false] {
+        let directory = scratch();
+        if !first_start {
+            drop(launch(directory.path()).await);
+        }
+        let change = if first_start {
+            "CREATE TABLE notes (text TEXT NOT NULL)"
+        } else {
+            "INSERT INTO notes (id, text, created_at) VALUES ('cut-off', printf('%.9000c', 'x'), 0)"
+        };
+        cut_off_a_commit(&directory.path().join("openangel.sqlite"), change);
+
+        let (_agent, http, _) = launch(directory.path()).await;
+        let notes = http.owner(Method::GET, "/owner/notes", Value::Null);
+        let notes = notes.await.expect(200).body.to_string();
+        assert!(!notes.contains("cut-off"), "{notes}");
+    }
+}
+
 #[tokio::test]
 async fn a_current_database_still_opens_after_sqlite_adds_its_own_tables() {
     let directory = scratch();
