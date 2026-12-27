@@ -113,5 +113,14 @@ pub(crate) enum Approval {
 
 pub(crate) enum ReadProof {
     Request(RequestId),
-    Received(VersionNumber),
+    /// `None` is a number too high for any version.
+    Received(Option<VersionNumber>),
+}
+
+impl ReadProof {
+    /// Reads a company's `received`, one or more ASCII digits.
+    pub(crate) fn parse_received(raw: &str) -> Option<Self> {
+        let is_number = !raw.is_empty() && raw.bytes().all(|byte| byte.is_ascii_digit());
+        is_number.then(|| Self::Received(raw.parse().ok().map(VersionNumber)))
+    }
 }

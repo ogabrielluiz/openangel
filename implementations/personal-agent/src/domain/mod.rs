@@ -346,13 +346,6 @@ pub(crate) struct VersionNumber(pub(crate) u32);
 impl VersionNumber {
     pub(crate) const ZERO: Self = Self(0);
 
-    pub(crate) fn parse(raw: &str) -> Option<Self> {
-        if !(1..=9).contains(&raw.len()) || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
-            return None;
-        }
-        raw.parse().ok().map(Self)
-    }
-
     pub(crate) fn next(self) -> Option<Self> {
         self.0.checked_add(1).map(Self)
     }
