@@ -158,7 +158,7 @@ fn read_proof(query: &str) -> Option<ReadProof> {
     let [(name, value)]: [(String, String); 1] = pairs.try_into().ok()?;
     match name.as_str() {
         "request" => RequestId::parse(value).map(ReadProof::Request),
-        "received" => VersionNumber::parse(&value).map(ReadProof::Received),
+        "received" => ReadProof::parse_received(&value),
         _ => None,
     }
 }

@@ -13,6 +13,8 @@ Each entry says who has to act on it:
 
 ## Unreleased
 
+- **No action.** The sample personal agent refused a read whose `received` had ten digits or more with a 404. It now reads a number of any length, and ignores one above every version it has sent, as section 3 says.
+
 ## v0.2.0-draft.8 (2026-12-26 UTC)
 
 The entries below sum up each change, and the [specification](spec/openangel.md) has the exact rules. Update in this order.

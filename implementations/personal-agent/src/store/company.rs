@@ -137,7 +137,7 @@ fn authorize_read(permission: &Permission, proof: ReadProof) -> Result<Option<Ve
         ReadProof::Received(version)
             if matches!(permission.connection, ConnectionState::Connected { .. }) =>
         {
-            Ok(Some(version))
+            Ok(version)
         }
         _ => Err(Failure::Denied),
     }

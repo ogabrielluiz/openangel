@@ -86,15 +86,15 @@ async fn acknowledgments_only_advance_to_versions_already_sent() {
     .await
     .expect(200);
     let no_query = http.read(&id, Some(&token)).await.problem(404);
-    for invalid in ["0000000000", "1234567890", "%2B1", "-1", "1.0"] {
+    for invalid in ["", "%2B1", "-1", "1.0"] {
         same_problem(
             http.read(&format!("{id}?received={invalid}"), Some(&token))
                 .await,
             &no_query,
         );
     }
-    let giant = "999999999";
-    for reported in ["2", giant, "2", "1", "99", "0"] {
+    let overflowing = "9".repeat(40);
+    for reported in ["2", &overflowing, "0000000002", "1", "99", "0"] {
         http.read(&format!("{id}?received={reported}"), Some(&token))
             .await
             .expect(200);
@@ -111,7 +111,7 @@ async fn acknowledgments_only_advance_to_versions_already_sent() {
         [
             json!([1, null, 0]),
             json!([2, 2, 0]),
-            json!([2, 999999999, 0]),
+            json!([2, null, 0]),
             json!([2, 2, 2]),
             json!([2, 1, 2]),
             json!([2, 99, 2]),
