@@ -4,7 +4,7 @@ from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from native.List use length, length-append
 from native.Nat use le_refl
 from Rattle.changing.specs use
-    Approves, Arrived, Changes, Draft, Ended, Event, Given, IsApproved, Lacks, May, Mode, Refused, RefusedFrom, Typed, Untouched,
+    Approves, Arrived, Changes, Draft, Ended, Event, Given, IsApproved, Lacks, May, Mode, Refused, Typed, Untouched,
     Version, Waits, Who, Words, agent, approves, aside, current, ends, gives, highest, latest_first, newest, nothing_left, own,
     person, received, refuses, removes, restores, sets_aside, unsure
 from Rattle.core.specs.Traits.Cmp use is_eq, list_eq, nat_cmp
@@ -103,18 +103,6 @@ still-typed (restores _) _ it = it
 still-typed ends _ it = it
 still-typed (own _ _) _ it = it
 
-pub still-refused-from : (from : ℕ) (e : Event) (before : List Event) → RefusedFrom before from → RefusedFrom (e ∷ before) from
-still-refused-from _ (approves _ _) _ it = it
-still-refused-from _ (removes _) _ it = it
-still-refused-from _ sets_aside _ it = it
-still-refused-from _ nothing_left _ it = it
-still-refused-from _ (unsure _) _ it = it
-still-refused-from _ (refuses _) _ it = inr it
-still-refused-from _ (received _) _ it = it
-still-refused-from _ (restores _) _ it = it
-still-refused-from _ ends _ it = it
-still-refused-from _ (own _ _) _ it = it
-
 pub still-arrived : (version : ℕ) (e : Event) (before : List Event) → Arrived before version → Arrived (e ∷ before) version
 still-arrived _ (approves _ _) _ it = it
 still-arrived _ (removes _) _ it = it
@@ -156,19 +144,20 @@ typed-step (restores _) _ it = inr it
 typed-step ends _ it = inr it
 typed-step (own _ _) _ it = inr it
 
-pub refused-from-step : (from : ℕ) (e : Event) (before : List Event) → RefusedFrom (e ∷ before) from
-    → ((words : Words) × (e ≡ refuses words) × (words.from ≡ from)) ⊎ RefusedFrom before from
-refused-from-step _ (approves _ _) _ it = inr it
-refused-from-step _ (removes _) _ it = inr it
-refused-from-step _ sets_aside _ it = inr it
-refused-from-step _ nothing_left _ it = inr it
-refused-from-step _ (unsure _) _ it = inr it
-refused-from-step _ (refuses words) _ (inl is) = inl (words, refl, is)
-refused-from-step _ (refuses _) _ (inr earlier) = inr earlier
-refused-from-step _ (received _) _ it = inr it
-refused-from-step _ (restores _) _ it = inr it
-refused-from-step _ ends _ it = inr it
-refused-from-step _ (own _ _) _ it = inr it
+pub refused-step : (words : Words) (e : Event) (before : List Event) → Refused (e ∷ before) words
+    → (e ≡ refuses words) ⊎ Refused before words
+refused-step _ (approves _ _) _ it = inr it.1
+refused-step _ (removes none) _ it = inr it
+refused-step _ (removes (some _)) _ it = inr it.1
+refused-step _ sets_aside _ it = inr it
+refused-step _ nothing_left _ it = inr it
+refused-step _ (unsure _) _ it = inr it
+refused-step _ (refuses _) _ (inl is) = inl (ap refuses is)
+refused-step _ (refuses _) _ (inr earlier) = inr earlier
+refused-step _ (received _) _ it = inr it
+refused-step _ (restores _) _ it = inr it
+refused-step _ ends _ it = inr it
+refused-step _ (own _ _) _ it = inr it
 
 pub arrived-step : (version : ℕ) (e : Event) (before : List Event) → Arrived (e ∷ before) version
     → (e ≡ received version) ⊎ Arrived before version
@@ -337,9 +326,9 @@ untouched-one began e before old new =
 -- ---- The texts that were refused, and what the store lacks
 
 -- Only a refusal, an approval or a removal touches what is refused.
-pub refused-other : (e : Event) (before : List Event) (text : List ℕ) → ((w : Words) → e ≢ refuses w)
+pub refused-other : (e : Event) (before : List Event) (words : Words) → ((w : Words) → e ≢ refuses w)
     → ((it : Given) (typed : _) → e ≢ approves it typed) → ((it : Given) → e ≢ removes (some it))
-    → Refused (e ∷ before) text ≡ Refused before text
+    → Refused (e ∷ before) words ≡ Refused before words
 refused-other (approves it typed) _ _ _ never _ = absurd (never it typed refl)
 refused-other (removes none) _ _ _ _ _ = refl
 refused-other (removes (some it)) _ _ _ _ never = absurd (never it refl)
@@ -463,3 +452,8 @@ unequal-texts a b never same =
       subst (λ x. list_eq (λ x y. is_eq (nat_cmp x y)) a x ≡ true) same (text-itself a)
     in
     absurd (grind only (yes, never))
+
+-- Two texts are the same if they have the same words and the same `from`.
+pub same-words : (a b : Words) → a.text ≡ b.text → a.from ≡ b.from → a ≡ b
+same-words a b text from =
+    ap (λ t. record { text = t; from = a.from }) text ∙ ap (λ n. record { text = b.text; from = n }) from

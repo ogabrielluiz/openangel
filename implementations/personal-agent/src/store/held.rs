@@ -177,10 +177,10 @@ fn send(
     Ok(HeldOutcome::Done)
 }
 
-/// Rule 10: a refusal counts also when the text no longer waits. The agent writes again only after a
-/// note that is newer than those behind the refused text. After a newer yes to the same question the
-/// refusal counts there. Rule 15: it counts also when the store has lost the permission, and so does
-/// setting the answer aside.
+/// Rule 10: a refusal counts also when the text no longer waits. Until the person approves that text,
+/// the agent writes again only after a note that is newer than those behind it. After a newer yes to
+/// the same question the refusal counts there. Rule 15: it counts also when the store has lost the
+/// permission, and so does setting the answer aside.
 fn refuse(
     tx: &Writing<'_>,
     pressed: &PermissionId,

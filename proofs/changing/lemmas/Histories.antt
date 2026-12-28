@@ -169,10 +169,10 @@ set-aside-stays mode lasts (e ∷ after) before allowed none_since =
     stays-aside mode lasts e history allowed none_since.0 earlier
 
 -- One more event that doesn't approve this text leaves it refused.
-stays-refused : (e : Event) (before : List Event) (text : List ℕ)
-    → (Approves e → (it : Given) → gives e ≡ some it → it.words.text ≢ text)
-    → Refused before text → Refused (e ∷ before) text
-stays-refused (approves it _) _ _ other refused = ((λ again. other tt it refl again.0), refused)
+stays-refused : (e : Event) (before : List Event) (words : Words)
+    → (Approves e → (it : Given) → gives e ≡ some it → it.words.text ≢ words.text)
+    → Refused before words → Refused (e ∷ before) words
+stays-refused (approves it _) _ _ other refused = (other tt it refl, refused)
 stays-refused (removes (some it)) _ _ other refused = (other tt it refl, refused)
 stays-refused (removes none) _ _ _ refused = refused
 stays-refused sets_aside _ _ _ refused = refused
@@ -186,9 +186,9 @@ stays-refused (own _ _) _ _ _ refused = refused
 
 -- A refused text stays refused until the person approves that text.
 pub refusal-stays : (after before : List Event) (words : Words) → NotThis words.text after
-    → Refused (after ++ refuses words ∷ before) words.text
+    → Refused (after ++ refuses words ∷ before) words
 unfolding ◌++◌
 refusal-stays [] _ _ _ = inl refl
 refusal-stays (e ∷ after) before words not_this =
     let earlier = refusal-stays after before words not_this.1 in
-    stays-refused e (after ++ refuses words ∷ before) words.text not_this.0 earlier
+    stays-refused e (after ++ refuses words ∷ before) words not_this.0 earlier

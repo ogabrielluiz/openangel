@@ -159,6 +159,13 @@ pub(super) async fn receive(visit: &Visit, id: &str, token: &str, version: u32) 
     }
 }
 
+/// The person sets the answer aside.
+pub(super) async fn set_aside(visit: &Visit, id: &str) {
+    let answer = format!("/owner/answers/{id}");
+    let aside = visit.http().owner(Method::DELETE, &answer, Value::Null);
+    aside.await.expect(204);
+}
+
 /// The person types an answer, and it arrives.
 pub(super) async fn type_text(visit: &Visit, id: &str, token: &str, text: &str) {
     let path = format!("/owner/answers/{id}");

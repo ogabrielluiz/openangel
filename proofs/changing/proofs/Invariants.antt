@@ -4,13 +4,13 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use true, ◌↔◌, ◌≡◌
+from RattleGenerated.Prelude use true, ◌↔◌, ◌≡◌, ◌≢◌
 from native.List use length
 from Rattle.changing.crate.given use
-    aside-given, first_arrived-given, has_arrived-given, has_ended-given, has_typed-given, is_approved-given, is_refused-given,
-    is_refused_from-given, is_untouched-given, lacks_newest-given, newest-given, one_waits-given
+    aside-given, first_arrived-given, has_arrived-given, has_ended-given, has_typed-given, is_approved-given,
+    is_held_back-given, is_refused-given, is_untouched-given, lacks_newest-given, newest-given, one_waits-given
 from Rattle.changing.specs use
-    Arrived, Ended, IsApproved, Lacks, Refused, RefusedFrom, Typed, Untouched, highest, latest_first
+    Arrived, Ended, IsApproved, Lacks, Refused, Typed, Untouched, Words, highest, latest_first
 from Rattle.changing.specs use aside as aside_of, newest as newest_of
 from Rattle.changing.crate.proofs.Agree use Since, Tracks
 
@@ -70,13 +70,14 @@ one_waits = record {
 abbrev pub is_refused {𝓁} : is_refused-given {𝓁, _}
 is_refused = record {
   loop-event = λ now. Since (latest_first now.args.events.now) now.event-iterator (λ past.
-    ((now.first ≡ true) ↔ (highest past ≡ 0)) × ((now.refused ≡ true) ↔ Refused past now.args.text.now));
+    (now.refused ≡ true) ↔ Refused past now.args.words);
 }
 
-abbrev pub is_refused_from {𝓁} : is_refused_from-given {𝓁, _}
-is_refused_from = record {
+abbrev pub is_held_back {𝓁} : is_held_back-given {𝓁, _}
+is_held_back = record {
   loop-event = λ now. Since (latest_first now.args.events.now) now.event-iterator (λ past.
-    ¬ RefusedFrom past now.args.from);
+    (words : Words) → Refused past words → Refused (latest_first now.args.events.now) words
+    → (now.args.text.now ≢ words.text) × (now.args.says ≢ words.from));
 }
 
 abbrev pub lacks_newest {𝓁} : lacks_newest-given {𝓁, _}

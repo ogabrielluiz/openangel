@@ -58,11 +58,11 @@ The promise needs five things:
 - **A promise can be wrong.** Claude, an AI model, wrote the programs, the promises and the proofs. Other AI agents compared each promise with the specification, and we corrected what they found. No person has done that yet, and we would welcome it.
 - **Rattle can be wrong.** It is new. Its [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) says what you have to trust, and lists the holes that are known.
 
-[`mistakes.py`](mistakes.py) tests whether the promises catch mistakes. It plants one mistake at a time in a copy of a program. The compiler refused all 109, each at the function with the mistake. Often that is a small function, and its own promise only says what its code does. So not every mistake tests a promise of the table above. The script also makes 15 changes that do no harm, and the compiler accepted each of them.
+[`mistakes.py`](mistakes.py) tests whether the promises catch mistakes. It plants one mistake at a time in a copy of a program. The compiler refused all 113, each at the function with the mistake. Often that is a small function, and its own promise only says what its code does. So not every mistake tests a promise of the table above. The script also makes 15 changes that do no harm, and the compiler accepted each of them.
 
 ## The agents in this repository
 
-We gave the same cases to the programs and to the code of this repository at commit `eea6b42`, but with the later Python SDK `0.1.0a3`.
+We gave the same cases to the programs and to the code of this repository at commit `eea6b42`, but with the later Python SDK `0.1.0a3`. For `changing` it was commit `35e3d38`, in which the code of the personal agent is the same.
 
 | Program | Compared with | Cases | Different |
 | --- | --- | --- | --- |
@@ -73,23 +73,23 @@ We gave the same cases to the programs and to the code of this repository at com
 | connecting | Both SDKs, in 40,000 random stories with crashes and lost replies | 377,567 | 0 |
 | reading | The personal agent, over HTTP, in 300 random histories with stops and restores | 29,560 | 0 |
 | keeping | The same histories, in which the store also fails to save some changes that the record has | 24,088 | 0 |
-| changing | The texts that the personal agent wrote by itself, in 1,500 random histories with restores | 19,506 | 812, explained below |
+| changing | The texts that the personal agent wrote by itself, in 1,500 random histories with restores | 19,506 | 808, explained below |
 
 These are tests, so they say nothing about a case that didn't run.
 
 Five of the 13 places that check a line also refuse a character that a screen can leave out, as sections 3 and 5 ask. `line` doesn't check that, so such a refusal doesn't count as a difference.
 
-Earlier runs found three mistakes, and all three are corrected:
+Earlier runs found four mistakes, one of them in the specification. All four are corrected:
 
 - **The personal agent answered 404 to a `received` of ten digits or more.** Section 3 says to ignore a number that is too high. [Pull request #24](https://github.com/ogabrielluiz/openangel/pull/24) corrected that. It is commit `eea6b42`.
 - **The Python SDK refused the times of the year 0000.** Version `0.1.0a3` reads them.
 - **With Python 3.14 or newer the Python SDK accepted `24:00:00` as a time.** Section 6 doesn't allow that, and version `0.1.0a3` refuses it.
+- **Rule 10 told the personal agent to wait because of a refusal that Ana had taken back.** She refused a text, and later approved the same words for a new request. The personal agent then let another text from the same notes take effect. Draft 8 didn't allow that until what the answer may say had changed. [Proposal 0016](../proposals/0016-approving-a-refused-text-ends-the-refusal.md) changed the rule, and the agent stayed as it was.
 
-The 812 texts of `changing` have three reasons:
+The 808 texts of `changing` have two reasons:
 
-- **The personal agent held back 802 texts that the rules allow.** It may do that. Most of them cite the same notes as the current text.
-- **It let 6 texts take effect that rule 10 holds back.** Ana refused a text, and later approved the same words for a new request. The personal agent then wrote another text from the notes behind the refused one. By rule 10 it has to wait until what the answer may say has changed. Either the agent or the rule has to change, and that is open.
-- **It let 4 texts take effect because it had forgotten something.** An old copy of its store had come back. Before that, Ana had typed words of her own, or a text was waiting for her. By rule 12 each new text needs her approval then. Rule 15 accepts that the store forgets this, and `changing` doesn't.
+- **The personal agent held back 804 texts that the rules allow.** It may do that. Most of them cite the same notes as the current text.
+- **It let 4 texts take effect because it had forgotten something.** An old copy of its store had come back. Before that, Ana had typed words of her own, or a text was waiting for her. By rule 12 each new text needs her approval then. Rule 15 accepts that the store forgets this. The program `changing` doesn't forget it.
 
 ## What isn't covered
 

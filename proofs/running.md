@@ -74,7 +74,7 @@ An agent may hold back a text that the rules allow. So for `changing` only one d
 
 ### The code in this repository
 
-These scripts write the cases for the code in this repository. We ran them on commit `eea6b42`, and then ran those that use the Python SDK again with version `0.1.0a3`. They reach into that code, so a later commit can need a change in them. They need Rust and Node.js 25 or newer, and `times.py` needs [uv](https://docs.astral.sh/uv/).
+These scripts write the cases for the code in this repository. We ran them on commit `eea6b42`. Later we ran those that use the Python SDK again with version `0.1.0a3`, and the one for `changing` on commit `35e3d38`. They reach into that code, so a later commit can need a change in them. They need Rust and Node.js 25 or newer, and `times.py` needs [uv](https://docs.astral.sh/uv/).
 
 `CHECKOUT` is a clean clone of this repository. Run `cargo fetch` in it first. `WORK` is a new folder outside that clone, a different one for each row.
 
