@@ -42,7 +42,7 @@ From your server project, install the package for your language. Replace the sam
 
 ```sh
 npm install /path/to/sdks/openangel-sdk-0.1.0-alpha.2.tgz
-python -m pip install /path/to/sdks/openangel_sdk-0.1.0a2-py3-none-any.whl
+python -m pip install /path/to/sdks/openangel_sdk-0.1.0a3-py3-none-any.whl
 ```
 
 ## Add the button

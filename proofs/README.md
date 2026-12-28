@@ -62,12 +62,12 @@ The promise needs five things:
 
 ## The agents in this repository
 
-We gave the same cases to the programs and to the code of this repository at commit `eea6b42`.
+We gave the same cases to the programs and to the code of this repository at commit `eea6b42`, but with the later Python SDK `0.1.0a3`.
 
 | Program | Compared with | Cases | Different |
 | --- | --- | --- | --- |
 | line | The 13 places that check a line, in both agents, both SDKs and the schemas | 2,273,128 texts, with every character of Unicode | 0 |
-| time | What reads a time in `conformance/`, in both SDKs and in the check of the schemas | 564,408 texts | 753, all in the Python SDK |
+| time | What reads the times of a message in `conformance/src`, in both SDKs and in the check of the schemas | 564,408 texts | 0 |
 | time | What writes a time in the personal agent and in the TypeScript SDK | 200,007 times for each | 0 |
 | holding | What the reference company agent makes of a reply | 1,000,000 random histories | 0 |
 | connecting | Both SDKs, in 40,000 random stories with crashes and lost replies | 377,567 | 0 |
@@ -79,10 +79,11 @@ These are tests, so they say nothing about a case that didn't run.
 
 Five of the 13 places that check a line also refuse a character that a screen can leave out, as sections 3 and 5 ask. `line` doesn't check that, so such a refusal doesn't count as a difference.
 
-The comparisons found three mistakes:
+Earlier runs found three mistakes, and all three are corrected:
 
-- **One is repaired.** In an earlier run the personal agent answered 404 to a `received` of ten digits or more. Section 3 says to ignore a number that is too high. [Pull request #24](https://github.com/ogabrielluiz/openangel/pull/24) corrected that. It is commit `eea6b42`, so the table shows no difference.
-- **Two are left in the Python SDK.** It refuses every time in the year 0000. With Python 3.14 it also takes `24:00:00` for a time, which section 6 doesn't allow.
+- **The personal agent answered 404 to a `received` of ten digits or more.** Section 3 says to ignore a number that is too high. [Pull request #24](https://github.com/ogabrielluiz/openangel/pull/24) corrected that. It is commit `eea6b42`.
+- **The Python SDK refused the times of the year 0000.** Version `0.1.0a3` reads them.
+- **With Python 3.14 or newer the Python SDK accepted `24:00:00` as a time.** Section 6 doesn't allow that, and version `0.1.0a3` refuses it.
 
 The 812 texts of `changing` have three reasons:
 

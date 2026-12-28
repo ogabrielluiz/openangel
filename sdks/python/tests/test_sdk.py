@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from urllib.parse import urlencode
 
 from openangel import OpenAngel, OpenAngelError
+from openangel._wire import instant
 
 SESSION = "one-signed-in-browser"
 CALLBACK = "https://reports.example/agent/return"
@@ -46,6 +47,19 @@ class Peer(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+class Times(unittest.TestCase):
+    def test_year_zero(self):
+        self.assertEqual(instant("0000-01-01T00:00:00Z"), -62167219200)
+        self.assertEqual(instant("0000-02-29T00:00:00.5Z"), -62162121599.5)
+        self.assertEqual(instant("0000-12-31T23:59:59Z"), -62135596801)
+        self.assertIsNone(instant("0000-02-30T00:00:00Z"))
+
+    def test_hour_24(self):
+        for time in ["2026-12-02T24:00:00Z", "2026-12-02T24:00:00.0Z", "0000-12-02T24:00:00Z"]:
+            self.assertIsNone(instant(time))
+        self.assertEqual(instant("2026-12-03T00:00:00Z"), 1796256000)
 
 
 class SDK(unittest.TestCase):

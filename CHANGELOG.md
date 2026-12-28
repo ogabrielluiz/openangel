@@ -15,6 +15,7 @@ Each entry says who has to act on it:
 
 - **No action.** The sample personal agent refused a read whose `received` had ten digits or more with a 404. It now reads a number of any length, and ignores one above every version it has sent, as section 3 says.
 - **No action.** The new [proofs](proofs/README.md) are eight small programs that follow rules of the specification. A compiler checks their proofs. A tool gives the programs' answers, so you can compare your own agent with them.
+- **No action.** The Python SDK is now `0.1.0a3`, and reads times as section 6 says. `0.1.0a2` refused every time in the year 0000, and with Python 3.14 or newer it accepted `24:00:00` as a time.
 
 ## v0.2.0-draft.8 (2026-12-26 UTC)
 
