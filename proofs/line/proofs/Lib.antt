@@ -1,0 +1,35 @@
+-- The answers to the compiler's goals. `default_tactic` tries each goal that has no answer here.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Agree
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.core.specs.Text.Char use is_whitespace
+use Rattle.line.crate.needs as needs
+from Rattle.line.crate.proofs.Agree use finishes, refuses, turns
+from Rattle.line.specs use Forbidden
+from std.Bool use not, ◌||◌
+from std.Logic use inl, inr
+from std.Path use ◌≡◌
+
+-- The loop returns at a character that is one too many or may not stand in a line.
+pub is_line-returns-then-is_forbidden {𝓁} : needs.is_line-returns-then-is_forbidden-goal {𝓁}
+is_line-returns-then-is_forbidden known =
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    refuses known.loop-c.invariant.1 first (elim known.after-if-count-most-2.branch [
+        inl way ↦ inl way.if-count-most.is
+      | inr way ↦ inr (way.is_forbidden.ensures.value.0 way.if-is_forbidden.is)
+      ])
+
+-- One turn: a character is taken off the text.
+pub is_line-loop-c-preserved {𝓁} : needs.is_line-loop-c-preserved-goal {𝓁}
+is_line-loop-c-preserved known =
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    let fine : ¬ Forbidden known.in-Some.field-0 =
+        λ bad. absurd (grind only (known.is_forbidden.ensures.value.1 bad, known.if-is_forbidden.is)) in
+    let seen : known.after-if-not_blank.value ≡ (known.loop-c.not_blank || not (is_whitespace known.in-Some.field-0)) = grind in
+    (omega, rw (known.count.is, seen) (turns known.loop-c.invariant.1 first known.if-count-most.is fine))
+
+-- No character is left.
+pub is_line-returns {𝓁} : needs.is_line-returns-goal {𝓁}
+is_line-returns known = finishes known.loop-c.invariant.1 (rw known.in-None.is at known.next.ensures.value.lower)

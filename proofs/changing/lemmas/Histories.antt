@@ -1,0 +1,194 @@
+-- What a history keeps from its earlier events, if each text of the agent's own in it was allowed. For Promises.
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
+from native.List use length, length-append
+from Rattle.changing.specs use
+    Allowed, Answers, Approves, Changes, Event, Given, IsApproved, Mode, NoAnswer, NoApproval, NotThis, Refused, Untouched,
+    Waits, Words, approves, aside, ends, gives, highest, nothing_left, own, person, received, refuses, removes, restores,
+    sets_aside, unseen, unsure
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+-- ---- Earlier parts of a history
+
+-- What came before one more event was allowed too.
+pub allowed-before : (mode : Mode) (lasts : ℕ) (e : Event) (before : List Event)
+    → Allowed mode lasts (e ∷ before) → Allowed mode lasts before
+allowed-before _ _ (approves _ _) _ allowed = allowed
+allowed-before _ _ (removes _) _ allowed = allowed
+allowed-before _ _ sets_aside _ allowed = allowed
+allowed-before _ _ nothing_left _ allowed = allowed
+allowed-before _ _ (unsure _) _ allowed = allowed
+allowed-before _ _ (refuses _) _ allowed = allowed
+allowed-before _ _ (received _) _ allowed = allowed
+allowed-before _ _ (restores _) _ allowed = allowed
+allowed-before _ _ ends _ allowed = allowed
+allowed-before _ _ (own _ _) _ allowed = allowed.1
+
+-- And so was everything before any point of the history.
+pub allowed-earlier : (mode : Mode) (lasts : ℕ) (after before : List Event)
+    → Allowed mode lasts (after ++ before) → Allowed mode lasts before
+unfolding ◌++◌
+allowed-earlier _ _ [] _ allowed = allowed
+allowed-earlier mode lasts (e ∷ after) before allowed =
+    allowed-earlier mode lasts after before (allowed-before mode lasts e (after ++ before) allowed)
+
+-- ---- The versions
+
+-- Whatever an event brings, the highest number doesn't go down.
+highest-step : (g : Option Given) (n : ℕ) → n ≤ elim g [ none ↦ n | some _ ↦ suc n ]
+highest-step none n = omega
+highest-step (some _) n = omega
+
+-- A number that stands for an approved text is one of the versions, so there is at least one.
+approved-counts : (events : List Event) (version : ℕ) → IsApproved events version → 1 ≤ highest events
+approved-counts [] _ approved = absurd approved
+approved-counts (e ∷ before) version approved =
+    let grows : highest before ≤ highest (e ∷ before) = highest-step (gives e) (highest before) in
+    elim approved [
+        inl this ↦ approval-counts e this.0
+      | inr older ↦ let some_before = approved-counts before version older in omega only (some_before, grows)
+      ]
+  where
+    approval-counts : (last : Event) → Approves last → 1 ≤ highest (last ∷ before)
+    approval-counts (approves _ _) _ = omega
+    approval-counts (removes (some _)) _ = omega
+    approval-counts (removes none) wrong = absurd wrong
+    approval-counts sets_aside wrong = absurd wrong
+    approval-counts nothing_left wrong = absurd wrong
+    approval-counts (unsure _) wrong = absurd wrong
+    approval-counts (refuses _) wrong = absurd wrong
+    approval-counts (received _) wrong = absurd wrong
+    approval-counts (restores _) wrong = absurd wrong
+    approval-counts ends wrong = absurd wrong
+    approval-counts (own _ _) wrong = absurd wrong
+
+-- The event that brings version 1 is an approval, since a text of the agent's own needs an approved one before it.
+pub brings-first : (mode : Mode) (lasts : ℕ) (e : Event) (before : List Event) → Allowed mode lasts (e ∷ before)
+    → highest before ≡ 0 → 1 ≤ highest (e ∷ before) → IsApproved (e ∷ before) 1
+brings-first _ _ (approves _ _) before _ empty _ = inl (tt, omega only (empty))
+brings-first _ _ (removes (some _)) before _ empty _ = inl (tt, omega only (empty))
+brings-first _ _ (removes none) _ _ empty some_now = absurd (omega only (empty, some_now))
+brings-first _ _ sets_aside _ _ empty some_now = absurd (omega only (empty, some_now))
+brings-first _ _ nothing_left _ _ empty some_now = absurd (omega only (empty, some_now))
+brings-first _ _ (unsure _) _ _ empty some_now = absurd (omega only (empty, some_now))
+brings-first _ _ (refuses _) _ _ empty some_now = absurd (omega only (empty, some_now))
+brings-first _ _ (received _) _ _ empty some_now = absurd (omega only (empty, some_now))
+brings-first _ _ (restores _) _ _ empty some_now = absurd (omega only (empty, some_now))
+brings-first _ _ ends _ _ empty some_now = absurd (omega only (empty, some_now))
+brings-first _ _ (own _ _) before allowed empty _ =
+    let arrived = allowed.0.1.first_arrived in
+    let some_before = approved-counts before arrived.0 arrived.2 in
+    absurd (omega only (some_before, empty))
+
+-- Unless the person chose otherwise, an event that brings a new number is an approval.
+pub brings-approved : (mode : Mode) (lasts : ℕ) (e : Event) (before : List Event) → Allowed mode lasts (e ∷ before)
+    → mode ≢ unseen → (version : ℕ) → highest before < version → version ≤ highest (e ∷ before)
+    → Approves e × (version ≡ suc (highest before))
+brings-approved _ _ (approves _ _) before _ _ _ new inside = (tt, omega only (new, inside))
+brings-approved _ _ (removes (some _)) before _ _ _ new inside = (tt, omega only (new, inside))
+brings-approved _ _ (removes none) _ _ _ _ new inside = absurd (omega only (new, inside))
+brings-approved _ _ sets_aside _ _ _ _ new inside = absurd (omega only (new, inside))
+brings-approved _ _ nothing_left _ _ _ _ new inside = absurd (omega only (new, inside))
+brings-approved _ _ (unsure _) _ _ _ _ new inside = absurd (omega only (new, inside))
+brings-approved _ _ (refuses _) _ _ _ _ new inside = absurd (omega only (new, inside))
+brings-approved _ _ (received _) _ _ _ _ new inside = absurd (omega only (new, inside))
+brings-approved _ _ (restores _) _ _ _ _ new inside = absurd (omega only (new, inside))
+brings-approved _ _ ends _ _ _ _ new inside = absurd (omega only (new, inside))
+brings-approved _ _ (own _ _) _ allowed otherwise _ _ _ = absurd (otherwise allowed.0.1.chosen)
+
+-- ---- What an earlier event leaves behind
+
+-- A draft that was begun before a change isn't untouched after it.
+pub change-touches : (began : ℕ) (after : List Event) (e : Event) (before : List Event) → Changes e → began ≤ length before
+    → Untouched began (after ++ e ∷ before) → ⊥
+unfolding ◌++◌
+change-touches _ [] _ _ changes early untouched =
+    elim untouched [
+        inl later ↦ absurd (omega only (later, early))
+      | inr kept ↦ kept.0 changes
+      ]
+change-touches began (x ∷ after) e before changes early untouched =
+    elim untouched [
+        inl later ↦
+          let longer = length-append after (e ∷ before) in
+          absurd (omega only (later, early, longer))
+      | inr kept ↦ change-touches began after e before changes early kept.1
+      ]
+
+-- One more event that is no answer leaves some text waiting.
+still-waits : (mode : Mode) (lasts : ℕ) (e : Event) (before : List Event) → Allowed mode lasts (e ∷ before)
+    → ¬ Answers e → (text : List ℕ) → Waits before text → (other : List ℕ) × Waits (e ∷ before) other
+still-waits _ _ (approves _ _) _ _ silent _ _ = absurd (silent tt)
+still-waits _ _ (removes _) _ _ silent _ _ = absurd (silent tt)
+still-waits _ _ sets_aside _ _ silent _ _ = absurd (silent tt)
+still-waits _ _ nothing_left _ _ silent _ _ = absurd (silent tt)
+still-waits _ _ (refuses _) _ _ silent _ _ = absurd (silent tt)
+still-waits _ _ (unsure words) _ _ _ _ _ = (words.text, refl)
+still-waits _ _ (received _) _ _ _ text waits = (text, ((λ changed. changed), waits))
+still-waits _ _ (restores _) _ _ _ text waits = (text, ((λ changed. changed), waits))
+still-waits _ _ ends _ _ _ text waits = (text, ((λ changed. changed), waits))
+still-waits _ _ (own _ _) _ allowed _ text waits = absurd (allowed.0.1.none_waits text waits)
+
+-- After the agent asked, some text waits until the person answers.
+pub asking-waits : (mode : Mode) (lasts : ℕ) (after before : List Event) (words : Words)
+    → Allowed mode lasts (after ++ unsure words ∷ before) → NoAnswer after
+    → (text : List ℕ) × Waits (after ++ unsure words ∷ before) text
+unfolding ◌++◌
+asking-waits _ _ [] _ words _ _ = (words.text, refl)
+asking-waits mode lasts (e ∷ after) before words allowed silent =
+    let history = after ++ unsure words ∷ before in
+    let earlier = asking-waits mode lasts after before words (allowed-before mode lasts e history allowed) silent.1 in
+    still-waits mode lasts e history allowed silent.0 earlier.0 earlier.1
+
+-- One more event that is no approval leaves the answer set aside by the person.
+stays-aside : (mode : Mode) (lasts : ℕ) (e : Event) (before : List Event) → Allowed mode lasts (e ∷ before) → ¬ Approves e
+    → aside before ≡ some person → aside (e ∷ before) ≡ some person
+stays-aside _ _ (approves _ _) _ _ unapproved _ = absurd (unapproved tt)
+stays-aside _ _ (removes (some _)) _ _ unapproved _ = absurd (unapproved tt)
+stays-aside _ _ (removes none) _ _ _ theirs = rw theirs refl
+stays-aside _ _ sets_aside _ _ _ _ = refl
+stays-aside _ _ nothing_left _ _ _ theirs = rw theirs refl
+stays-aside _ _ (unsure _) _ _ _ theirs = theirs
+stays-aside _ _ (refuses _) _ _ _ theirs = theirs
+stays-aside _ _ (received _) _ _ _ theirs = theirs
+stays-aside _ _ (restores _) _ _ _ theirs = theirs
+stays-aside _ _ ends _ _ _ theirs = theirs
+stays-aside _ _ (own _ _) _ allowed _ theirs = absurd (allowed.0.1.not_aside theirs)
+
+-- After the person set the answer aside, it stays theirs until they approve a text.
+pub set-aside-stays : (mode : Mode) (lasts : ℕ) (after before : List Event)
+    → Allowed mode lasts (after ++ sets_aside ∷ before) → NoApproval after
+    → aside (after ++ sets_aside ∷ before) ≡ some person
+unfolding ◌++◌
+set-aside-stays _ _ [] _ _ _ = refl
+set-aside-stays mode lasts (e ∷ after) before allowed none_since =
+    let history = after ++ sets_aside ∷ before in
+    let earlier = set-aside-stays mode lasts after before (allowed-before mode lasts e history allowed) none_since.1 in
+    stays-aside mode lasts e history allowed none_since.0 earlier
+
+-- One more event that doesn't approve this text leaves it refused.
+stays-refused : (e : Event) (before : List Event) (text : List ℕ)
+    → (Approves e → (it : Given) → gives e ≡ some it → it.words.text ≢ text)
+    → Refused before text → Refused (e ∷ before) text
+stays-refused (approves it _) _ _ other refused = ((λ again. other tt it refl again.0), refused)
+stays-refused (removes (some it)) _ _ other refused = (other tt it refl, refused)
+stays-refused (removes none) _ _ _ refused = refused
+stays-refused sets_aside _ _ _ refused = refused
+stays-refused nothing_left _ _ _ refused = refused
+stays-refused (unsure _) _ _ _ refused = refused
+stays-refused (refuses _) _ _ _ refused = inr refused
+stays-refused (received _) _ _ _ refused = refused
+stays-refused (restores _) _ _ _ refused = refused
+stays-refused ends _ _ _ refused = refused
+stays-refused (own _ _) _ _ _ refused = refused
+
+-- A refused text stays refused until the person approves that text.
+pub refusal-stays : (after before : List Event) (words : Words) → NotThis words.text after
+    → Refused (after ++ refuses words ∷ before) words.text
+unfolding ◌++◌
+refusal-stays [] _ _ _ = inl refl
+refusal-stays (e ∷ after) before words not_this =
+    let earlier = refusal-stays after before words not_this.1 in
+    stays-refused e (after ++ refuses words ∷ before) words.text not_this.0 earlier

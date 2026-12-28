@@ -1,0 +1,207 @@
+-- What does a read return after all that the person decided, if a crash cut the agent off in between, or an old copy of its
+-- store came back? OpenAngel, section 5, rule 15: "A restore does not undo a stop or a removal."
+--
+-- The personal agent has a store, which can come back as an older copy, and a record "in a place that restoring the store
+-- does not change". It "MUST write each change to the record before it changes the store". `Returns` is what the rule asks
+-- for after a whole history. `Right` is what that means for the person, and it follows from `Returns`, as
+-- ../lemmas/Promises.antt shows.
+--
+-- All of this is about one permission, and about what a read returns. Which text may take effect is up to whoever uses this:
+-- nothing here checks that the person approved it (rules 3, 6 and 10 to 14), or that the agent uses none of its own while
+-- the store lacks the highest version (rule 15). A removal is the text that it left, or an answer set aside. The record
+-- itself never gets lost here. ../../reading says what a read gets then.
+--
+-- A time and a version are natural numbers, and a text is the list of its bytes. In each list of events the latest one
+-- stands first.
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌^◌
+from native.Bool use eqb
+from native.List use get_elem?
+use Rattle.reading.specs as reading
+from Rattle.reading.specs use Book, Note, Permission, Read, Reply, Store, Version, trouble, unknown
+pub from Rattle.reading.specs use Early
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+pub mod Lemmas
+
+-- ---- What happens
+
+-- What the person said yes to, as the screen showed it.
+pub record Terms : Type 0 where
+  pub company : List ℕ
+  pub handle : List ℕ             -- of the company's request
+  pub decideBy : ℕ
+  pub askBy : Option ℕ            -- a time if the person shares once
+  pub stopWithin : ℕ              -- "stopWithinSeconds"
+
+-- A change that the agent writes to its record first, and then to its store.
+pub data Change : Type 0 where
+  share : Terms → List ℕ → Change   -- the person says yes to these terms and this text
+  text : List ℕ → Change            -- a new text takes effect: the person approved it, a removal left it, or the agent wrote it
+  aside : Change                    -- the answer is set aside
+  stop : ℕ → Change                 -- the permission ends at this time: the person stops it, or a newer yes ends it
+  other : Change                    -- a change that is about another permission
+
+pub data Event : Type 0 where
+  saved : Change → Event            -- the record has the change, and then the store
+  cut_off : Change → Event          -- the record has it, and then the agent is cut off. The store never gets it
+  connected : Event                 -- a read with `request` is answered with 200. Only the store keeps that
+  backup : ℕ → Event                -- the agent copies its store to the place with this number
+  restore : ℕ → Event               -- the store comes back as the copy in that place
+
+-- ---- What the person decided, as an agent would know it that never loses anything
+
+pub record Decided : Type 0 where
+  pub terms : Terms
+  pub connected : Bool
+  pub latest : Version              -- the text that took effect last, and its number
+  pub aside : Bool                  -- whether the answer was set aside after that
+  pub ended : Option ℕ              -- when the permission ended
+
+-- The first yes. "Version 1 MUST be exactly the text the person approved, edits included."
+abbrev pub yes : Terms → List ℕ → Decided
+yes terms first =
+    record { terms = terms; connected = false; latest = record { text = first; number = 1 }; aside = false; ended = none }
+
+-- What a change makes of it. `none` stands for a permission that the person never gave. A new text gets "a version above
+-- the highest one in the record", and of two ends the first one counts.
+abbrev pub change : Option Decided → Change → Option Decided
+change none (share terms first) = some (yes terms first)
+change (some d) (text new) = some (record d { latest = record { text = new; number = suc d.latest.number }; aside = false })
+change (some d) aside = some (record d { aside = true })
+change (some d) (stop at) = some (record d { ended = elim d.ended [ none ↦ some at | some before ↦ some before ] })
+change known _ = known
+
+-- The same after a whole history. A change counts from the moment at which the record has it, and no copy of the store
+-- changes what the person decided.
+abbrev pub decided : List Event → Option Decided
+decided [] = none
+decided (saved it ∷ before) = change (decided before) it
+decided (cut_off it ∷ before) = change (decided before) it
+decided (connected ∷ before) = elim (decided before) [ none ↦ none | some d ↦ some (record d { connected = true }) ]
+decided (backup _ ∷ before) = decided before
+decided (restore _ ∷ before) = decided before
+
+-- What the store and the record of such an agent have on the permission.
+abbrev pub stored : Decided → Permission
+stored d = record {
+  company = d.terms.company; handle = d.terms.handle; connected = d.connected; decideBy = d.terms.decideBy;
+  askBy = d.terms.askBy; stopWithin = d.terms.stopWithin; newest = d.latest
+}
+
+abbrev pub noted : Decided → Note
+noted d = record { ended = d.ended; aside = d.aside; highest = d.latest.number }
+
+-- ---- What the record and the store have, if the agent can be cut off and old copies can come back
+
+-- The record numbers its changes.
+abbrev pub changes : List Event → ℕ
+changes [] = 0
+changes (saved _ ∷ before) = suc (changes before)
+changes (cut_off _ ∷ before) = suc (changes before)
+changes (_ ∷ before) = changes before
+
+abbrev pub book : List Event → Book
+book events = record { change = changes events; note = elim (decided events) [ none ↦ none | some d ↦ some (noted d) ] }
+
+-- What a change makes of the permission in the store. A read takes a stop and an answer set aside from the record, so the
+-- store can go without. If an old copy lacks the permission, a new text doesn't bring it back.
+abbrev pub put : Option Decided → Option Permission → Change → Option Permission
+put none _ (share terms first) = some (stored (yes terms first))
+put (some d) (some p) (text new) = some (record p { newest = record { text = new; number = suc d.latest.number } })
+put _ held _ = held
+
+abbrev pub mark : Option Permission → Option Permission
+mark none = none
+mark (some p) = some (record p { connected = true })
+
+-- The store itself, or the copy of it in the place with this number.
+pub data Where : Type 0 where
+  itself : Where
+  copy : ℕ → Where
+
+-- What is there after this history. In a place without a copy that is an empty store.
+abbrev pub kept : Where → List Event → Store
+kept _ [] = record { change = 0; permission = none }
+kept itself (saved it ∷ before) =
+    record { change = suc (changes before); permission = put (decided before) (kept itself before).permission it }
+kept itself (cut_off _ ∷ before) = kept itself before
+kept itself (connected ∷ before) = let store = kept itself before in record store { permission = mark store.permission }
+kept itself (backup _ ∷ before) = kept itself before
+kept itself (restore place ∷ before) = kept (copy place) before
+kept (copy place) (backup here ∷ before) = cond (eqb here place) (kept itself before) (kept (copy place) before)
+kept (copy place) (_ ∷ before) = kept (copy place) before
+
+-- What a read returns: "The personal agent MUST answer each read from the store and the record together", by the table.
+abbrev pub Returns : List Event → Read → ℕ → Reply → Type 0
+Returns events = reading.Returns (kept itself events) (book events)
+
+-- ---- What that means for the person
+
+-- The right reply to a read if nothing had ever been lost.
+abbrev pub Answers : Option Decided → Read → ℕ → Reply → Type 0
+Answers none read now reply = reply ≡ unknown
+Answers (some d) read now reply =
+    reading.Returns (record { change = 0; permission = some (stored d) }) (record { change = 0; note = some (noted d) })
+      read now reply
+
+-- The store got each text, and no copy came back, not even one that has everything. If the agent is cut off when it saves a
+-- stop or an answer set aside, nothing is lost, since the record has that.
+abbrev pub Unharmed : List Event → Type 0
+Unharmed [] = Unit
+Unharmed (cut_off (share _ _) ∷ _) = ⊥
+Unharmed (cut_off (text _) ∷ _) = ⊥
+Unharmed (restore _ ∷ _) = ⊥
+Unharmed (_ ∷ before) = Unharmed before
+
+-- The same, looking back only as far as the last text that the store got. What was lost before that doesn't count.
+abbrev pub UnharmedSinceText : List Event → Type 0
+UnharmedSinceText [] = Unit
+UnharmedSinceText (saved (text _) ∷ _) = Unit
+UnharmedSinceText (cut_off (share _ _) ∷ _) = ⊥
+UnharmedSinceText (cut_off (text _) ∷ _) = ⊥
+UnharmedSinceText (restore _ ∷ _) = ⊥
+UnharmedSinceText (_ ∷ before) = UnharmedSinceText before
+
+pub record Right (events : List Event) (read : Read) (now : ℕ) (reply : Reply) : Type 0 where
+  -- Either the agent answers as if nothing had ever been lost, or it gives an error: a 404 or a 5xx. So a read never returns
+  -- what the person had decided earlier.
+  pub no_old_answer : (reply ≡ unknown) ⊎ (reply ≡ trouble) ⊎ Answers (decided events) read now reply
+  -- Once the store gets a new text, no read gets a 5xx for what was lost before. A 404 that an old copy brought can stay.
+  pub no_more_trouble : UnharmedSinceText events → reply ≢ trouble
+  -- If the store got each text, and no copy came back, there is no error but a right one.
+  pub no_error : Unharmed events → Answers (decided events) read now reply
+
+-- The program gets its events with the first one first.
+abbrev pub latest_first : List Event → List Event
+latest_first [] = []
+latest_first (e ∷ later) = latest_first later ++ [ e ]
+
+-- ---- What the code keeps, for whoever uses `keep`
+
+pub record Agent : Type 0 where
+  pub store : Store
+  pub book : Book
+  pub copies : List Store
+
+pub record Keeps (events : List Event) (agent : Agent) : Type 0 where
+  pub store : agent.store ≡ kept itself events
+  pub book : agent.book ≡ book events
+  pub copies : (place : ℕ) (one : Store) → get_elem? agent.copies place ≡ some one → one ≡ kept (copy place) events
+
+-- The agent has so many places for copies, numbered from 0.
+abbrev pub Fits : ℕ → Event → Type 0
+Fits places (backup place) = place < places
+Fits places (restore place) = place < places
+Fits _ _ = Unit
+
+abbrev pub AllFit : ℕ → List Event → Type 0
+AllFit places [] = Unit
+AllFit places (e ∷ rest) = Fits places e × AllFit places rest
+
+-- One more change still fits into the numbers of the program.
+abbrev pub Room : Agent → Type 0
+Room agent = suc agent.book.change < 2 ^ 64 × ((n : Note) → agent.book.note ≡ some n → suc n.highest < 2 ^ 64)

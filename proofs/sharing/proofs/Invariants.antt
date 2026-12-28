@@ -1,0 +1,20 @@
+-- What the loop keeps: the past events led the two agents to where they are, by the rules. They join those that are left,
+-- each of which fits, and the personal agent went through no more events than there are past ones.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌≤◌
+from native.List use length
+from Rattle.sharing.crate.given use after-given
+from Rattle.sharing.specs use AllFit, Event, Has, Histories, Runs, latest_first
+from std.List use List, ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub after {𝓁} : (generics : _) → after-given {𝓁, _} generics
+after generics = record {
+  loop-event = λ now.
+    (past : List Event) × (h : Histories) × Runs now.request past h × Has now.request h now.both
+    × (latest_first now.event-iterator ++ past ≡ latest_first now.args.events.now)
+    × length h.agent ≤ length past
+    × AllFit generics.PLACES now.event-iterator
+}

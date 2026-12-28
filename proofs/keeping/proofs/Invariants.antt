@@ -1,0 +1,16 @@
+-- What the loop keeps: the agent is right for the events that are past, they join those that are left, and each of those
+-- has a place for its copy.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.keeping.crate.given use after-given
+from Rattle.keeping.specs use AllFit, Event, Keeps, latest_first
+from std.List use List, ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub after {𝓁} : (generics : _) → after-given {𝓁, _} generics
+after generics = record {
+  loop-event = λ now.
+    (past : List Event) × Keeps past now.agent × (latest_first now.event-iterator ++ past ≡ latest_first now.args.events.now)
+    × AllFit generics.PLACES now.event-iterator
+}

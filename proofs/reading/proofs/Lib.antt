@@ -1,0 +1,94 @@
+-- The answers to the compiler's goals. `default_tactic` tries each goal that has no answer here.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Loops
+pub mod Rows
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Traits.Cmp use is_eq, list_eq, nat_cmp
+use Rattle.reading.crate.needs as needs
+from Rattle.reading.crate.proofs.Loops use passes, returns-one
+from Rattle.reading.crate.proofs.Rows use returns-aside, returns-ended, returns-old, returns-over, returns-text
+from Rattle.reading.specs use given
+from Rattle.reading.specs.Lemmas.Tests use equal, fails, fits, same, sees, sees-is
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use refl, sym, ◌≡◌, ◌∙◌
+
+-- The program compares two ids with core's `==`, and the lemmas with `same`.
+pub compares : (a b : List ℕ) → list_eq (λ x y. is_eq (nat_cmp x y)) a b ≡ same a b
+compares [] [] = refl
+compares [] (_ ∷ _) = refl
+compares (_ ∷ _) [] = refl
+compares (x ∷ xs) (y ∷ ys) = grind (compares xs ys)
+
+pub ruleset default_tactic = (auto, compares)
+
+one-id : {a b : List ℕ} {test : Bool} → test ≡ list_eq (λ x y. is_eq (nat_cmp x y)) a b → test ≡ true → a ≡ b
+one-id {a} {b} is it = (equal a b).0 (sym (compares a b) ∙ sym is ∙ it)
+
+two-ids : {a b : List ℕ} {test : Bool} → test ≡ list_eq (λ x y. is_eq (nat_cmp x y)) a b → test ≡ false → a ≢ b
+two-ids {a} {b} is it = (fails (equal a b)).0 (sym (compares a b) ∙ sym is ∙ it)
+
+-- ---- The tests
+
+pub finds-returns {𝓁} : needs.finds-returns-goal {𝓁}
+finds-returns known =
+    let fit : known.match-query.fits ≡ fits known.args.permission known.args.read.query = grind compares in
+    let seen : known.after-if-fits.value ≡ sees known.args.permission known.args.read known.args.now = grind (compares, fit) in
+    rw seen (sees-is known.args.permission known.args.read known.args.now)
+
+-- ---- The rows of the table from the third on. `default_tactic` proves those above.
+
+pub answer-returns-then-ended_first {𝓁} : needs.answer-returns-then-ended_first-goal {𝓁}
+answer-returns-then-ended_first known =
+    returns-ended {p = known.in-Some.field-0} {n = known.in-Some-note.field-0}
+      grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf
+
+pub answer-returns-then-has_come {𝓁} : needs.answer-returns-then-has_come-goal {𝓁}
+answer-returns-then-has_come known =
+    returns-over {p = known.in-Some.field-0} {n = known.in-Some-note.field-0}
+      grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf
+
+pub answer-returns-then-aside {𝓁} : needs.answer-returns-then-aside-goal {𝓁}
+answer-returns-then-aside known =
+    returns-aside {p = known.in-Some.field-0} {n = known.in-Some-note.field-0}
+      grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf
+
+pub answer-returns-then-number-highest {𝓁} : needs.answer-returns-then-number-highest-goal {𝓁}
+answer-returns-then-number-highest known =
+    returns-old {p = known.in-Some.field-0} {n = known.in-Some-note.field-0}
+      grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf
+
+pub answer-returns {𝓁} : needs.answer-returns-goal {𝓁}
+answer-returns known =
+    let is : given known.in-Some.field-0 known.args.now ≡ record {
+          text = known.fields_of-newest.text.now; version = known.fields_of-newest.number; useBy = known.use_by-use_by.result
+        } = grind_qf in
+    rw (sym is)
+      (returns-text {p = known.in-Some.field-0} {n = known.in-Some-note.field-0}
+        grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf grind_qf)
+
+-- ---- The two loops
+
+pub permission_with-returns-then-eq {𝓁} : needs.permission_with-returns-then-eq-goal {𝓁}
+permission_with-returns-then-eq known =
+    let first = rw (known.in-Some.is, known.fields_of-kept.is) at known.next.ensures.value.lower in
+    returns-one known.loop-kept.invariant first (one-id known.eq.ensures.value known.if-eq.is)
+
+pub permission_with-loop-kept-preserved {𝓁} : needs.permission_with-loop-kept-preserved-goal {𝓁}
+permission_with-loop-kept-preserved known =
+    let first = rw (known.in-Some.is, known.fields_of-kept.is) at known.next.ensures.value.lower in
+    passes known.loop-kept.invariant first (two-ids known.eq.ensures.value known.if-eq.is)
+
+pub note_with-returns-then-eq {𝓁} : needs.note_with-returns-then-eq-goal {𝓁}
+note_with-returns-then-eq known =
+    let first = rw (known.in-Some.is, known.fields_of-noted.is) at known.next.ensures.value.lower in
+    returns-one known.loop-noted.invariant first (one-id known.eq.ensures.value known.if-eq.is)
+
+pub note_with-loop-noted-preserved {𝓁} : needs.note_with-loop-noted-preserved-goal {𝓁}
+note_with-loop-noted-preserved known =
+    let first = rw (known.in-Some.is, known.fields_of-noted.is) at known.next.ensures.value.lower in
+    passes known.loop-noted.invariant first (two-ids known.eq.ensures.value known.if-eq.is)

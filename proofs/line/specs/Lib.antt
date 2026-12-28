@@ -1,0 +1,58 @@
+-- When is a text one line? OpenAngel, section 3. A character is its number, and a text is the list of its characters.
+from Prim.Native.Nat use ℕ, ◌≤◌
+from native.List use get_elem?, length
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Option use some
+from std.Path use ◌≡◌
+
+-- A clause says by this which characters a text has: they are scalar values, and its bytes are their UTF-8.
+pub from Rattle.core.specs.Text.Utf8 use Encodes
+
+-- "It holds no control character, which is U+0000 to U+001F and U+007F to U+009F, and neither of the separators U+2028
+-- and U+2029. .. It also holds none of the characters that only change the direction of text: U+061C, U+200E, U+200F,
+-- U+202A to U+202E, and U+2066 to U+2069."
+abbrev pub Forbidden : ℕ → Type 0
+Forbidden c =
+    (c ≤ 0x1f)
+    ⊎ (0x7f ≤ c × c ≤ 0x9f)
+    ⊎ (c ≡ 0x2028)
+    ⊎ (c ≡ 0x2029)
+    ⊎ (c ≡ 0x61c)
+    ⊎ (c ≡ 0x200e)
+    ⊎ (c ≡ 0x200f)
+    ⊎ (0x202a ≤ c × c ≤ 0x202e)
+    ⊎ (0x2066 ≤ c × c ≤ 0x2069)
+
+-- "white space, by the Unicode property White_Space". These are the lines of PropList.txt with that property.
+abbrev pub White : ℕ → Type 0
+White c =
+    (0x9 ≤ c × c ≤ 0xd)
+    ⊎ (c ≡ 0x20)
+    ⊎ (c ≡ 0x85)
+    ⊎ (c ≡ 0xa0)
+    ⊎ (c ≡ 0x1680)
+    ⊎ (0x2000 ≤ c × c ≤ 0x200a)
+    ⊎ (c ≡ 0x2028)
+    ⊎ (c ≡ 0x2029)
+    ⊎ (c ≡ 0x202f)
+    ⊎ (c ≡ 0x205f)
+    ⊎ (c ≡ 0x3000)
+
+-- Character `i` of the text is `c`.
+abbrev pub At : List ℕ → ℕ → ℕ → Type 0
+At text i c = get_elem? text i ≡ some c
+
+-- Every character may stand in a line.
+abbrev pub Allowed : List ℕ → Type 0
+Allowed text = (i c : ℕ) → At text i c → ¬ Forbidden c
+
+-- One of them is not white space. It can still be one that nobody sees, such as U+200B.
+abbrev pub NotBlank : List ℕ → Type 0
+NotBlank text = (i : ℕ) × (c : ℕ) × At text i c × ¬ White c
+
+-- "One line .. of at most .. Unicode code points." "A line holds at least one character that is not white space."
+pub record Line (most : ℕ) (text : List ℕ) : Type 0 where
+  pub short : length text ≤ most
+  pub allowed : Allowed text
+  pub not_blank : NotBlank text

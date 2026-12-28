@@ -1,0 +1,12 @@
+-- What the two loops keep: what the entries that are left have under the id, all of them have.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.reading.crate.given use note_with-given, permission_with-given
+from Rattle.reading.crate.proofs.Loops use Onward
+
+abbrev pub permission_with {𝓁} : permission_with-given {𝓁, _}
+permission_with = record { loop-kept = λ now. Onward now.args.permissions.now now.kept-iterator now.args.id.now }
+
+abbrev pub note_with {𝓁} : note_with-given {𝓁, _}
+note_with = record { loop-noted = λ now. Onward now.args.notes.now now.noted-iterator now.args.id.now }

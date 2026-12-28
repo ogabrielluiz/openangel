@@ -1,0 +1,221 @@
+-- What a read returns from the store and the record that each history leaves. This file knows nothing of the program.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.keeping.specs.Lemmas.Kept use
+    Fit, Newest, UpToSome, all_noted, all_stored, complete, had, newest, record-note
+from Rattle.keeping.specs use
+    Answers, Decided, Event, Returns, Unharmed, UnharmedSinceText, book, changes, decided, itself, kept, noted, stored
+from Rattle.reading.specs.Lemmas.Promises use gives
+use Rattle.reading.specs as reading
+from Rattle.reading.specs use
+    Answer, Fits, Note, NotFound, Permission, Query, Read, Reply, Version, active, given, neither, received, request, trouble,
+    unknown
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- A store without the permission says nothing about it.
+unheard : (upto last : ℕ) (kept-note : Option Note) (read : Read) (now : ℕ) (reply : Reply) → upto ≤ last
+    → reading.Returns (record { change = upto; permission = none }) (record { change = last; note = kept-note }) read now reply
+    → reply ≡ unknown
+unheard upto last kept-note read now reply le (inl (inl x, _)) = absurd (omega only (le, x))
+unheard upto last kept-note read now reply le (inl (inr x, _)) = absurd x
+unheard upto last kept-note read now reply le (inr (_, inl x)) = x.1
+unheard upto last kept-note read now reply le (inr (_, inr (found, _))) = absurd (found tt)
+
+mod _ (d : Decided) (upto last : ℕ) (read : Read) (now : ℕ) (reply : Reply) (le : upto ≤ last) where
+  -- The permission as a store can have it: what was decided, but maybe not connected, or with an older text.
+  abbrev old : Bool → Version → Permission
+  old connected version = record (stored d) { connected = connected; newest = version }
+
+  abbrev At : Bool → Version → Type 0
+  At connected version =
+      reading.Returns (record { change = upto; permission = some (old connected version) })
+        (record { change = last; note = some (noted d) }) read now reply
+
+  abbrev Real : Type 0
+  Real = Answers (some d) read now reply
+
+  -- Neither the real agent nor one with such a store is behind its own record.
+  ahead : (number : ℕ) → number ≤ d.latest.number → (upto ≤ last)
+      → ¬ ((last < upto) ⊎ (d.latest.number < number))
+  ahead number le-number fine (inl x) = omega only (fine, x)
+  ahead number le-number fine (inr x) = omega only (le-number, x)
+
+  level : ¬ ((0 < 0) ⊎ (d.latest.number < d.latest.number))
+  level (inl x) = omega only (x)
+  level (inr x) = omega only (x)
+
+  mod _ (connected : Bool) (seen : connected ≡ true → d.connected ≡ true) where
+    -- A read that finds the real permission is one that the old one can't answer with more than a 404.
+    missed : (version : Version) → NotFound (some (stored d)) read now → NotFound (some (old connected version)) read now
+    missed version (inl gone) = inl (never (either connected), gone.1)
+      where
+        either : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+        either true = inl refl
+        either false = inr refl
+        never : (connected ≡ true) ⊎ (connected ≡ false) → connected ≡ false
+        never (inl is) = absurd (cc only (seen is, gone.0))
+        never (inr isn't) = isn't
+    missed version (inr (inl company)) = inr (inl company)
+    missed version (inr (inr misfit)) = inr (inr (λ fit. misfit (fitting read.query fit)))
+      where
+        fitting : (query : Query) → Fits (old connected version) query → Fits (stored d) query
+        fitting (request handle) fit = fit
+        fitting (received time) fit = seen fit
+        fitting neither fit = fit
+
+    -- With the last text, the reply is a 404 or the real one.
+    latest : At connected d.latest → (reply ≡ unknown) ⊎ Real
+    latest (inl x) = absurd (ahead d.latest.number (omega) le x.0)
+    latest (inr (_, inl x)) = inl x.1
+    latest (inr (_, inr (found, rest))) = inr (inr (level, inr ((λ x. found (missed d.latest x)), rest)))
+
+    -- With an older one, it is a 404, a 5xx or the real one.
+    older : (version : Version) → version.number < d.latest.number → At connected version
+        → (reply ≡ unknown) ⊎ (reply ≡ trouble) ⊎ Real
+    older version less (inl x) = absurd (ahead version.number (omega only (less)) le x.0)
+    older version less (inr (_, inl x)) = inl x.1
+    older version less (inr (_, inr (found, inl ended))) =
+        inr (inr (inr (level, inr ((λ x. found (missed version x)), inl ended))))
+    older version less (inr (_, inr (found, inr (stands, inl came)))) =
+        inr (inr (inr (level, inr ((λ x. found (missed version x)), inr (stands, inl came)))))
+    older version less (inr (_, inr (found, inr (stands, inr (in_time, inl aside))))) =
+        inr (inr (inr (level, inr ((λ x. found (missed version x)), inr (stands, inr (in_time, inl aside))))))
+    older version less (inr (_, inr (found, inr (stands, inr (in_time, inr (shared, inl behind)))))) = inr (inl behind.1)
+    older version less (inr (_, inr (found, inr (stands, inr (in_time, inr (shared, inr (last-one, _))))))) =
+        absurd (last-one less)
+
+  -- The real reply is never a 5xx.
+  sound : Real → reply ≢ trouble
+  sound (inl x) t = absurd (level x.0)
+  sound (inr (_, inl x)) t = absurd (cc only (x.1, t))
+  sound (inr (_, inr (_, inl x))) t = absurd (cc only (x.1, t))
+  sound (inr (_, inr (_, inr (_, inl x)))) t = absurd (cc only (x.1, t))
+  sound (inr (_, inr (_, inr (_, inr (_, inl x))))) t = absurd (cc only (x.1, t))
+  sound (inr (_, inr (_, inr (_, inr (_, inr (_, inl x)))))) t = absurd (omega only (x.0))
+  sound (inr (_, inr (_, inr (_, inr (_, inr (_, inr (_, x))))))) t = absurd (cc only (x, t))
+
+  -- A store that lost nothing has the same rows after the first.
+  complete-reply : At d.connected d.latest → Real
+  complete-reply (inl x) = absurd (ahead d.latest.number (omega) le x.0)
+  complete-reply (inr (_, rest)) = inr (level, rest)
+
+-- The three promises, from what a store can have and what the record has on what was decided.
+mod _ (upto last : ℕ) (read : Read) (now : ℕ) (reply : Reply) (le : upto ≤ last) where
+  abbrev From : Option Decided → Option Permission → Type 0
+  From known held =
+      reading.Returns (record { change = upto; permission = held }) (record { change = last; note = all_noted known })
+        read now reply
+
+  never-old : (known : Option Decided) (held : Option Permission) → Fit known held → From known held
+      → (reply ≡ unknown) ⊎ (reply ≡ trouble) ⊎ Answers known read now reply
+  never-old known none fit got = inl (unheard upto last (all_noted known) read now reply le got)
+  never-old none (some p) fit got = absurd (fit p refl)
+  never-old (some d) (some p) fit got =
+      let up = fit p refl in
+      let at : At d upto last read now reply le p.connected p.newest = subst (λ q. From (some d) (some q)) up.0 got in
+      let cases : (p.newest.number ≡ d.latest.number) ⊎ (p.newest.number < d.latest.number) = omega only (up.2) in
+      elim cases [
+        inl same ↦
+          let here : At d upto last read now reply le p.connected d.latest =
+            subst (At d upto last read now reply le p.connected) (up.3 same) at
+          in
+          elim (latest d upto last read now reply le p.connected up.1 here) [
+            inl missing ↦ inl missing
+          | inr real ↦ inr (inr real)
+          ]
+      | inr less ↦ older d upto last read now reply le p.connected up.1 p.newest less at
+      ]
+
+  no-trouble : (known : Option Decided) (held : Option Permission) → Fit known held → Newest known held
+      → From known held → reply ≢ trouble
+  no-trouble known none fit has got t = absurd (cc only (unheard upto last (all_noted known) read now reply le got, t))
+  no-trouble none (some p) fit has got t = absurd (fit p refl)
+  no-trouble (some d) (some p) fit has got t =
+      let up = fit p refl in
+      let at : At d upto last read now reply le p.connected p.newest = subst (λ q. From (some d) (some q)) up.0 got in
+      let here : At d upto last read now reply le p.connected d.latest =
+        subst (At d upto last read now reply le p.connected) (has p refl d refl) at
+      in
+      elim (latest d upto last read now reply le p.connected up.1 here) [
+        inl missing ↦ absurd (cc only (missing, t))
+      | inr real ↦ sound d upto last read now reply le real t
+      ]
+
+  no-error : (known : Option Decided) (held : Option Permission) → held ≡ all_stored known → From known held
+      → Answers known read now reply
+  no-error none held all got = unheard upto last none read now reply le (subst (From none) all got)
+  no-error (some d) held all got = complete-reply d upto last read now reply le (subst (From (some d)) all got)
+
+-- ---- The same for the store and the record after a history
+
+mod _ (events : List Event) (read : Read) (now : ℕ) (reply : Reply) (returns : Returns events read now reply) where
+  le : (kept itself events).change ≤ changes events
+  le = (had itself events).0
+
+  from-events : From (kept itself events).change (changes events) read now reply le (decided events)
+      (kept itself events).permission
+  from-events =
+      subst
+        (λ note. reading.Returns (kept itself events) (record { change = changes events; note = note }) read now reply)
+        (record-note events) returns
+
+  pub never-old-answer : (reply ≡ unknown) ⊎ (reply ≡ trouble) ⊎ Answers (decided events) read now reply
+  never-old-answer =
+      never-old (kept itself events).change (changes events) read now reply le (decided events) (kept itself events).permission
+        (had itself events).1 from-events
+
+  pub no-trouble-since-text : UnharmedSinceText events → reply ≢ trouble
+  no-trouble-since-text since =
+      no-trouble (kept itself events).change (changes events) read now reply le (decided events) (kept itself events).permission
+        (had itself events).1 (newest events since) from-events
+
+  pub right-if-unharmed : Unharmed events → Answers (decided events) read now reply
+  right-if-unharmed all =
+      no-error (kept itself events).change (changes events) read now reply le (decided events) (kept itself events).permission
+        (complete events all) from-events
+
+-- ---- A read that gives a text
+
+-- The store has what was decided, with the last text, though it may not know of a read that connected.
+pub record Current (events : List Event) (now : ℕ) (a : Answer) : Type 0 where
+  pub d : Decided
+  pub known : decided events ≡ some d
+  pub noted-so : (book events).note ≡ some (noted d)
+  pub p : Permission
+  pub held : (kept itself events).permission ≡ some p
+  pub same : p ≡ record (stored d) { connected = p.connected }
+  pub not-aside : d.aside ≡ false
+  pub answer : a ≡ given (stored d) now
+
+pub current : (events : List Event) (read : Read) (now : ℕ) (a : Answer) → Returns events read now (active a)
+    → Current events now a
+current events read now a returns =
+    let g = gives (kept itself events) (book events) read now a returns in
+    go (decided events) refl g.permission g.stored ((had itself events).1 g.permission g.stored) g.note g.noted g.newest
+      g.shared g.is
+  where
+    not-true : (b : Bool) → b ≢ true → b ≡ false
+    not-true true isn't = absurd (isn't refl)
+    not-true false isn't = refl
+
+    go : (known : Option Decided) → decided events ≡ known → (p : Permission) → (kept itself events).permission ≡ some p
+        → UpToSome known p → (n : Note) → (book events).note ≡ some n → ¬ (p.newest.number < n.highest) → n.aside ≢ true
+        → a ≡ given p now → Current events now a
+    go none is p held up n has-note not-behind shared given-p = absurd up
+    go (some d) is p held up n has-note not-behind shared given-p =
+        let noted-so : (book events).note ≡ some (noted d) = record-note events ∙ ap all_noted is in
+        let one : noted d ≡ n = cc only (noted-so, has-note) in
+        let last-number : p.newest.number ≡ d.latest.number =
+          omega only (up.2, not-behind, ap (λ m. m.highest) one)
+        in
+        let same : p ≡ record (stored d) { connected = p.connected } =
+          up.0 ∙ ap (λ version. record (stored d) { connected = p.connected; newest = version }) (up.3 last-number)
+        in
+        record {
+          d = d; known = is; noted-so = noted-so; p = p; held = held; same = same;
+          not-aside = not-true d.aside (λ aside. shared (sym (ap (λ m. m.aside) one) ∙ aside));
+          answer = given-p ∙ ap (λ q. given q now) same
+        }

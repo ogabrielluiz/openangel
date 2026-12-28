@@ -1,0 +1,114 @@
+-- The smaller steps of the four claims in Promises.antt.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+use Rattle.connecting.specs as connecting
+use Rattle.holding.specs as holding
+use Rattle.keeping.specs as keeping
+use Rattle.reading.specs as reading
+from Rattle.reading.specs.Lemmas.Promises use gives
+from Rattle.sharing.specs use Event, Heard, Histories, IsLine, MayUse, Request, Runs, Turn, sent, taken
+from Rattle.sharing.specs.Lemmas.Runs use Source, after-a-look, at-the-agent, since-the-read, source
+from std.Bool use Bool, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- An answer whose use time has not come is within `stopWithinSeconds` of its read, and before `askBy`.
+pub before-useBy : (askBy : Option ℕ) (stopBy now : ℕ) → now < reading.use_by askBy stopBy
+    → (now < stopBy) × ((it : ℕ) → askBy ≡ some it → now < it)
+before-useBy none stopBy now early = (early, λ it is. absurd (grind only is))
+before-useBy (some t) stopBy now early = (grind, λ it is. grind)
+
+-- An item of a list that is cut in two is in one of the parts.
+pub split : {A : Type 0} (left : List A) (item : A) (right after before : List A) → left ++ item ∷ right ≡ after ++ before
+    → ((middle : List A) × (before ≡ middle ++ item ∷ right))
+        ⊎ ((middle : List A) × (after ≡ left ++ item ∷ middle) × (right ≡ middle ++ before))
+split left item right [] before is = inl (left, sym is)
+split [] item right (c ∷ after) before is =
+    let first : c ≡ item = cc only (is) in
+    let rest : right ≡ after ++ before = cc only (is) in
+    inr (after, ap (λ x. x ∷ after) first, rest)
+split (x ∷ left) item right (c ∷ after) before is =
+    let first : c ≡ x = cc only (is) in
+    let rest : left ++ item ∷ right ≡ after ++ before = cc only (is) in
+    elim (split left item right after before rest) [
+        inl old ↦ inl old
+      | inr new ↦
+          let whole : c ∷ after ≡ x ∷ left ++ item ∷ new.0 = cc only (first, new.1) in
+          inr (new.0, whole, new.2)
+      ]
+
+-- A 200 that arrives with one line of text is heard as that answer.
+pub heard-line : (arrives : Bool) (reply : reading.Reply) (heard : connecting.Reply) (a : reading.Answer)
+    → arrives ≡ true → reply ≡ reading.active a → Heard arrives reply heard → IsLine a.text
+    → heard ≡ connecting.other (holding.active (taken a))
+heard-line arrives reply heard a arrived is hears line =
+    let got : Heard true (reading.active a) heard = rw (arrived, is) at hears in
+    elim got [ inl fine ↦ fine.1 | inr not_a_line ↦ absurd (not_a_line.0 line) ]
+
+-- A text that a read returns now is no lower than one that came from an earlier read, and the same number has the same text.
+pub never-refused : (r : Request) (events : List Event) (h : Histories) → Runs r events h
+    → (read : reading.Read) (now : ℕ) (a : reading.Answer)
+    → keeping.Answers (keeping.decided h.agent) read now (reading.active a)
+    → (old : holding.Answer) → Source events old → ¬ holding.Breaks old (taken a)
+never-refused r events h runs read now a answers old s breaks = go (keeping.decided h.agent) refl answers
+  where
+    go : (known : Option keeping.Decided) → keeping.decided h.agent ≡ known
+        → keeping.Answers known read now (reading.active a) → ⊥
+    go none is unknown = absurd (grind only unknown)
+    go (some d) is shared =
+        let store : reading.Store = record { change = 0; permission = some (keeping.stored d) } in
+        let book : reading.Book = record { change = 0; note = some (keeping.noted d) } in
+        let g = gives store book read now a shared in
+        let same_one : g.permission ≡ keeping.stored d = cc only (g.stored) in
+        let answer = g.is ∙ ap (λ p. reading.given p now) same_one in
+        let number : a.version ≡ d.latest.number = ap (λ x. x.version) answer in
+        let words : a.text ≡ d.latest.text = ap (λ x. x.text) answer in
+        let last = at-the-agent r events h runs d is in
+        let latest : last.0.latest ≡ d.latest = ap (λ x. x.latest) last.2 in
+        let f = since-the-read events s.later s.turn s.before s.the_read s.then last.0 s.decided last.1 in
+        let old_number : s.then.latest.number ≡ old.version = ap (λ v. v.number) s.shares.text in
+        let old_words : s.then.latest.text ≡ old.text = ap (λ v. v.text) s.shares.text in
+        let up : s.then.latest.number ≤ d.latest.number = rw latest at f.up in
+        elim breaks [
+            inl lower ↦
+              let below : a.version < old.version = lower in
+              absurd (omega only (below, up, number, old_number))
+          | inr differs ↦
+              let numbers : a.version ≡ old.version = differs.0 in
+              let equal : s.then.latest.number ≡ last.0.latest.number =
+                old_number ∙ sym numbers ∙ number ∙ sym (ap (λ v. v.number) latest) in
+              let one : s.then.latest ≡ d.latest = f.one_text equal ∙ latest in
+              absurd (differs.1 (words ∙ sym (ap (λ v. v.text) one) ∙ old_words))
+          ]
+
+-- So the company may use the answer that such a read brings in time. For the first read the company has nothing to compare
+-- it with, and for a later one it has no reason to refuse it.
+pub new-answer : (r : Request) (events : List Event) (h : Histories) → Runs r events h
+    → (turn : Turn) (query : connecting.Query)
+    → connecting.Asks r.decideBy (connecting.clock turn.looked ∷ h.company) (some query)
+    → (query ≡ connecting.request → turn.heard < r.decideBy)
+    → (a : reading.Answer)
+    → keeping.Answers (keeping.decided h.agent) (record { company = r.company; query = sent r query }) turn.answered
+        (reading.active a)
+    → turn.heard < a.useBy
+    → MayUse r
+        (connecting.read (connecting.other (holding.active (taken a))) turn.heard ∷ connecting.clock turn.looked ∷ h.company)
+        (taken a)
+new-answer r events h runs turn connecting.request trying in_time a answers early =
+    let got = holding.read (holding.active (taken a)) turn.heard in
+    let not_late = in_time refl in
+    let usable : holding.Usable [ got ] (taken a) = inl ((refl, tt, λ old none_before. absurd none_before), early) in
+    ([ got ], (got, [], refl, refl, inl (trying, ((λ x. absurd (grind only x)), not_late), refl)), usable)
+new-answer r events h runs turn (connecting.received version) (heard, since, stands, highest) _ a answers early =
+    let got = holding.read (holding.active (taken a)) turn.heard in
+    let read : reading.Read = record { company = r.company; query = sent r (connecting.received version) } in
+    let fine :
+          (old : holding.Answer) → holding.Usable heard old → turn.heard < old.useBy → ¬ holding.Breaks old (taken a) =
+      λ old usable _.
+        let had = (after-a-look r.decideBy turn.looked h.company heard old since usable).1 in
+        let s = source r events h runs had.0 had.1 old had.2 in
+        never-refused r events h runs read turn.answered a answers old s
+    in
+    let usable : holding.Usable (got ∷ heard) (taken a) = inl ((refl, stands, fine), early) in
+    (got ∷ heard, (got, heard, refl, refl, inr since), usable)

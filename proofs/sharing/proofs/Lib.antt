@@ -1,0 +1,326 @@
+-- The answers to the compiler's goals. `default_tactic` tries each goal that has no answer here.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Agree
+
+from Prim.Native.Nat use suc, ℕ, ◌≤◌
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+use Rattle.connecting.specs as connecting
+from Rattle.connecting.specs.Lemmas.Agree use asks, connects-reached
+use Rattle.holding.specs as holding
+use Rattle.keeping.specs as keeping
+from Rattle.keeping.specs.Lemmas.Kept use no-copies
+from Rattle.keeping.specs.Lemmas.Length use changes-bound, note-bound
+use Rattle.reading.specs as reading
+use Rattle.sharing.crate.needs as needs
+from Rattle.sharing.crate.proofs.Agree use brings-received, brings-refused, grows, nothing-shared, past-bound, turn
+from Rattle.sharing.specs use brings, latest_first, sent
+from Rattle.sharing.specs.Lemmas.Promises use shared
+from Rattle.sharing.specs.Lemmas.Unique use asks-one
+use Rattle.time.specs as time
+from native.List use length
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- For how long the company may use an answer, if the person has decided anything.
+abbrev stop-within : Option keeping.Decided → ℕ
+stop-within = elim [ none ↦ 0 | some d ↦ d.terms.stopWithin ]
+
+-- The look at the clock is one more event of the company.
+read-looks : {result : connecting.Connection} (company : connecting.Connection) (now decideBy : ℕ)
+    (history : List connecting.Event)
+    → company ≡ connecting.reached decideBy history → result ≡ connecting.advance company (connecting.clock now) decideBy
+    → result ≡ connecting.reached decideBy (connecting.clock now ∷ history)
+read-looks company now decideBy history so-far is = is ∙ ap (λ c. connecting.advance c (connecting.clock now) decideBy) so-far
+
+-- The company must not read: it only looked at its clock.
+pub read-returns-in-None {𝓁} : needs.read-returns-in-None-goal {𝓁}
+read-returns-in-None generics known h has =
+    let decideBy = known.args.request.decideBy in
+    let events = connecting.clock known.args.turn.looked ∷ h.company in
+    let looked : known.advance-company.result ≡ connecting.reached decideBy events =
+      read-looks known.args.both.company known.args.turn.looked decideBy h.company has.company
+        ( known.advance-company.ensures.value
+          ∙ ap (λ c. connecting.advance c (connecting.clock known.fields_of-turn.looked) known.fields_of-request.decide_by)
+              (sym (ap (λ b. b.company) known.fields_of-both.is))
+          ∙ ap (λ t. connecting.advance known.args.both.company (connecting.clock t) known.fields_of-request.decide_by)
+              (sym (ap (λ t. t.looked) known.fields_of-turn.is))
+          ∙ ap (connecting.advance known.args.both.company (connecting.clock known.args.turn.looked))
+              (sym (ap (λ r. r.decideBy) known.fields_of-request.is)) )
+    in
+    let nothing : connecting.next_read (connecting.reached decideBy events) ≡ none =
+      sym (ap connecting.next_read looked) ∙ sym known.next_read.ensures.value ∙ known.in-None.is
+    in
+    let asking : connecting.Asks decideBy events none =
+      rw nothing at (asks decideBy events _ (connects-reached decideBy events))
+    in
+    ( record h { company = events },
+      (none, asking, refl),
+      record { agent = rw known.fields_of-both.is at has.agent; company = looked } )
+
+-- The company reads, and the personal agent answers.
+pub read-returns {𝓁} : needs.read-returns-goal {𝓁}
+read-returns generics known h has =
+    let decideBy = known.args.request.decideBy in
+    let events = connecting.clock known.args.turn.looked ∷ h.company in
+    let looked : known.advance-company.result ≡ connecting.reached decideBy events =
+      read-looks known.args.both.company known.args.turn.looked decideBy h.company has.company
+        ( known.advance-company.ensures.value
+          ∙ ap (λ c. connecting.advance c (connecting.clock known.fields_of-turn.looked) known.fields_of-request.decide_by)
+              (sym (ap (λ b. b.company) known.fields_of-both.is))
+          ∙ ap (λ t. connecting.advance known.args.both.company (connecting.clock t) known.fields_of-request.decide_by)
+              (sym (ap (λ t. t.looked) known.fields_of-turn.is))
+          ∙ ap (connecting.advance known.args.both.company (connecting.clock known.args.turn.looked))
+              (sym (ap (λ r. r.decideBy) known.fields_of-request.is)) )
+    in
+    let query = known.in-Some.field-0 in
+    let asked : connecting.next_read (connecting.reached decideBy events) ≡ some query =
+      sym (ap connecting.next_read looked) ∙ sym known.next_read.ensures.value ∙ known.in-Some.is
+    in
+    let asking : connecting.Asks decideBy events (some query) =
+      rw asked at (asks decideBy events _ (connects-reached decideBy events))
+    in
+    let same-query : known.match-next_read-in-Some.query ≡ sent known.args.request query =
+      elim known.match-next_read-in-Some.branch [
+          inl way ↦
+            way.query-is ∙ ap (λ r. reading.request r.handle) (sym known.fields_of-request.is)
+            ∙ ap (sent known.args.request) (sym way.in-Request.is)
+        | inr way ↦ way.query-is ∙ ap (sent known.args.request) (sym way.in-Received.is)
+      ]
+    in
+    let kept : keeping.Keeps h.agent (record { store = known.fields_of-both-agent.store; book = known.fields_of-both-agent.book;
+                                               copies = known.fields_of-both-agent.copies }) =
+      rw (known.fields_of-both.is, known.fields_of-both-agent.is) at has.agent
+    in
+    let reply = known.answer-reply.result in
+    let right : keeping.Returns h.agent (record { company = known.args.request.company; query = sent known.args.request query })
+                  known.args.turn.answered reply =
+      rw (kept.store, kept.book, same-query, sym (ap (λ r. r.company) known.fields_of-request.is),
+          sym (ap (λ t. t.answered) known.fields_of-turn.is)) at known.answer-reply.ensures.value
+    in
+    -- The personal agent takes note of a first read that it answered with 200.
+    let noted : keeping.Keeps (brings query reply ++ h.agent) known.after-match.agent =
+      elim known.after-match.branch [
+          inl way ↦
+            let first : query ≡ connecting.request =
+              elim known.match-next_read-in-Some.branch [
+                  inl w ↦ w.in-Request.is
+                | inr w ↦ absurd (grind only (w.query-is, way.in-Request-2.is))
+              ]
+            in
+            let one : brings query reply ≡ [ keeping.connected ] =
+              elim way.after-match-in-Request.branch [
+                  inl w ↦ rw (first, w.in-Active.is) refl
+                | inr (inl w) ↦ rw (first, w.in-Empty.is) refl
+                | inr (inr (inl w)) ↦ rw (first, w.in-Revoked.is) refl
+                | inr (inr (inr w)) ↦ rw (first, w.in-Expired.is) refl
+              ]
+            in
+            rw (one, way.agent-is) (way.keep-agent.ensures.value h.agent (rw known.fields_of-both.is at has.agent))
+        | inr way ↦
+            let none-new : brings query reply ≡ [] =
+              elim way.not-in-Request.branch [
+                  inl w ↦
+                    elim known.match-next_read-in-Some.branch [
+                        inl q ↦ absurd (grind only (w.in_default.is, q.query-is))
+                      | inr q ↦ ap (λ x. brings x reply) q.in-Received.is ∙ brings-received q.in-Received.field-0 reply
+                    ]
+                | inr w ↦
+                    brings-refused query reply (elim w.in_default-2.is [
+                        inl e ↦ absurd (grind only (e.position-is, w.in_default-3.is))
+                      | inr (inl r) ↦ absurd (grind only (r.position-is, w.in_default-4.is))
+                      | inr (inr (inl x)) ↦ absurd (grind only (x.position-is, w.in_default-5.is))
+                      | inr (inr (inr (inl u))) ↦ inl u.is
+                      | inr (inr (inr (inr t))) ↦ inr t.is
+                    ])
+              ]
+            in
+            rw (none-new, way.agent-is) (rw known.fields_of-both.is at has.agent)
+      ]
+    in
+    let heard : connecting.Event = connecting.read known.as_heard.result known.args.turn.heard in
+    let told : known.advance.result ≡ connecting.reached decideBy (heard ∷ events) =
+      rw (looked, sym (ap (λ t. t.heard) known.fields_of-turn.is), sym (ap (λ r. r.decideBy) known.fields_of-request.is))
+        at known.advance.ensures.value
+    in
+    ( record { agent = brings query reply ++ h.agent; company = heard ∷ events },
+      (some query, asking,
+        (reply, known.as_heard.result, right,
+          rw (sym (ap (λ t. t.arrives) known.fields_of-turn.is)) at known.as_heard.ensures.value, refl)),
+      record { agent = noted; company = told } )
+
+-- The person decides, or something happens to the personal agent. That is nothing to the company.
+pub happen-returns-in-Agent {𝓁} : needs.happen-returns-in-Agent-goal {𝓁}
+happen-returns-in-Agent generics known h has =
+    ( record h { agent = known.in-Agent.field-0 ∷ h.agent },
+      rw known.in-Agent.is refl,
+      record {
+        agent = known.keep.ensures.value h.agent (rw known.fields_of-both.is at has.agent);
+        company = rw known.fields_of-both.is at has.company
+      } )
+
+-- Something happens to the company alone.
+pub happen-returns {𝓁} : needs.happen-returns-goal {𝓁}
+happen-returns generics known h has =
+    let decideBy = known.args.request.decideBy in
+    let so-far : known.fields_of-both.company ≡ connecting.reached decideBy h.company =
+      rw known.fields_of-both.is at has.company
+    in
+    let told : known.advance.result ≡ connecting.advance (connecting.reached decideBy h.company) known.match-event.at_company
+                 decideBy =
+      rw (sym (ap (λ r. r.decideBy) known.fields_of-request.is), so-far) at known.advance.ensures.value
+    in
+    let agent : keeping.Keeps h.agent known.fields_of-both.agent = rw known.fields_of-both.is at has.agent in
+    elim known.match-event.branch [
+        inl way ↦
+          ( record h { company = connecting.clock way.in-Looks.field-0 ∷ h.company },
+            rw way.in-Looks.is refl,
+            record { agent = agent; company = rw way.at_company-is at told } )
+      | inr (inl way) ↦
+          ( record h { company = connecting.lost ∷ h.company },
+            rw way.in-LosesText.is refl,
+            record { agent = agent; company = rw way.at_company-is at told } )
+      | inr (inr way) ↦
+          ( record h { company = connecting.abandoned ∷ h.company },
+            rw way.in-LosesRecords.is refl,
+            record { agent = agent; company = rw way.at_company-is at told } )
+    ]
+
+-- At the start nothing has happened.
+pub after-loop-event-init {𝓁} : needs.after-loop-event-init-goal {𝓁}
+after-loop-event-init generics known =
+    ( [],
+      record { agent = []; company = [] },
+      refl,
+      record { agent = record { store = refl; book = refl; copies = no-copies generics.PLACES }; company = refl },
+      append-nil _ ∙ ap latest_first known.into_iter.ensures.value,
+      omega,
+      rw known.into_iter.ensures.value known.requires )
+
+-- The record has counted no more than the events that are past, so it has room for one more change.
+pub after-happen-both-requires-clause-unnamed-1 {𝓁} : needs.after-happen-both-requires-clause-unnamed-1-goal {𝓁}
+after-happen-both-requires-clause-unnamed-1 generics known =
+    let so-far = known.loop-event.invariant in
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    let fewer : suc (length so-far.0) ≤ length known.args.events.now =
+      past-bound {all = known.args.events.now} so-far.4 first
+    in
+    let history = so-far.1.agent in
+    let book = so-far.3.agent.book in
+    ( omega only (fewer, so-far.5, changes-bound history, ap (λ b. b.change) book, known.ranges.events-length,
+        known.wide_words.address_space),
+      λ n is.
+        omega only (fewer, so-far.5, note-bound history n (sym (ap (λ b. b.note) book) ∙ is), known.ranges.events-length,
+          known.wide_words.address_space) )
+
+pub after-happen-both-requires-clause-fits {𝓁} : needs.after-happen-both-requires-clause-fits-goal {𝓁}
+after-happen-both-requires-clause-fits generics known =
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    (rw first at known.loop-event.invariant.6).0
+
+pub after-loop-event-preserved {𝓁} : needs.after-loop-event-preserved-goal {𝓁}
+after-loop-event-preserved generics known =
+    let so-far = known.loop-event.invariant in
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    let step = known.happen-both.ensures.value so-far.1 so-far.3 in
+    let longer = grows known.args.request so-far.1 _ step.0 step.1 in
+    ( _ ∷ so-far.0,
+      step.0,
+      (so-far.1, so-far.2, step.1),
+      step.2,
+      turn so-far.4 first,
+      omega only (longer, so-far.5),
+      (rw first at so-far.6).1 )
+
+-- No event is left, so all of them are past, and then the company looks at its clock.
+pub after-returns-clause-rules {𝓁} : needs.after-returns-clause-rules-goal {𝓁}
+after-returns-clause-rules generics known =
+    let so-far = known.loop-event.invariant in
+    let none-left = (rw known.in-None.is at known.next.ensures.value.lower).0 in
+    let all : so-far.0 ≡ latest_first known.args.events.now =
+      ap (λ left. latest_first left ++ so-far.0) (sym none-left) ∙ so-far.4
+    in
+    let decideBy = known.args.request.decideBy in
+    let events = connecting.clock known.args.now ∷ so-far.1.company in
+    let looked : known.advance.result ≡ connecting.reached decideBy events =
+      rw (sym (ap (λ r. r.decideBy) known.fields_of-request.is), sym (ap (λ b. b.company) known.fields_of-both.is),
+          so-far.3.company) at known.advance.ensures.value
+    in
+    ( so-far.1,
+      rw all at so-far.2,
+      rw looked (connects-reached decideBy events) )
+
+-- The two agents followed the rules, so the promise holds for whatever the company has.
+pub after-returns-clause-person {𝓁} : needs.after-returns-clause-person-goal {𝓁}
+after-returns-clause-person generics known memory is a holds =
+    let left = after-returns-clause-rules generics known in
+    let remembered = left.2.remembers memory is in
+    shared known.args.request (latest_first known.args.events.now) left.0 left.1 known.args.now a
+      (remembered.0, remembered.1, (remembered.2.answer a).0 holds)
+
+-- ---- The story and the small cases
+
+-- 2026-12-28T10:00:00Z
+abbrev ten : time.Moment
+ten = record { year = 2026; month = 12; day = 28; hour = 10; minute = 0; second = 0; fraction = [] }
+
+ten-exists : time.Exists ten
+ten-exists = record {
+    year = omega; month = (omega, omega); day = (omega, omega); hour = omega; minute = omega; second = omega;
+    fraction = (omega, tt)
+  }
+
+-- The text of the story is a time.
+pub story-returns-else-read_time {𝓁} : needs.story-returns-else-read_time-goal {𝓁}
+story-returns-else-read_time known =
+    absurd ((rw known.in-None.is at known.read_time-at_10_00.ensures.value) ten ten-exists refl)
+
+-- At 13:00 the first three reads are more than an hour old, and the replies to the last two got lost. So the company has
+-- nothing to use.
+pub story-returns {𝓁} : needs.story-returns-goal {𝓁}
+story-returns known =
+    elim known.after-match-after.branch [
+        inl way ↦
+          let held = ap (λ m. m.held) way.fields_of-value-field-0.is ∙ way.in-Holds.is in
+          let shared = known.after.ensures.person _ way.in-Connected.is way.in-Holds.field-0 held in
+          -- The reads, the latest first.
+          absurd (nothing-shared
+            ( λ lost. absurd (grind only lost),
+              ( λ lost. absurd (grind only lost),
+                ( λ _ d is.
+                    let hour : 3600000 ≡ d.terms.stopWithin = ap stop-within is in
+                    inr (omega only (hour, known.at_11_59.is, known.at_13_00.is)),
+                  ( λ _ d is.
+                      let hour : 3600000 ≡ d.terms.stopWithin = ap stop-within is in
+                      inr (omega only (hour, known.at_10_30.is, known.at_13_00.is)),
+                    ( λ _ d is.
+                        let hour : 3600000 ≡ d.terms.stopWithin = ap stop-within is in
+                        inr (omega only (hour, known.at_13_00.is)),
+                      tt ) ) ) ) )
+            shared)
+      | inr way ↦ way.value-is
+    ]
+
+-- The number is that of a time.
+pub small_cases-returns-else-write_time {𝓁} : needs.small_cases-returns-else-write_time-goal {𝓁}
+small_cases-returns-else-write_time known =
+    absurd ((rw known.in-None.is at known.write_time-text.ensures.value) ten ten-exists refl)
+
+-- Only one query is right, and this one is.
+pub small_cases-returns-else-read_after {𝓁} : needs.small_cases-returns-else-read_after-goal {𝓁}
+small_cases-returns-else-read_after known =
+    let hello : holding.Answer = record { text = [ 72, 101, 108, 108, 111 ]; version = 1; useBy = 3600 } in
+    let events : List connecting.Event = [ connecting.clock 10, connecting.read (connecting.other (holding.active hello)) 0 ] in
+    let this : Option connecting.Query = some (connecting.received 1) in
+    let right : connecting.Asks 900 events this = asks 900 events _ (connects-reached 900 events) in
+    let is = asks-one 900 events known.read_after.result this known.read_after.ensures.value right in
+    grind only (is, known.not-in-Some-3)
+
+-- At 3600 the company may not use what it read.
+pub small_cases-returns-in-Holds {𝓁} : needs.small_cases-returns-in-Holds-goal {𝓁}
+small_cases-returns-in-Holds known =
+    let held = ap (λ m. m.held) known.fields_of-value.is ∙ known.in-Holds.is in
+    let usable = (known.after.ensures.value.answer known.in-Holds.field-0).0 held in
+    absurd (grind only usable)

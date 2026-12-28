@@ -1,0 +1,133 @@
+-- What the specification says, on its own: how histories grow, and which reads leave the company nothing to use. This file
+-- knows nothing of the program.
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌≤◌
+from native.List use length, length-append
+use Rattle.connecting.specs as connecting
+use Rattle.keeping.specs as keeping
+use Rattle.reading.specs as reading
+from Rattle.sharing.specs use
+    Adds, Event, Histories, Reads, Request, Shared, Turn, agent, at_agent, brings, latest_first, looks, loses_records,
+    loses_text, reads
+from std.Bool use true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- What a read brings the personal agent
+
+-- A read with `received` is no event for it, whatever the reply.
+pub brings-received : (version : ℕ) (reply : reading.Reply) → brings (connecting.received version) reply ≡ []
+brings-received version (reading.active _) = refl
+brings-received version reading.empty = refl
+brings-received version reading.revoked = refl
+brings-received version reading.expired = refl
+brings-received version reading.unknown = refl
+brings-received version reading.trouble = refl
+
+-- Nor is a read that gets a 404 or a 5xx.
+pub brings-refused : (query : connecting.Query) (reply : reading.Reply)
+    → (reply ≡ reading.unknown) ⊎ (reply ≡ reading.trouble) → brings query reply ≡ []
+brings-refused (connecting.received version) reply _ = brings-received version reply
+brings-refused connecting.request reply (inl is) = ap (brings connecting.request) is
+brings-refused connecting.request reply (inr is) = ap (brings connecting.request) is
+
+-- A read brings one event at most.
+brings-short : (query : connecting.Query) (reply : reading.Reply) → length (brings query reply) ≤ 1
+brings-short (connecting.received version) reply = subst (λ x. length x ≤ 1) (sym (brings-received version reply)) (omega)
+brings-short connecting.request (reading.active _) = omega
+brings-short connecting.request reading.empty = omega
+brings-short connecting.request reading.revoked = omega
+brings-short connecting.request reading.expired = omega
+brings-short connecting.request reading.unknown = omega
+brings-short connecting.request reading.trouble = omega
+
+-- ---- How long the personal agent's history is
+
+read-grows : (r : Request) (h : Histories) (turn : Turn) (query : Option connecting.Query) (next : Histories)
+    → Reads r h turn query next → length next.agent ≤ suc (length h.agent)
+read-grows r h turn none next is =
+    let same : length next.agent ≡ length h.agent = ap (λ x. length x.agent) is in
+    omega only (same)
+read-grows r h turn (some query) next it =
+    let same : length next.agent ≡ length (brings query it.0) + length h.agent =
+      ap (λ x. length x.agent) it.4 ∙ length-append (brings query it.0) h.agent
+    in
+    omega only (same, brings-short query it.0)
+
+-- One event of the two adds one at most to what the personal agent went through.
+pub grows : (r : Request) (h : Histories) (e : Event) (next : Histories) → Adds r h e next
+    → length next.agent ≤ suc (length h.agent)
+grows r h (agent e) next is =
+    let same : length next.agent ≡ suc (length h.agent) = ap (λ x. length x.agent) is in
+    omega only (same)
+grows r h (reads turn) next it = read-grows r h turn it.0 next it.2
+grows r h (looks now) next is =
+    let same : length next.agent ≡ length h.agent = ap (λ x. length x.agent) is in
+    omega only (same)
+grows r h loses_text next is =
+    let same : length next.agent ≡ length h.agent = ap (λ x. length x.agent) is in
+    omega only (same)
+grows r h loses_records next is =
+    let same : length next.agent ≡ length h.agent = ap (λ x. length x.agent) is in
+    omega only (same)
+
+-- ---- The events that are past and those that are left
+
+-- Turning a history around keeps its length.
+length-latest_first : (events : List Event) → length (latest_first events) ≡ length events
+length-latest_first [] = refl
+length-latest_first (e ∷ later) =
+    length-append (latest_first later) [ e ] ∙ omega only (length-latest_first later)
+
+-- The first event that is left is now the latest of the past ones.
+pub turn : {all past left later : List Event} {e : Event} → latest_first left ++ past ≡ all → left ≡ e ∷ later
+    → latest_first later ++ (e ∷ past) ≡ all
+turn {all} {past} {left} {later} {e} joined first =
+    sym (append_assoc (latest_first later) [ e ] past) ∙ ap (λ x. latest_first x ++ past) (sym first) ∙ joined
+
+-- While an event is left, fewer events are past than there are in all.
+pub past-bound : {all past left later : List Event} {e : Event} → latest_first left ++ past ≡ latest_first all
+    → left ≡ e ∷ later → suc (length past) ≤ length all
+past-bound {all} {past} {left} {later} {e} joined first =
+    let split : length left + length past ≡ length all =
+      ap (λ n. n + length past) (sym (length-latest_first left))
+      ∙ sym (length-append (latest_first left) past)
+      ∙ ap length joined
+      ∙ length-latest_first all
+    in
+    let one : length left ≡ suc (length later) = ap length first in
+    omega only (split, one)
+
+-- ---- Reads that leave the company nothing to use
+
+-- The reply got lost, or the person had stopped sharing by then, or `stopWithinSeconds` have passed since.
+abbrev pub Empty : ℕ → Turn → List Event → Type 0
+Empty now turn before = turn.arrives ≡ true → (d : keeping.Decided) → keeping.decided (at_agent before) ≡ some d
+    → ((d.terms.askBy ≡ none) × ((at : ℕ) × (d.ended ≡ some at))) ⊎ (turn.answered + d.terms.stopWithin ≤ now)
+
+-- That holds for every read in the history.
+abbrev pub AllEmpty : ℕ → List Event → Type 0
+AllEmpty now [] = Unit
+AllEmpty now (reads turn ∷ before) = Empty now turn before × AllEmpty now before
+AllEmpty now (agent _ ∷ before) = AllEmpty now before
+AllEmpty now (looks _ ∷ before) = AllEmpty now before
+AllEmpty now (loses_text ∷ before) = AllEmpty now before
+AllEmpty now (loses_records ∷ before) = AllEmpty now before
+
+that-read : (now : ℕ) (later : List Event) (turn : Turn) (before : List Event)
+    → AllEmpty now (later ++ reads turn ∷ before) → Empty now turn before
+that-read now [] turn before all = all.0
+that-read now (reads _ ∷ later) turn before all = that-read now later turn before all.1
+that-read now (agent _ ∷ later) turn before all = that-read now later turn before all
+that-read now (looks _ ∷ later) turn before all = that-read now later turn before all
+that-read now (loses_text ∷ later) turn before all = that-read now later turn before all
+that-read now (loses_records ∷ later) turn before all = that-read now later turn before all
+
+pub nothing-shared : {events : List Event} {now : ℕ} {a : _} → AllEmpty now events → ¬ Shared events now a
+nothing-shared {events} {now} all shared =
+    let empty = that-read now shared.later shared.turn shared.before (subst (AllEmpty now) shared.the_read all) in
+    elim (empty shared.arrived shared.then shared.decided) [
+        inl stopped ↦ absurd (grind only (stopped.0, (shared.not_ended stopped.1.0 stopped.1.1).1))
+      | inr passed ↦ absurd (omega only (passed, shared.in_time))
+      ]

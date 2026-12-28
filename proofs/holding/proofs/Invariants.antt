@@ -1,0 +1,16 @@
+-- What the loop keeps: playing the events that are left, from what is remembered now, ends where the whole list ends from
+-- the start. It needs no measure, since a `for` ends by the items that it has left.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.holding.crate.given use after-given
+from Rattle.holding.specs use nothing
+from Rattle.holding.specs.Lemmas.Agree use play, tally
+from std.Path use ◌≡◌
+
+abbrev pub after {𝓁} : after-given {𝓁, _}
+after = record {
+  loop-event = λ now.
+    (play now.held now.event-iterator ≡ play nothing now.args.events.now)
+    × (tally now.held now.highest now.event-iterator ≡ tally nothing 0 now.args.events.now)
+}

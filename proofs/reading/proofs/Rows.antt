@@ -1,0 +1,48 @@
+-- One lemma for each way in which the program returns from the third row on. What it knows there is the row of the table, and
+-- that no row above holds. The compiler's tactic proves the first two rows without a lemma.
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.reading.specs use
+    Ahead, Book, Came, EndedFirst, Note, NotFound, Of, Permission, Read, Returns, Store, active, empty, expired, given,
+    revoked, trouble
+from std.Bool use true
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+mod _ {store : Store} {book : Book} {read : Read} {now : ℕ} {p : Permission} {n : Note}
+    (stored : store.permission ≡ some p) (noted : book.note ≡ some n) where
+  holds : {Row : Permission → Note → Type 0} → Row p n → Of store.permission book.note Row
+  holds it = rw (stored, noted) it
+
+  fails : {Row : Permission → Note → Type 0} → ¬ Row p n → ¬ Of store.permission book.note Row
+  fails not_it = rw (stored, noted) not_it
+
+  mod _ (numbers : ¬ (book.change < store.change)) (versions : ¬ (n.highest < p.newest.number)) where
+    complete : ¬ Ahead store book
+    complete (inl higher) = numbers higher
+    complete (inr above) = versions (rw (stored, noted) at above)
+
+    mod _ (found : ¬ NotFound (some p) read now) where
+      there : ¬ NotFound store.permission read now
+      there = rw stored found
+
+      pub returns-ended : EndedFirst n.ended p.askBy → Returns store book read now revoked
+      returns-ended ended = inr (complete, inr (there, inl (holds ended, refl)))
+
+      mod _ (stands : ¬ EndedFirst n.ended p.askBy) where
+        pub returns-over : Came p.askBy now → Returns store book read now expired
+        returns-over came = inr (complete, inr (there, inr (fails stands, inl (holds came, refl))))
+
+        mod _ (in_time : ¬ Came p.askBy now) where
+          pub returns-aside : n.aside ≡ true → Returns store book read now empty
+          returns-aside aside = inr (complete, inr (there, inr (fails stands, inr (fails in_time, inl (holds aside, refl)))))
+
+          mod _ (shared : n.aside ≢ true) where
+            pub returns-old : p.newest.number < n.highest → Returns store book read now trouble
+            returns-old old =
+                inr (complete, inr (there, inr (fails stands, inr (fails in_time, inr (fails shared, inl (holds old, refl))))))
+
+            pub returns-text : ¬ (p.newest.number < n.highest) → Returns store book read now (active (given p now))
+            returns-text newest =
+                inr (complete, inr (there, inr (fails stands, inr (fails in_time,
+                  inr (fails shared, inr (fails newest, holds refl))))))

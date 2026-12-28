@@ -1,0 +1,15 @@
+-- What the loop keeps: playing the events that are left, from the connection now, ends where the whole list ends from
+-- the start. It needs no measure, since a `for` ends by the items that it has left.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.connecting.crate.given use after-given
+from Rattle.connecting.specs use trying
+from Rattle.connecting.specs.Lemmas.Agree use play
+from std.Path use ◌≡◌
+
+abbrev pub after {𝓁} : after-given {𝓁, _}
+after = record {
+  loop-event = λ now.
+    play now.connection now.event-iterator now.args.decide_by ≡ play trying now.args.events.now now.args.decide_by
+}

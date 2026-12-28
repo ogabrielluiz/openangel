@@ -1,0 +1,404 @@
+//! May a text that the agent wrote by itself take effect now, although the person hasn't approved it? OpenAngel, section 5,
+//! rules 3 and 10 to 15, for the personal agent and one permission.
+//!
+//! `specs` is ../specs/Lib.antt. The clauses are what the compiler proves.
+
+#![targets("x86_64-linux")]
+
+use core::marker::Model;
+
+/// What the person chose on the decision screen.
+#[derive(Clone, Copy)]
+pub enum Mode {
+    /// To share once
+    Once,
+    /// To keep the answer current, and to see each new text first
+    Seen,
+    /// To keep it current, and that the company can read a text that they have not seen
+    Unseen,
+}
+
+impl Model for Mode {
+    ghost Value = { specs.Mode };
+    ghost Once = { specs.once };
+    ghost Seen = { specs.seen };
+    ghost Unseen = { specs.unseen };
+}
+
+/// A text, and what it was written from: a number for what the answer might say then. The number is the same if nothing had
+/// changed.
+#[derive(Clone, Copy)]
+pub struct Words<'a> {
+    pub text: &'a [u8],
+    pub from: u64,
+}
+
+impl<'a> Model for Words<'a> {
+    ghost Value = { specs.Words };
+    ghost Words = { λ text from. record { text = text.now; from = from } };
+}
+
+/// A text that takes effect at this time.
+#[derive(Clone, Copy)]
+pub struct Given<'a> {
+    pub words: Words<'a>,
+    pub at: u64,
+}
+
+impl<'a> Model for Given<'a> {
+    ghost Value = { specs.Given };
+    ghost Given = { λ words at. record { words = words; at = at } };
+}
+
+/// A text that the agent wrote by itself.
+#[derive(Clone, Copy)]
+pub struct Draft<'a> {
+    pub words: Words<'a>,
+    /// How many events there had been when the agent began to write it
+    pub began: u64,
+    /// The agent is sure that an edit carries forward and that everything removed is left out.
+    pub sure: bool,
+}
+
+impl<'a> Model for Draft<'a> {
+    ghost Value = { specs.Draft };
+    ghost Draft = { λ words began sure. record { words = words; began = began; sure = sure } };
+}
+
+#[derive(Clone, Copy)]
+pub enum Event<'a> {
+    /// The person approves a text, and typed words of their own in it or not. The first one is their yes.
+    Approves(Given<'a>, bool),
+    /// They remove a sentence. This text is what is left, or the agent sets the answer aside.
+    Removes(Option<Given<'a>>),
+    /// They set the answer aside.
+    SetsAside,
+    /// The agent finds nothing left that the answer may say, and sets it aside if it isn't yet.
+    NothingLeft,
+    /// The agent isn't sure about a text that it wrote, so it shows it to the person and waits.
+    Unsure(Words<'a>),
+    /// They refuse a text. What they refused before their yes to this request stands before that.
+    Refuses(Words<'a>),
+    /// A read says that this version arrived, and the agent had sent it.
+    Received(u64),
+    /// The store comes back as an older copy, which has the highest version or lacks it.
+    Restores(bool),
+    /// The permission ends.
+    Ends,
+    /// A text that the agent wrote by itself takes effect at this time.
+    Own(Draft<'a>, u64),
+}
+
+impl<'a> Model for Event<'a> {
+    ghost Value = { specs.Event };
+    ghost Approves = { specs.approves };
+    ghost Removes = { specs.removes };
+    ghost SetsAside = { specs.sets_aside };
+    ghost NothingLeft = { specs.nothing_left };
+    ghost Unsure = { specs.unsure };
+    ghost Refuses = { specs.refuses };
+    ghost Received = { specs.received };
+    ghost Restores = { specs.restores };
+    ghost Ends = { specs.ends };
+    ghost Own = { specs.own };
+}
+
+#[derive(Clone, Copy)]
+struct Version<'a> {
+    number: u64,
+    given: Given<'a>,
+}
+
+impl<'a> Model for Version<'a> {
+    ghost Value = { specs.Version };
+    ghost Version = { λ number given. record { number = number; given = given } };
+}
+
+#[derive(Clone, Copy)]
+enum Who {
+    Person,
+    Agent,
+}
+
+impl Model for Who {
+    ghost Value = { specs.Who };
+    ghost Person = { specs.person };
+    ghost Agent = { specs.agent };
+}
+
+/// The text that an event lets take effect
+#[total]
+fn gives<'a>(event: Event<'a>) -> Option<Given<'a>>
+    ensures { result ≡ specs.gives event }
+{
+    match event {
+        Event::Approves(given, _) => Some(given),
+        Event::Removes(left) => left,
+        Event::Own(draft, at) => Some(Given { words: draft.words, at }),
+        _ => None,
+    }
+}
+
+/// The text that took effect last. In each of these functions the first event stands first.
+#[total]
+fn newest<'a>(events: &[Event<'a>]) -> Option<Version<'a>>
+    ensures { result ≡ specs.newest (specs.latest_first events.now) }
+{
+    let mut number = 0;
+    let mut newest = None;
+    for &event in events {
+        if let Some(given) = gives(event) {
+            number += 1;
+            newest = Some(Version { number, given });
+        }
+    }
+    newest
+}
+
+/// Who set the answer aside, if it is set aside, after one more event
+#[total]
+fn aside_after(aside: Option<Who>, event: Event<'_>) -> Option<Who>
+    ensures { (before : List specs.Event) → aside ≡ specs.aside before → result ≡ specs.aside (event ∷ before) }
+{
+    match event {
+        Event::SetsAside => Some(Who::Person),
+        Event::NothingLeft | Event::Removes(None) => match aside {
+            None => Some(Who::Agent),
+            Some(who) => Some(who),
+        },
+        Event::Approves(..) | Event::Removes(Some(_)) | Event::Own(..) => None,
+        _ => aside,
+    }
+}
+
+#[total]
+fn aside(events: &[Event<'_>]) -> Option<Who>
+    ensures { result ≡ specs.aside (specs.latest_first events.now) }
+{
+    let mut aside = None;
+    for &event in events {
+        aside = aside_after(aside, event);
+    }
+    aside
+}
+
+/// Is the version with this number a text that the person approved?
+#[total]
+fn is_approved(events: &[Event<'_>], version: u64) -> bool
+    ensures { (result ≡ true) ↔ specs.IsApproved (specs.latest_first events.now) version }
+{
+    let mut highest = 0;
+    let mut approved = false;
+    for &event in events {
+        match event {
+            Event::Approves(..) | Event::Removes(Some(_)) => {
+                highest += 1;
+                approved = approved || highest == version;
+            }
+            Event::Own(..) => highest += 1,
+            _ => {}
+        }
+    }
+    approved
+}
+
+/// Has the company said that this version arrived?
+#[total]
+fn has_arrived(events: &[Event<'_>], version: u64) -> bool
+    ensures { (result ≡ true) ↔ specs.Arrived (specs.latest_first events.now) version }
+{
+    let mut highest = 0;
+    let mut arrived = false;
+    for &event in events {
+        if let Event::Received(number) = event {
+            arrived = arrived || (number == version && version <= highest);
+        }
+        if let Some(_) = gives(event) {
+            highest += 1;
+        }
+    }
+    arrived
+}
+
+/// Rule 3: has the company said that a text the person approved arrived?
+#[total]
+fn first_arrived(events: &[Event<'_>]) -> bool
+    ensures {
+        (result ≡ true)
+        ↔ ((version : ℕ) × specs.Arrived (specs.latest_first events.now) version
+            × specs.IsApproved (specs.latest_first events.now) version)
+    }
+{
+    for &event in events {
+        if let Event::Received(version) = event {
+            if has_arrived(events, version) && is_approved(events, version) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Does this event bring a new version, remove something, or set the answer aside?
+#[total]
+fn changes(event: Event<'_>) -> bool
+    ensures { (result ≡ true) ↔ specs.Changes event }
+{
+    match event {
+        Event::Approves(..) | Event::Removes(_) | Event::Own(..) | Event::SetsAside | Event::NothingLeft => true,
+        _ => false,
+    }
+}
+
+/// Rules 13 and 14: has nothing like that happened since there had been so many events?
+#[total]
+fn is_untouched(events: &[Event<'_>], began: u64) -> bool
+    ensures { (result ≡ true) ↔ specs.Untouched began (specs.latest_first events.now) }
+{
+    let mut count = 0;
+    let mut untouched = true;
+    for &event in events {
+        untouched = untouched && (count < began || !changes(event));
+        count += 1;
+    }
+    untouched
+}
+
+#[total]
+fn has_ended(events: &[Event<'_>]) -> bool
+    ensures { (result ≡ true) ↔ specs.Ended (specs.latest_first events.now) }
+{
+    for &event in events {
+        if let Event::Ends = event {
+            return true;
+        }
+    }
+    false
+}
+
+/// Rule 12: did the person type words of their own in some text?
+#[total]
+fn has_typed(events: &[Event<'_>]) -> bool
+    ensures { (result ≡ true) ↔ specs.Typed (specs.latest_first events.now) }
+{
+    for &event in events {
+        if let Event::Approves(_, true) = event {
+            return true;
+        }
+    }
+    false
+}
+
+/// Rule 12: does a text wait for the person, since the agent wasn't sure about it?
+#[total]
+fn one_waits(events: &[Event<'_>]) -> bool
+    ensures { (result ≡ true) ↔ ((text : List ℕ) × specs.Waits (specs.latest_first events.now) text) }
+{
+    let mut waiting: Option<Words<'_>> = None;
+    for &event in events {
+        waiting = match event {
+            Event::Unsure(words) => Some(words),
+            Event::Refuses(refused) => match waiting {
+                Some(words) => if words.text == refused.text { None } else { Some(words) },
+                None => None,
+            },
+            _ => if changes(event) { None } else { waiting },
+        };
+    }
+    match waiting {
+        Some(_) => true,
+        None => false,
+    }
+}
+
+/// Rule 10: did the person refuse this text, and does that stand?
+#[total]
+fn is_refused(events: &[Event<'_>], text: &[u8]) -> bool
+    ensures { (result ≡ true) ↔ specs.Refused (specs.latest_first events.now) text.now }
+{
+    let mut first = true;
+    let mut refused = false;
+    for &event in events {
+        refused = match event {
+            Event::Refuses(words) => refused || words.text == text,
+            Event::Approves(given, typed) => refused && !(given.words.text == text && (typed || first)),
+            Event::Removes(Some(given)) => refused && given.words.text != text,
+            _ => refused,
+        };
+        if let Some(_) = gives(event) {
+            first = false;
+        }
+    }
+    refused
+}
+
+/// Rule 10: did the person refuse a text that was written from this?
+#[total]
+fn is_refused_from(events: &[Event<'_>], from: u64) -> bool
+    ensures { (result ≡ true) ↔ specs.RefusedFrom (specs.latest_first events.now) from }
+{
+    for &event in events {
+        if let Event::Refuses(words) = event {
+            if words.from == from {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Rule 15: does the store lack the highest version?
+#[total]
+fn lacks_newest(events: &[Event<'_>]) -> bool
+    ensures { (result ≡ true) ↔ specs.Lacks (specs.latest_first events.now) }
+{
+    let mut lacks = false;
+    for &event in events {
+        lacks = match (event, gives(event)) {
+            (Event::Restores(has), _) => !has,
+            (_, Some(_)) => false,
+            (_, None) => lacks,
+        };
+    }
+    lacks
+}
+
+/// May this text take effect now, after these events, the first one first? `lasts` is `lastsSeconds`, in the unit of the
+/// times. `says` is the number for what the answer may say now.
+#[total]
+pub fn may_send(mode: Mode, lasts: u64, events: &[Event<'_>], draft: Draft<'_>, says: u64, now: u64) -> bool
+    ensures { (result ≡ true) ↔ specs.May mode lasts (specs.latest_first events.now) draft says now }
+{
+    let chosen = match mode {
+        Mode::Unseen => true,
+        Mode::Once | Mode::Seen => false,
+    };
+    let follows = match newest(events) {
+        None => false,
+        Some(Version { number, given: Given { words, at } }) => {
+            let due = at <= now && lasts <= now - at;
+            // While the answer is set aside there is no current version.
+            due && match aside(events) {
+                None => {
+                    has_arrived(events, number)
+                        && says != words.from
+                        && draft.words.from != words.from
+                        && draft.words.text != words.text
+                }
+                Some(Who::Agent) => true,
+                Some(Who::Person) => false,
+            }
+        }
+    };
+    chosen
+        && follows
+        && !has_ended(events)
+        && is_untouched(events, draft.began)
+        && first_arrived(events)
+        && !has_typed(events)
+        && draft.sure
+        && !one_waits(events)
+        && !is_refused(events, draft.words.text)
+        && !is_refused_from(events, says)
+        && !lacks_newest(events)
+}

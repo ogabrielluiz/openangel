@@ -1,0 +1,13 @@
+-- What the loop keeps: the characters that are left give the same answer from here as the whole text from the start.
+-- It needs no measure, since a `for` ends by the items that it has left.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌≤◌
+from Rattle.line.crate.given use is_line-given
+from Rattle.line.crate.proofs.Agree use Keeps
+
+abbrev pub is_line {𝓁} : is_line-given {𝓁, _}
+is_line = record {
+  loop-c = λ now. now.count ≤ now.args.most × Keeps now.args.most now.count now.not_blank now.args.text.now now.c-iterator
+}

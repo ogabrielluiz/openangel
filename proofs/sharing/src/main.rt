@@ -1,0 +1,287 @@
+//! Does what the person decides reach the company in time? This puts the programs for both sides together, for one permission:
+//! `keeping` and `reading` stand for the personal agent, and `connecting`, `line` and `holding` for the company. The story at
+//! the end needs `time` and `changing` too.
+//!
+//! `specs` is ../specs/Lib.antt. The clauses are what the compiler proves.
+
+#![targets("x86_64-linux")]
+
+use core::marker::Model;
+use core::str::from_utf8;
+use changing::{Draft, Given, Mode, Words, may_send};
+use connecting::{Connection, advance, next_read, read_after};
+use holding::{Held, Memory};
+use keeping::{Agent, Change, Terms, answer_after, keep};
+use line::is_line;
+use reading::{Answer, Book, Disk, Kept, Permission, Query, Read, Reply, Store, Version, answer, answer_from};
+use time::{read_time, write_time};
+
+/// What the company has kept of its request.
+#[derive(Clone, Copy)]
+pub struct Request<'a> {
+    /// Whose token its reads carry
+    pub company: &'a [u8],
+    pub handle: &'a [u8],
+    pub decide_by: u64,
+}
+
+impl<'a> Model for Request<'a> {
+    ghost Value = { specs.Request };
+    ghost Request = {
+        λ company handle decide_by. record { company = company.now; handle = handle.now; decideBy = decide_by }
+    };
+}
+
+/// One time that the company wants to read, and how it goes.
+#[derive(Clone, Copy)]
+pub struct Turn {
+    /// When the company looks at its clock and asks
+    pub looked: u64,
+    /// When the personal agent answers, on its own clock
+    pub answered: u64,
+    /// Or the reply gets lost.
+    pub arrives: bool,
+    /// When the company has the reply, or gives up
+    pub heard: u64,
+}
+
+impl Model for Turn {
+    ghost Value = { specs.Turn };
+    ghost Turn = {
+        λ looked answered arrives heard. record { looked = looked; answered = answered; arrives = arrives; heard = heard }
+    };
+}
+
+#[derive(Clone, Copy)]
+pub enum Event<'a> {
+    /// The person decides, or the personal agent crashes, copies its store or gets an old copy back.
+    Agent(keeping::Event<'a>),
+    /// The company reads, if it may.
+    Reads(Turn),
+    /// The company looks at its clock.
+    Looks(u64),
+    /// The company restarts, and its text is missing or damaged.
+    LosesText,
+    /// The company restarts, and it can't tell where the permission stands.
+    LosesRecords,
+}
+
+impl<'a> Model for Event<'a> {
+    ghost Value = { specs.Event };
+    ghost Agent = { specs.agent };
+    ghost Reads = { specs.reads };
+    ghost Looks = { specs.looks };
+    ghost LosesText = { specs.loses_text };
+    ghost LosesRecords = { specs.loses_records };
+}
+
+/// What the two agents have.
+#[derive(Clone, Copy)]
+pub struct Both<'a, const PLACES: usize> {
+    pub agent: Agent<'a, PLACES>,
+    pub company: Connection<'a>,
+}
+
+impl<'a, const PLACES: usize> Model for Both<'a, PLACES> {
+    ghost Value = { specs.Both };
+    ghost Both = { λ agent company. record { agent = agent; company = company } };
+}
+
+/// Is this the text of an answer, one line of at most 1000 characters?
+#[total]
+fn is_answer(text: &[u8]) -> bool
+    ensures { (result ≡ true) ↔ specs.IsLine text.now }
+{
+    match from_utf8(text) {
+        Ok(text) => is_line(text, 1000),
+        Err(_) => false,
+    }
+}
+
+/// What the company makes of a reply.
+#[total]
+fn as_heard<'a>(arrives: bool, reply: Reply<'a>) -> connecting::Reply<'a>
+    ensures { specs.Heard arrives reply result }
+{
+    if !arrives {
+        return connecting::Reply::Other(holding::Reply::Unusable);
+    }
+    connecting::Reply::Other(match reply {
+        Reply::Active(Answer { text, version, use_by }) => {
+            if is_answer(text) {
+                holding::Reply::Active(holding::Answer { text, version, use_by })
+            } else {
+                holding::Reply::Unusable
+            }
+        }
+        Reply::Empty => holding::Reply::Empty,
+        Reply::Revoked => holding::Reply::Revoked,
+        Reply::Expired => holding::Reply::Expired,
+        Reply::Unknown => return connecting::Reply::NotFound,
+        Reply::Trouble => holding::Reply::Unusable,
+    })
+}
+
+/// The company reads, if it may.
+#[total]
+fn read<'a, const PLACES: usize>(both: Both<'a, PLACES>, request: Request<'_>, turn: Turn) -> Both<'a, PLACES>
+    requires { specs.Room both }
+    requires early { specs.Early turn.answered }
+    ensures {
+        (h : specs.Histories) → specs.Has request h both
+        → (next : specs.Histories) × specs.Adds request h (specs.reads turn) next × specs.Has request next result
+    }
+{
+    let company = advance(both.company, connecting::Event::Clock(turn.looked), request.decide_by);
+    let query = match next_read(company) {
+        None => return Both { company, ..both },
+        Some(connecting::Query::Request) => Query::Request(request.handle),
+        Some(connecting::Query::Received(version)) => Query::Received(version),
+    };
+    let reply = answer(both.agent.store, both.agent.book, Read { company: request.company, query }, turn.answered);
+    let agent = match (query, reply) {
+        (Query::Request(_), Reply::Active(_) | Reply::Empty | Reply::Revoked | Reply::Expired) => {
+            keep(both.agent, keeping::Event::Connected)
+        }
+        _ => both.agent,
+    };
+    let heard = connecting::Event::Read(as_heard(turn.arrives, reply), turn.heard);
+    Both { agent, company: advance(company, heard, request.decide_by) }
+}
+
+/// What the two agents have after one more event.
+#[total]
+fn happen<'a, const PLACES: usize>(both: Both<'a, PLACES>, request: Request<'_>, event: Event<'a>) -> Both<'a, PLACES>
+    requires { specs.Room both }
+    requires fits { specs.Fits PLACES event }
+    ensures {
+        (h : specs.Histories) → specs.Has request h both
+        → (next : specs.Histories) × specs.Adds request h event next × specs.Has request next result
+    }
+{
+    let at_company = match event {
+        Event::Agent(event) => return Both { agent: keep(both.agent, event), ..both },
+        Event::Reads(turn) => return read(both, request, turn),
+        Event::Looks(now) => connecting::Event::Clock(now),
+        Event::LosesText => connecting::Event::Lost,
+        Event::LosesRecords => connecting::Event::Abandoned,
+    };
+    Both { company: advance(both.company, at_company, request.decide_by), ..both }
+}
+
+/// What the company has after these events, the first one first, when it looks at its clock at this time. The personal agent
+/// has room for so many copies of its store.
+#[total]
+fn after<'a, const PLACES: usize>(request: Request<'_>, events: &[Event<'a>], now: u64) -> Connection<'a>
+    requires { specs.AllFit PLACES events.now }
+    ensures rules { specs.Leaves request (specs.latest_first events.now) now result }
+    ensures person { specs.InTime (specs.latest_first events.now) now result }
+{
+    let empty = Store { change: 0, permission: None };
+    let agent = Agent { store: empty, book: Book { change: 0, note: None }, copies: [empty; PLACES] };
+    let mut both = Both { agent, company: Connection::Trying };
+    for &event in events {
+        both = happen(both, request, event);
+    }
+    advance(both.company, connecting::Event::Clock(now), request.decide_by)
+}
+
+/// One story, for which all eight programs are needed. Ana shares at 10:00, and lets her agent keep the answer current. Bento
+/// may use an answer for one hour after a read. At 11:00 her agent changes the answer by itself, as `changing` allows, and
+/// Bento reads the new text at 11:59. She stops at 12:00. Then her agent gets a copy of its store back from before the stop,
+/// and no later reply reaches Bento. At 13:00 Bento has nothing left to use.
+///
+/// The compiler proves that `changing` allows the new text, and that Bento has nothing left to use at 13:00. It doesn't prove
+/// that Bento ever read an answer.
+#[total]
+fn story() -> bool
+    ensures { result ≡ true }
+{
+    let Some(at_10_00) = read_time(b"2026-12-28T10:00:00Z") else { return false };
+    // So no time below goes past 64 bits.
+    prove! { at_10_00 ≡ 63965671200000 };
+    let minute = 60_000;
+    let at_10_30 = at_10_00 + 30 * minute;
+    let at_11_00 = at_10_00 + 60 * minute;
+    let at_11_59 = at_10_00 + 119 * minute;
+    let at_12_00 = at_10_00 + 120 * minute;
+    let at_12_10 = at_10_00 + 130 * minute;
+    let at_12_20 = at_10_00 + 140 * minute;
+    let at_13_00 = at_10_00 + 180 * minute;
+
+    let first = Words { text: b"Ana likes soup.", from: 1 };
+    let second = Words { text: b"Ana likes soup and rice.", from: 2 };
+    let so_far = [changing::Event::Approves(Given { words: first, at: at_10_00 }, false), changing::Event::Received(1)];
+    let draft = Draft { words: second, began: 2, sure: true };
+    if !may_send(Mode::Unseen, 60 * minute, &so_far, draft, 2, at_11_00) {
+        return false;
+    }
+
+    let decide_by = at_10_00 + 15 * minute;
+    let request = Request { company: b"bento", handle: b"handle", decide_by };
+    let terms = Terms { company: b"bento", handle: b"handle", decide_by, ask_by: None, stop_within: 3_600_000 };
+    let events = [
+        Event::Agent(keeping::Event::Saved(Change::Share(terms, first.text))),
+        Event::Reads(Turn { looked: at_10_00, answered: at_10_00, arrives: true, heard: at_10_00 + 1000 }),
+        Event::Reads(Turn { looked: at_10_30, answered: at_10_30, arrives: true, heard: at_10_30 + 1000 }),
+        Event::Agent(keeping::Event::Saved(Change::Text(second.text))),
+        Event::Reads(Turn { looked: at_11_59, answered: at_11_59, arrives: true, heard: at_11_59 + 1000 }),
+        Event::Agent(keeping::Event::Backup(0)),
+        Event::Agent(keeping::Event::Saved(Change::Stop(at_12_00))),
+        Event::Reads(Turn { looked: at_12_10, answered: at_12_10, arrives: false, heard: at_12_10 + 1000 }),
+        Event::Agent(keeping::Event::Restore(0)),
+        Event::Reads(Turn { looked: at_12_20, answered: at_12_20, arrives: false, heard: at_12_20 + 1000 }),
+    ];
+    match after::<1>(request, &events, at_13_00) {
+        Connection::Connected(Memory { held: Held::Holds(_), .. }) => false,
+        _ => true,
+    }
+}
+
+/// The public functions that the story doesn't need, in one small case each. Rattle counts the promise of a library's function
+/// only once a proved program uses it.
+#[total]
+fn small_cases() -> bool
+    ensures { result ≡ true }
+{
+    // A time that is written is read as the same time.
+    let Some(text) = write_time(63_965_671_200_000) else { return false };
+    let Some(63_965_671_200_000) = read_time(&text) else { return false };
+
+    // A company reads an answer at 0, and may use it until 3600. Its next read carries the version. At 3600 it has nothing.
+    let hello = holding::Reply::Active(holding::Answer { text: b"Hello", version: 1, use_by: 3600 });
+    let first_read = [connecting::Event::Read(connecting::Reply::Other(hello), 0)];
+    let Some(connecting::Query::Received(1)) = read_after(&first_read, 10, 900) else { return false };
+    let events = [holding::Event::Read(hello, 0), holding::Event::Clock(3600)];
+    if let Held::Holds(_) = holding::after(&events).held {
+        return false;
+    }
+
+    // The person stops at 100, and an old copy of the store comes back. A read still gets `revoked`.
+    let terms = Terms { company: b"bento", handle: b"handle", decide_by: 900, ask_by: None, stop_within: 3600 };
+    let events = [
+        keeping::Event::Saved(Change::Share(terms, b"Hello")),
+        keeping::Event::Connected,
+        keeping::Event::Backup(0),
+        keeping::Event::Saved(Change::Stop(100)),
+        keeping::Event::Restore(0),
+    ];
+    let read = Read { company: b"bento", query: Query::Received(1) };
+    let Reply::Revoked = answer_after::<1>(&events, read, 200) else { return false };
+
+    // The store has a permission, and the record is lost.
+    let newest = Version { text: b"Hello", number: 1 };
+    let permission = Permission {
+        company: b"bento", handle: b"handle", connected: true, decide_by: 900, ask_by: None, stop_within: 3600, newest,
+    };
+    let disk = Disk { store_change: 1, permissions: &[Kept { id: b"1", permission }], book_change: 0, notes: &[] };
+    let Reply::Trouble = answer_from(disk, b"1", read, 200) else { return false };
+    true
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 0 }
+{
+    if story() && small_cases() { 0 } else { 1 }
+}

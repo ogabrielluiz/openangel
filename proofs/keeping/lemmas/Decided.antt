@@ -1,0 +1,69 @@
+-- How what the person decided changes with time. This file knows nothing of the program.
+from Prim.Native.Nat use suc, ℕ, ◌≤◌
+from native.Nat use le_refl
+from Rattle.keeping.specs use
+    Change, Decided, Event, aside, backup, change, connected, cut_off, decided, other, restore, saved, share, stop, text
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+-- From the first moment to the last one, the terms stay, the number of the text only goes up and stands for one text,
+-- and an end stays.
+abbrev pub Grows : Decided → Decided → Type 0
+Grows first last =
+    (last.terms ≡ first.terms)
+    × (first.latest.number ≤ last.latest.number)
+    × (first.latest.number ≡ last.latest.number → first.latest ≡ last.latest)
+    × ((at : ℕ) → first.ended ≡ some at → last.ended ≡ some at)
+
+-- That holds from a moment to itself, and over two stretches of time one after the other.
+unchanged : (d : Decided) → Grows d d
+unchanged d = (refl, le_refl (d.latest.number), λ _. refl, λ _ ended. ended)
+
+and-then : (a b c : Decided) → Grows a b → Grows b c → Grows a c
+and-then a b c one two =
+    ( two.0 ∙ one.0,
+      omega only (one.1, two.1),
+      λ same. one.2 (omega only (one.1, two.1, same)) ∙ two.2 (omega only (one.1, two.1, same)),
+      λ at ended. two.3 at (one.3 at ended) )
+
+-- One change keeps to it.
+by-change : (it : Change) (d : Decided) → (next : Decided) × (change (some d) it ≡ some next) × Grows d next
+by-change (share terms first) d = (d, refl, unchanged d)
+by-change (text new) d =
+    ( record d { latest = record { text = new; number = suc d.latest.number }; aside = false },
+      refl,
+      (refl, omega, λ same. absurd (omega only (same)), λ _ ended. ended) )
+by-change aside d = (record d { aside = true }, refl, unchanged d)
+by-change (stop at) d =
+    ( record d { ended = elim d.ended [ none ↦ some at | some before ↦ some before ] },
+      refl,
+      (refl, le_refl (d.latest.number), λ _. refl,
+       λ _ ended. ap (λ x. elim x [ none ↦ some at | some before ↦ some before ]) ended) )
+by-change other d = (d, refl, unchanged d)
+
+-- So does one event.
+by-event : (e : Event) (before : List Event) (d : Decided) → decided before ≡ some d
+    → (next : Decided) × (decided (e ∷ before) ≡ some next) × Grows d next
+by-event (saved it) before d is =
+    let got = by-change it d in
+    (got.0, ap (λ known. change known it) is ∙ got.1, got.2)
+by-event (cut_off it) before d is =
+    let got = by-change it d in
+    (got.0, ap (λ known. change known it) is ∙ got.1, got.2)
+by-event connected before d is =
+    ( record d { connected = true },
+      ap (λ known. elim known [ none ↦ none | some x ↦ some (record x { connected = true }) ]) is,
+      unchanged d )
+by-event (backup _) before d is = (d, is, unchanged d)
+by-event (restore _) before d is = (d, is, unchanged d)
+
+-- What was decided is never forgotten, and it only grows.
+pub grows : (later before : List Event) (first : Decided) → decided before ≡ some first
+    → (last : Decided) × (decided (later ++ before) ≡ some last) × Grows first last
+grows [] before first is = (first, is, unchanged first)
+grows (e ∷ later) before first is =
+    let middle = grows later before first is in
+    let got = by-event e (later ++ before) middle.0 middle.1 in
+    (got.0, got.1, and-then first middle.0 got.0 middle.2 got.2)

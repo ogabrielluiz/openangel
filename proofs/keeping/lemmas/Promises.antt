@@ -1,0 +1,67 @@
+-- What the person can count on if the agent follows rule 15, whatever was cut off or came back. This file knows nothing of the
+-- program.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.keeping.specs.Lemmas.Decided use Grows, grows
+from Rattle.keeping.specs.Lemmas.Reads use current, never-old-answer, no-trouble-since-text, right-if-unharmed
+from Rattle.keeping.specs use Decided, Event, Returns, Right, book, decided, itself, kept
+from Rattle.reading.specs.Lemmas.Promises use ends-in-time, stop-holds
+from Rattle.reading.specs use Answer, Read, Reply, active, use_by
+from std.Bool use false
+from std.List use List, ◌++◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+-- The rule gives what `Right` says.
+pub right : (events : List Event) (read : Read) (now : ℕ) (reply : Reply) → Returns events read now reply
+    → Right events read now reply
+right events read now reply returns = record {
+  no_old_answer = never-old-answer events read now reply returns;
+  no_more_trouble = no-trouble-since-text events read now reply returns;
+  no_error = right-if-unharmed events read now reply returns
+}
+
+-- A read that is answered at this time returns this answer, if this is what the person decided.
+pub record Shares (d : Decided) (now : ℕ) (a : Answer) : Type 0 where
+  pub text : d.latest ≡ record { text = a.text; number = a.version }
+  pub not_aside : d.aside ≡ false
+  -- If the permission has an end already, the person had shared once, and `askBy` had come by then. So the clock went back.
+  pub not_ended : (at : ℕ) → d.ended ≡ some at → (askBy : ℕ) × (d.terms.askBy ≡ some askBy) × (askBy ≤ at)
+  pub before_askBy : (askBy : ℕ) → d.terms.askBy ≡ some askBy → now < askBy
+  pub useBy : a.useBy ≡ use_by d.terms.askBy (now + d.terms.stopWithin)
+
+-- So whatever text a read returns, it is what the person shares at that moment.
+pub shares : (events : List Event) (read : Read) (now : ℕ) (a : Answer) → Returns events read now (active a)
+    → (d : Decided) × (decided events ≡ some d) × Shares d now a
+shares events read now a returns =
+    let found = current events read now a returns in
+    let d = found.d in
+    let same-askBy : found.p.askBy ≡ d.terms.askBy = ap (λ q. q.askBy) found.same in
+    ( d, found.known, record {
+        text = sym (ap (λ x. record { text = x.text; number = x.version }) found.answer);
+        not_aside = found.not-aside;
+        not_ended = λ at ended.
+          let (askBy, once, late) =
+            stop-holds {store = kept itself events} {book = book events} returns found.p found.held _ found.noted-so at ended
+          in
+          (askBy, sym same-askBy ∙ once, late);
+        before_askBy = λ askBy once.
+          ((ends-in-time {store = kept itself events} {book = book events} returns found.p found.held).1 askBy
+            (same-askBy ∙ once)).0;
+        useBy = ap (λ x. x.useBy) found.answer
+      } )
+
+-- What stays the same or only goes up between two moments.
+pub record Follows (first last : Decided) : Type 0 where
+  pub terms : last.terms ≡ first.terms
+  pub up : first.latest.number ≤ last.latest.number
+  pub one_text : first.latest.number ≡ last.latest.number → first.latest ≡ last.latest      -- no number stands for two texts
+  pub end_stays : (at : ℕ) → first.ended ≡ some at → last.ended ≡ some at
+
+pub follows : (later before : List Event) (first last : Decided) → decided before ≡ some first
+    → decided (later ++ before) ≡ some last → Follows first last
+follows later before first last then now =
+    let got = grows later before first then in
+    let same : got.0 ≡ last = cc only (got.1, now) in
+    let change = subst (λ d. Grows first d) same got.2 in
+    record { terms = change.0; up = change.1; one_text = change.2; end_stays = change.3 }

@@ -1,0 +1,206 @@
+-- The answers to the compiler's goals. `default_tactic` tries each goal that has no answer here.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Agree
+
+from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
+from native.List use get_elem?, length, take-append-drop
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+use Rattle.time.crate.needs as needs
+from Rattle.time.crate.proofs.Agree use
+    Laid, before_last, day_of_month, fraction_found, no_later, no_layout, no_tenths, spelled, time_found, time_written, two_read,
+    years_bound, years_closed, ◌▸◌
+from Rattle.time.specs use Reads, digit, first_months, first_years
+from Rattle.time.specs.Lemmas.Order use before_year
+from std.List use [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- The program adds and takes away in the order in which ℕ never stops at 0.
+pub first_years-returns {𝓁} : needs.first_years-returns-goal {𝓁}
+first_years-returns known = grind (years_closed known.args.count)
+
+-- No pattern took the text: it has none of the four lengths, or lacks the point or the "Z" at its length.
+pub thousandths-returns-else-len-eq5 {𝓁} : needs.thousandths-returns-else-len-eq5-goal {𝓁}
+thousandths-returns-else-len-eq5 known =
+    no_layout known.args.rest.now
+      (λ same. elim known.not-then-len-eq1.branch [
+          inl way ↦ way.if-len-eq1.is (ap length same)
+        | inr way ↦ way.if-rest-eq90.is (grind only (way.element-rest.is, ap (λ l. get_elem? l 0) same))
+        ])
+      (λ a same. elim known.not-then-len-eq3.branch [
+          inl way ↦ way.if-len-eq3.is (ap length same)
+        | inr (inl way) ↦ way.if-rest-eq46.is (grind only (way.element-rest.is, ap (λ l. get_elem? l 0) same))
+        | inr (inr way) ↦ way.if-rest-eq90-then-rest-eq46.is (grind only (way.element-rest-2.is, ap (λ l. get_elem? l 2) same))
+        ])
+      (λ a b same. elim known.not-then-len-eq4.branch [
+          inl way ↦ way.if-len-eq4.is (ap length same)
+        | inr (inl way) ↦ way.if-rest-eq46-then-len-eq4.is (grind only (way.element-rest.is, ap (λ l. get_elem? l 0) same))
+        | inr (inr way) ↦ way.if-rest-eq90-then-rest-eq46-2.is (grind only (way.element-rest-2.is, ap (λ l. get_elem? l 3) same))
+        ])
+      (λ a b c same. elim known.not-then-len-eq5.branch [
+          inl way ↦ way.if-len-eq5.is (ap length same)
+        | inr (inl way) ↦ way.if-rest-eq46-then-len-eq5.is (grind only (way.element-rest.is, ap (λ l. get_elem? l 0) same))
+        | inr (inr way) ↦ way.if-rest-eq90-then-rest-eq46-3.is (grind only (way.element-rest-2.is, ap (λ l. get_elem? l 4) same))
+        ])
+
+-- A pattern took the text, so the three characters stand where `Laid` says. Then both pairs are numbers, or one isn't.
+pub thousandths-returns {𝓁} : needs.thousandths-returns-goal {𝓁}
+thousandths-returns known =
+    let rest = known.args.rest.now in
+    let a = known.after-if-len-eq1.value-field-0 in
+    let b = known.after-if-len-eq1.value-field-1 in
+    let c = known.after-if-len-eq1.value-field-2 in
+    let laid : Laid rest a b c = elim known.after-if-len-eq1.branch [
+        inl way ↦
+          let same = spelled rest [ 90 ] way.if-len-eq1.is (way.element-rest.is ∙ ap some way.if-rest-eq90.is ▸ tt) in
+          inl (same, way.value-field-0-is, way.value-field-1-is, way.value-field-2-is)
+      | inr (inl way) ↦
+          let same = spelled rest [ 46 , a , 90 ] way.if-len-eq3.is
+              ( way.element-rest.is ∙ ap some way.if-rest-eq46.is ▸ way.element-rest-3.is ∙ ap some (sym way.value-field-0-is)
+              ▸ way.element-rest-2.is ∙ ap some way.if-rest-eq90-then-rest-eq46.is ▸ tt ) in
+          inr (inl (same, way.value-field-1-is, way.value-field-2-is))
+      | inr (inr (inl way)) ↦
+          let same = spelled rest [ 46 , a , b , 90 ] way.if-len-eq4.is
+              ( way.element-rest.is ∙ ap some way.if-rest-eq46-then-len-eq4.is
+              ▸ way.element-rest-3.is ∙ ap some (sym way.value-field-0-is)
+              ▸ way.element-rest-4.is ∙ ap some (sym way.value-field-1-is)
+              ▸ way.element-rest-2.is ∙ ap some way.if-rest-eq90-then-rest-eq46-2.is ▸ tt ) in
+          inr (inr (inl (same, way.value-field-2-is)))
+      | inr (inr (inr way)) ↦
+          let same = spelled rest [ 46 , a , b , c , 90 ] way.if-len-eq5.is
+              ( way.element-rest.is ∙ ap some way.if-rest-eq46-then-len-eq5.is
+              ▸ way.element-rest-3.is ∙ ap some (sym way.value-field-0-is)
+              ▸ way.element-rest-4.is ∙ ap some (sym way.value-field-1-is)
+              ▸ way.element-rest-5.is ∙ ap some (sym way.value-field-2-is)
+              ▸ way.element-rest-2.is ∙ ap some way.if-rest-eq90-then-rest-eq46-3.is ▸ tt ) in
+          inr (inr (inr same))
+      ] in
+    let first = known.two.ensures.value in
+    let second = known.two-2.ensures.value in
+    elim known.after-match.branch [
+        inl way ↦
+          rw way.value-is
+            (fraction_found rest a b c way.in-Some.field-0 way.in-Some-2.field-0 laid
+              (rw way.in-Some.is at first) (rw way.in-Some-2.is at second))
+      | inr way ↦
+          rw way.value-is (elim way.not-in-Some.branch [
+              inl none ↦ no_tenths rest a b c laid (rw none.in-None.is at first)
+            | inr none ↦ no_later rest a b c laid (rw none.in-None-2.is at second)
+            ])
+      ]
+
+-- The text was taken apart into nineteen characters and the rest, and every part was read and is in its range.
+pub read_time-returns {𝓁} : needs.read_time-returns-goal {𝓁}
+read_time-returns known =
+    let first = known.in-Some.field-0.0.now in
+    let rest = known.in-Some.field-0.1.now in
+    let y1 = known.element-value-field-0-field-0-6.value in
+    let y2 = known.element-value-field-0-field-0-7.value in
+    let y3 = known.element-value-field-0-field-0-8.value in
+    let y4 = known.element-value-field-0-field-0-9.value in
+    let m1 = known.element-value-field-0-field-0-10.value in
+    let m2 = known.element-value-field-0-field-0-11.value in
+    let d1 = known.element-value-field-0-field-0-12.value in
+    let d2 = known.element-value-field-0-field-0-13.value in
+    let h1 = known.element-value-field-0-field-0-14.value in
+    let h2 = known.element-value-field-0-field-0-15.value in
+    let n1 = known.element-value-field-0-field-0-16.value in
+    let n2 = known.element-value-field-0-field-0-17.value in
+    let s1 = known.element-value-field-0-field-0-18.value in
+    let s2 = known.element-value-field-0-field-0-19.value in
+    let parts = rw known.in-Some.is at known.split_first_chunk-y1.ensures.value in
+    let items = spelled first [ y1 , y2 , y3 , y4 , 45 , m1 , m2 , 45 , d1 , d2 , 84 , h1 , h2 , 58 , n1 , n2 , 58 , s1 , s2 ]
+        (known.split_first_chunk-y1.range-variants.Some _ known.in-Some.is).0
+        ( known.element-value-field-0-field-0-6.is ▸ known.element-value-field-0-field-0-7.is ▸
+          known.element-value-field-0-field-0-8.is ▸ known.element-value-field-0-field-0-9.is ▸
+          known.element-value-field-0-field-0.is ∙ ap some known.if-split_first_chunk-eq45.is ▸
+          known.element-value-field-0-field-0-10.is ▸ known.element-value-field-0-field-0-11.is ▸
+          known.element-value-field-0-field-0-2.is ∙ ap some known.if-split_first_chunk-eq45-then-split_first_chunk-eq45.is ▸
+          known.element-value-field-0-field-0-12.is ▸ known.element-value-field-0-field-0-13.is ▸
+          known.element-value-field-0-field-0-3.is ∙ ap some known.if-split_first_chunk-eq84.is ▸
+          known.element-value-field-0-field-0-14.is ▸ known.element-value-field-0-field-0-15.is ▸
+          known.element-value-field-0-field-0-4.is ∙ ap some known.if-split_first_chunk-eq58.is ▸
+          known.element-value-field-0-field-0-16.is ▸ known.element-value-field-0-field-0-17.is ▸
+          known.element-value-field-0-field-0-5.is ∙ ap some known.if-split_first_chunk-eq58-then-split_first_chunk-eq58.is ▸
+          known.element-value-field-0-field-0-18.is ▸ known.element-value-field-0-field-0-19.is ▸ tt ) in
+    let whole : first ++ rest ≡ known.args.text.now =
+      (λ i. parts.1.0 i ++ parts.1.1 i) ∙ take-append-drop 19 known.args.text.now in
+    let number = ((( known.days.result * 24 + known.in-Some-6.field-0) * 60 + known.in-Some-7.field-0) * 60
+        + known.in-Some-8.field-0) * 1000 + known.in-Some-9.field-0 in
+    let day_high = rw (known.days_in.ensures.value, known.year.is) at known.if-days_in-day.is in
+    let found = time_found y1 y2 y3 y4 m1 m2 d1 d2 h1 h2 n1 n2 s1 s2 rest
+        known.in-Some-2.field-0 known.in-Some-3.field-0 known.in-Some-4.field-0 known.in-Some-5.field-0
+        known.in-Some-6.field-0 known.in-Some-7.field-0 known.in-Some-8.field-0 known.in-Some-9.field-0
+        (rw known.in-Some-2.is at known.two.ensures.value) (rw known.in-Some-3.is at known.two-2.ensures.value)
+        (rw known.in-Some-4.is at known.two-3.ensures.value) (rw known.in-Some-5.is at known.two-4.ensures.value)
+        (rw known.in-Some-6.is at known.two-5.ensures.value) (rw known.in-Some-7.is at known.two-6.ensures.value)
+        (rw known.in-Some-8.is at known.two-7.ensures.value) (rw known.in-Some-9.is at known.thousandths.ensures.value)
+        known.if-month-lt1.is known.if-month.is known.if-day-lt1.is day_high
+        known.if-hour.is known.if-minute.is known.if-second.is number
+        (rw (known.days.is, known.first_years.ensures.value, known.first_months.ensures.value, known.year.is) refl) in
+    subst (λ t. Reads t (some number)) (ap (λ l. l ++ rest) (sym items) ∙ whole) found
+
+-- No time that exists has a year of more than four digits, so none has a number this large.
+pub write_time-returns-then-first_years-days {𝓁} : needs.write_time-returns-then-first_years-days-goal {𝓁}
+write_time-returns-then-first_years-days known m exists same =
+    let early = before_year m 10000 exists (omega (exists.year)) in
+    absurd (omega (early, same, known.first_years.ensures.value, known.days.is, known.if-first_years-days.is))
+
+-- The year that the search starts at has at most 366 days for each year before it.
+pub write_time-loop-year-init {𝓁} : needs.write_time-loop-year-init-goal {𝓁}
+write_time-loop-year-init known =
+    let most = years_bound known.year.result in
+    let limit = known.first_years.ensures.bound in
+    (omega (most, known.year.is), omega (limit, known.year.is, known.if-first_years-days.is))
+
+pub write_time-loop-year-preserved {𝓁} : needs.write_time-loop-year-preserved-goal {𝓁}
+write_time-loop-year-preserved known =
+    let started : first_years known.year-2.result ≤ known.days.result =
+      rw (known.first_years-2.ensures.value, sym known.year-2.is) at known.loop-year-test.is in
+    let early = rw known.first_years.ensures.value at known.if-first_years-days.is in
+    (started, before_last known.year-2.result known.days.result 10000 started early)
+
+-- The loops have found the date of the day, and every pair of characters is read as the number that it was made from.
+pub write_time-returns {𝓁} : needs.write_time-returns-goal {𝓁}
+write_time-returns known =
+    let number = known.args.number in
+    let year = known.loop-year.year in
+    let month = known.loop-year-2.month in
+    let day = known.day.result in
+    let some_month = known.loop-year-2.invariant.0 in
+    let started = known.loop-year-2.invariant.2 in
+    let next = rw known.first_months.ensures.value at known.loop-year-2-test.is in
+    let inside = day_of_month year month known.of_year.result some_month started next in
+    let date : first_years year + first_months year (month - 1) + (day - 1) ≡ number / 86400000 =
+      let of_year : known.of_year.result ≡ known.days.result - first_years year =
+        rw known.first_years-3.ensures.value at known.of_year.is in
+      let of_month : day ≡ (known.of_year.result - first_months year (month - 1)) + 1 =
+        rw known.first_months-2.ensures.value at known.day.is in
+      omega (of_year, of_month, started, known.loop-year.invariant.0, known.days.is)
+    in
+    let century = two_read known.digits.result (year / 100) _ _ known.digits.ensures.value
+        known.element-value-field-0.is known.element-value-field-0-2.is in
+    let of_century = two_read known.digits-2.result (year % 100) _ _ known.digits-2.ensures.value
+        known.element-value-field-1.is known.element-value-field-1-2.is in
+    let months = two_read known.digits-3.result month _ _ known.digits-3.ensures.value
+        known.element-value-field-0-3.is known.element-value-field-0-4.is in
+    let days = two_read known.digits-4.result day _ _ known.digits-4.ensures.value
+        known.element-value-field-1-3.is known.element-value-field-1-4.is in
+    let hours = two_read known.digits-5.result (number / 3600000 % 24) _ _ known.digits-5.ensures.value
+        known.element-value-field-0-5.is known.element-value-field-0-6.is in
+    let minutes = two_read known.digits-6.result (number / 60000 % 60) _ _ known.digits-6.ensures.value
+        known.element-value-field-1-5.is known.element-value-field-1-6.is in
+    let seconds = two_read known.digits-7.result (number / 1000 % 60) _ _ known.digits-7.ensures.value
+        known.element-value-field-0-7.is known.element-value-field-0-8.is in
+    let last_two = two_read known.digits-9.result (number % 100) _ _ known.digits-9.ensures.value
+        known.element-value-field-2.is known.element-value-field-2-2.is in
+    let tenths : known.element-value-field-1-7.value ≡ digit (number % 1000 / 100) =
+      let at_one = rw known.digits-8.ensures.value at known.element-value-field-1-7.is in
+      grind (at_one)
+    in
+    time_written number year month day (omega (known.loop-year.invariant.1)) some_month known.loop-year-2.invariant.1
+      (omega (known.day.is)) (omega (known.day.is, known.first_months-2.ensures.value, inside)) date _
+      (λ i. century i ++ of_century i ++ [ 0x2d ] ++ months i ++ [ 0x2d ] ++ days i ++ [ 0x54 ] ++ hours i ++ [ 0x3a ]
+        ++ minutes i ++ [ 0x3a ] ++ seconds i ++ [ 0x2e , tenths i ] ++ last_two i ++ [ 0x5a ])

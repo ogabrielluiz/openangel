@@ -1,0 +1,116 @@
+-- What the person can count on if both agents follow the rules, whoever wrote them. This file knows nothing of the program.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+use Rattle.connecting.specs as connecting
+use Rattle.holding.specs as holding
+use Rattle.keeping.specs as keeping
+use Rattle.reading.specs as reading
+from Rattle.keeping.specs.Lemmas.Promises use right
+from Rattle.sharing.specs use
+    Adds, Event, Histories, IsLine, MayUse, Request, Runs, Shared, Turn, at_agent, reads, sent, taken
+from Rattle.sharing.specs.Lemmas.Runs use after-a-look, since-the-read, source
+from Rattle.sharing.specs.Lemmas.Steps use before-useBy, heard-line, new-answer, split
+from Rattle.sharing.specs.Lemmas.Unique use answers-one, asks-one
+from std.Bool use true
+from std.List use List, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- Whatever the company may use was the person's answer at a read less than `stopWithinSeconds` ago.
+pub shared : (r : Request) (events : List Event) (h : Histories) → Runs r events h
+    → (now : ℕ) (a : holding.Answer) → MayUse r (connecting.clock now ∷ h.company) a → Shared events now a
+shared r events h runs now a may =
+    let looked = after-a-look r.decideBy now h.company may.0 a may.1 may.2 in
+    let had = looked.1 in
+    let s = source r events h runs had.0 had.1 a had.2 in
+    let limits = before-useBy s.then.terms.askBy (s.turn.answered + s.then.terms.stopWithin) now
+          (rw s.shares.useBy at looked.0) in
+    record {
+      later = s.later; turn = s.turn; before = s.before; the_read = s.the_read; arrived = s.arrived; then = s.then;
+      decided = s.decided; text = s.shares.text; not_aside = s.shares.not_aside; not_ended = s.shares.not_ended;
+      useBy = s.shares.useBy; in_time = limits.0; before_askBy = limits.1
+    }
+
+-- So a stop arrives in time. The record says that the permission ended at this time. Each read that was answered before that
+-- got into the record was answered at that time or earlier. Then the company has nothing left to use once
+-- `stopWithinSeconds` have passed.
+pub a-stop-arrives : (events : List Event) (now : ℕ) (a : holding.Answer) → Shared events now a
+    → (d : keeping.Decided) → keeping.decided (at_agent events) ≡ some d → (stop : ℕ) → d.ended ≡ some stop
+    → ((later before : List Event) (turn : Turn) (then : keeping.Decided) → events ≡ later ++ reads turn ∷ before
+        → keeping.decided (at_agent before) ≡ some then → then.ended ≡ none → turn.answered ≤ stop)
+    → now < stop + d.terms.stopWithin
+a-stop-arrives events now a is_shared d is stop ended in_order = go is_shared.then.ended refl
+  where
+    go : (known : Option ℕ) → is_shared.then.ended ≡ known → now < stop + d.terms.stopWithin
+    go known was =
+        let s = is_shared in
+        let f = since-the-read events s.later s.turn s.before s.the_read s.then d s.decided is in
+        let same : d.terms.stopWithin ≡ s.then.terms.stopWithin = ap (λ t. t.stopWithin) f.terms in
+        let soon = s.in_time in
+        elim known as (λ x. s.then.ended ≡ x → now < stop + d.terms.stopWithin) [
+            none ↦ λ running.
+              let early = in_order s.later s.before s.turn s.then s.the_read s.decided running in
+              omega only (soon, early, same)
+          | some at ↦ λ over.
+              let at_stop : at ≡ stop = cc only (f.end_stays at over, ended) in
+              let once = s.not_ended at over in
+              let early = s.before_askBy once.0 once.1 in
+              omega only (early, once.2, at_stop)
+          ] was
+
+-- And so does every other change: another text, a sentence taken out, or the answer set aside. Each read before the change
+-- was answered at this time or earlier, and at no read after it was this text the person's answer. Then the company can't use
+-- it any more once `stopWithinSeconds` have passed.
+pub a-change-arrives : (events : List Event) (now : ℕ) (a : holding.Answer) → Shared events now a
+    → (after before : List Event) → events ≡ after ++ before
+    → (changed : ℕ)
+    → ((later earlier : List Event) (turn : Turn) → before ≡ later ++ reads turn ∷ earlier → turn.answered ≤ changed)
+    → ((later earlier : List Event) (turn : Turn) (then : keeping.Decided) → after ≡ later ++ reads turn ∷ earlier
+        → keeping.decided (at_agent (earlier ++ before)) ≡ some then
+        → (then.latest.text ≢ a.text) ⊎ (then.aside ≡ true))
+    → (d : keeping.Decided) → keeping.decided (at_agent events) ≡ some d → now < changed + d.terms.stopWithin
+a-change-arrives events now a is_shared after before both changed in_order other d is =
+    let s = is_shared in
+    elim (split s.later (reads s.turn) s.before after before (sym s.the_read ∙ both)) [
+        inl old ↦
+          let early = in_order old.0 s.before s.turn old.1 in
+          let f = since-the-read events s.later s.turn s.before s.the_read s.then d s.decided is in
+          let same : d.terms.stopWithin ≡ s.then.terms.stopWithin = ap (λ t. t.stopWithin) f.terms in
+          let soon = s.in_time in
+          omega only (soon, early, same)
+      | inr new ↦
+          let then_decided : keeping.decided (at_agent (new.0 ++ before)) ≡ some s.then = rw new.2 at s.decided in
+          elim (other s.later new.0 s.turn s.then new.1 then_decided) [
+              inl another ↦ absurd (another (ap (λ v. v.text) s.text))
+            | inr set_aside ↦ absurd (grind only (set_aside, s.not_aside))
+            ]
+      ]
+
+-- The rules don't stand in each other's way either. If the personal agent has lost nothing, the person shares a text, and
+-- the reply arrives in time, the company may use that text. It never has a reason to refuse it. For the first read "in time"
+-- also means before `decideBy`.
+pub an-answer-arrives : (r : Request) (events : List Event) (h next : Histories) → Runs r events h
+    → (turn : Turn) → turn.arrives ≡ true → Adds r h (reads turn) next
+    → keeping.Unharmed h.agent
+    → (query : connecting.Query) → connecting.Asks r.decideBy (connecting.clock turn.looked ∷ h.company) (some query)
+    → (a : reading.Answer)
+    → keeping.Answers (keeping.decided h.agent) (record { company = r.company; query = sent r query }) turn.answered
+        (reading.active a)
+    → IsLine a.text → turn.heard < a.useBy → (query ≡ connecting.request → turn.heard < r.decideBy)
+    → MayUse r next.company (taken a)
+an-answer-arrives r events h next runs turn arrives adds unharmed query asks a answers is_line early in_time =
+    let asked = connecting.clock turn.looked ∷ h.company in
+    -- the read that the company may send is `query`, and the agent's reply to it is `a`
+    let same_query : adds.0 ≡ some query = asks-one r.decideBy asked adds.0 (some query) adds.1 asks in
+    let step : Rattle.sharing.specs.Reads r h turn (some query) next =
+      subst (λ q. Rattle.sharing.specs.Reads r h turn q next) same_query adds.2 in
+    let read : reading.Read = record { company = r.company; query = sent r query } in
+    let kept = (right h.agent read turn.answered step.0 step.2).no_error unharmed in
+    let reply : step.0 ≡ reading.active a =
+      answers-one (keeping.decided h.agent) read turn.answered step.0 (reading.active a) kept answers in
+    let got = connecting.other (holding.active (taken a)) in
+    let heard : step.1 ≡ got = heard-line turn.arrives step.0 step.1 a arrives reply step.3 is_line in
+    let company : next.company ≡ connecting.read got turn.heard ∷ asked =
+      ap (λ x. x.company) step.4 ∙ ap (λ x. connecting.read x turn.heard ∷ asked) heard in
+    subst (λ c. MayUse r c (taken a)) (sym company)
+      (new-answer r events h runs turn query asks in_time a answers early)

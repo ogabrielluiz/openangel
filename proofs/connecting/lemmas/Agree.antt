@@ -1,0 +1,254 @@
+-- The rule of `advance` and the specification always agree. This file knows nothing of the program.
+from Prim.Native.Nat use ℕ, ◌<◌
+use Rattle.holding.specs as holding
+from Rattle.holding.specs use Memory, active, cleared, empty, expired, holds, nothing, over, ranOut, revoked, unusable
+from Rattle.holding.specs.Lemmas.Agree use held, received, remembered
+from Rattle.connecting.specs use
+    Asks, Connection, Connects, Event, Means, Outlasts, Since, Succeeds, Trying, abandoned, advance, clock, connected,
+    later_read, latest_first, lost, next_memory, next_read, not_found, other, reached, read, received as received_version,
+    trying, unconnected
+from native.Bool use ltb
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ⊎_elim, ◌≢◌, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌≡◌, ◌∙◌
+
+-- ---- The events since the attempt succeeded
+
+-- An event that the attempt outlasts doesn't make it succeed.
+clash : (decideBy : ℕ) (e : Event) → Outlasts decideBy e → ¬ Succeeds decideBy e
+clash decideBy (read (other reply) now) goes_on success = success.0 goes_on.0
+clash decideBy (read not_found now) goes_on success = absurd success
+clash decideBy (clock now) goes_on success = absurd success
+clash decideBy lost goes_on success = absurd success
+clash decideBy abandoned goes_on success = absurd success
+
+-- While the attempt goes on, there is nothing since it succeeded.
+apart : (decideBy : ℕ) (before : List Event) (heard : List holding.Event)
+    → Trying decideBy before → ¬ Since decideBy before heard
+apart decideBy [] heard trying_still since = absurd since
+apart decideBy (e ∷ before) heard trying_still since = ⊎_elim
+    (λ first. clash decideBy e trying_still.0 first.1)
+    (λ old. apart decideBy before since.1 trying_still.1 old)
+    since.4
+
+-- An event is at most one thing for a company that is connected.
+means-one : (e : Event) (it jt : holding.Event) → Means e it → Means e jt → it ≡ jt
+means-one (clock now) it jt p q = p ∙ sym q
+means-one (read not_found now) it jt p q = p ∙ sym q
+means-one (read (other reply) now) it jt p q = p ∙ sym q
+means-one lost it jt p q = p ∙ sym q
+means-one abandoned it jt p q = absurd p
+
+-- A history has at most one list of events since the attempt succeeded.
+since-one : (decideBy : ℕ) (before : List Event) (a b : List holding.Event)
+    → Since decideBy before a → Since decideBy before b → a ≡ b
+since-one decideBy [] a b x y = absurd x
+since-one decideBy (e ∷ before) a b x y =
+    let same_first = means-one e x.0 y.0 x.2 y.2 in
+    let same_rest : x.1 ≡ y.1 = elim x.4 [
+        inl first ↦ elim y.4 [
+            inl second ↦ first.2 ∙ sym second.2
+          | inr old ↦ absurd (apart decideBy before y.1 first.0 old)
+          ]
+      | inr older ↦ elim y.4 [
+            inl second ↦ absurd (apart decideBy before x.1 second.0 older)
+          | inr old ↦ since-one decideBy before x.1 y.1 older old
+          ]
+      ] in
+    grind only (x.3, y.3, same_first, same_rest)
+
+-- ---- The connection after a history
+
+-- What it remembers of the permission, after what it heard since the attempt succeeded.
+abbrev memory_of : List holding.Event → Memory
+memory_of heard = record { held = held heard; highest = received heard }
+
+-- What holds of the history, for each connection that the rule can give.
+Case : ℕ → List Event → Connection → Type 0
+Case decideBy events trying = Trying decideBy events
+Case decideBy events (connected memory) =
+    ¬ Trying decideBy events × (heard : List holding.Event) × Since decideBy events heard × (memory ≡ memory_of heard)
+Case decideBy events unconnected =
+    ¬ Trying decideBy events × ((heard : List holding.Event) → ¬ Since decideBy events heard)
+
+-- An event adds no list of events since success, if there was none and the event doesn't make the attempt succeed.
+no-since : (decideBy : ℕ) (e : Event) (before : List Event) → ¬ Trying decideBy before ⊎ ¬ Succeeds decideBy e
+    → ((heard : List holding.Event) → ¬ Since decideBy before heard)
+    → (heard : List holding.Event) → ¬ Since decideBy (e ∷ before) heard
+no-since decideBy e before not_first never heard since = ⊎_elim
+    (λ first. ⊎_elim (λ ended. ended first.0) (λ fails. fails first.1) not_first)
+    (λ old. never since.1 old)
+    since.4
+
+-- The attempt is over at this event.
+stops : (decideBy : ℕ) (e : Event) (before : List Event) → ¬ Outlasts decideBy e → ¬ Succeeds decideBy e
+    → ((heard : List holding.Event) → ¬ Since decideBy before heard)
+    → Case decideBy (e ∷ before) unconnected
+unfolding Case
+stops decideBy e before ends fails never = (λ t. ends t.0, no-since decideBy e before (inr fails) never)
+
+-- A company that is connected hears one more event.
+goes-on : (decideBy : ℕ) (e : Event) (before : List Event) (it : holding.Event) (heard : List holding.Event) (memory : Memory)
+    → Means e it → ¬ Trying decideBy before → Since decideBy before heard → memory ≡ memory_of heard
+    → Case decideBy (e ∷ before) (connected (next_memory memory it))
+unfolding Case
+goes-on decideBy e before it heard memory means ended since is =
+  (λ t. ended t.1, it ∷ heard, (it, heard, means, refl, inr since), ap (λ m. next_memory m it) is)
+
+-- While it tries, an event that doesn't make it succeed leaves it trying until `decideBy`.
+timed : (decideBy now : ℕ) (e : Event) (before : List Event) (b : Bool) → ltb now decideBy ≡ b
+    → (now < decideBy → Outlasts decideBy e) → (Outlasts decideBy e → now < decideBy) → ¬ Succeeds decideBy e
+    → Trying decideBy before
+    → Case decideBy (e ∷ before) (cond b trying unconnected)
+unfolding Case
+timed decideBy now e before true is goes_on in_time fails trying_still = (goes_on (grind only is), trying_still)
+timed decideBy now e before false is goes_on in_time fails trying_still =
+    stops decideBy e before (λ on. absurd (grind only (is, in_time on))) fails
+      (λ heard. apart decideBy before heard trying_still)
+
+-- A usable reply in time makes the attempt succeed.
+succeeds : (decideBy now : ℕ) (reply : holding.Reply) (before : List Event) (b : Bool) → ltb now decideBy ≡ b
+    → reply ≢ unusable → Trying decideBy before
+    → Case decideBy (read (other reply) now ∷ before)
+        (cond b (connected (next_memory (record { held = nothing; highest = 0 }) (holding.read reply now))) unconnected)
+unfolding Case
+succeeds decideBy now reply before true is usable trying_still =
+    let in_time : now < decideBy = grind only is in
+    ( λ t. usable t.0.0,
+      [ holding.read reply now ],
+      (holding.read reply now, [], refl, refl, inl (trying_still, (usable, in_time), refl)),
+      refl )
+succeeds decideBy now reply before false is usable trying_still =
+    stops decideBy (read (other reply) now) before
+      (λ on. absurd (grind only (is, on.1))) (λ success. absurd (grind only (is, success.1)))
+      (λ heard. apart decideBy before heard trying_still)
+
+-- One more event, from any connection.
+one : (decideBy : ℕ) (e : Event) (before : List Event) (now : Connection) → Case decideBy before now
+    → Case decideBy (e ∷ before) (advance now e decideBy)
+unfolding Case
+one decideBy e before unconnected (ended, never) =
+    (λ t. ended t.1, no-since decideBy e before (inl ended) never)
+one decideBy (clock now) before (connected memory) (ended, heard, since, is) =
+    goes-on decideBy (clock now) before (holding.clock now) heard memory refl ended since is
+one decideBy (read not_found now) before (connected memory) (ended, heard, since, is) =
+    goes-on decideBy (read not_found now) before (holding.read unusable now) heard memory refl ended since is
+one decideBy (read (other reply) now) before (connected memory) (ended, heard, since, is) =
+    goes-on decideBy (read (other reply) now) before (holding.read reply now) heard memory refl ended since is
+one decideBy lost before (connected memory) (ended, heard, since, is) =
+    goes-on decideBy lost before holding.lost heard memory refl ended since is
+one decideBy abandoned before (connected memory) (ended, heard, since, is) =
+    (λ t. ended t.1, λ other_heard s. absurd s.2)
+one decideBy (clock now) before trying trying_still =
+    timed decideBy now (clock now) before (ltb now decideBy) refl (λ p. p) (λ p. p) (λ s. s) trying_still
+one decideBy (read not_found now) before trying trying_still =
+    stops decideBy (read not_found now) before (λ on. on) (λ s. s) (λ heard. apart decideBy before heard trying_still)
+one decideBy (read (other unusable) now) before trying trying_still =
+    timed decideBy now (read (other unusable) now) before (ltb now decideBy) refl
+      (λ p. (refl, p)) (λ on. on.1) (λ success. success.0 refl) trying_still
+one decideBy (read (other (active answer)) now) before trying trying_still =
+    succeeds decideBy now (active answer) before (ltb now decideBy) refl (λ p. absurd grind) trying_still
+one decideBy (read (other empty) now) before trying trying_still =
+    succeeds decideBy now empty before (ltb now decideBy) refl (λ p. absurd grind) trying_still
+one decideBy (read (other revoked) now) before trying trying_still =
+    succeeds decideBy now revoked before (ltb now decideBy) refl (λ p. absurd grind) trying_still
+one decideBy (read (other expired) now) before trying trying_still =
+    succeeds decideBy now expired before (ltb now decideBy) refl (λ p. absurd grind) trying_still
+one decideBy lost before trying trying_still = (tt, trying_still)
+one decideBy abandoned before trying trying_still =
+    stops decideBy abandoned before (λ on. on) (λ s. s) (λ heard. apart decideBy before heard trying_still)
+
+-- So it holds after any history.
+cases : (decideBy : ℕ) (events : List Event) → Case decideBy events (reached decideBy events)
+unfolding Case
+cases decideBy [] = tt
+cases decideBy (e ∷ before) = one decideBy e before (reached decideBy before) (cases decideBy before)
+
+-- ---- What the specification promises
+
+-- Each case gives what the specification says of the connection.
+connects : (decideBy : ℕ) (events : List Event) (now : Connection) → Case decideBy events now → Connects decideBy events now
+unfolding Case
+connects decideBy events trying trying_still = record {
+    tries = (λ _. trying_still, λ _. refl);
+    remembers = λ memory is. absurd (grind only is);
+    keeps = λ heard since. absurd (apart decideBy events heard trying_still since)
+  }
+connects decideBy events unconnected (ended, never) = record {
+    tries = (λ is. absurd (grind only is), λ t. absurd (ended t));
+    remembers = λ memory is. absurd (grind only is);
+    keeps = λ heard since. absurd (never heard since)
+  }
+connects decideBy events (connected memory) (ended, heard, since, is) = record {
+    tries = (λ p. absurd (grind only p), λ t. absurd (ended t));
+    remembers = λ other_memory same_one.
+      let equal : other_memory ≡ memory_of heard = grind only (same_one, is) in
+      (heard, since, rw equal (remembered heard));
+    keeps = λ _ _. (memory, refl)
+  }
+
+-- After any history the rule gives what the specification says.
+pub connects-reached : (decideBy : ℕ) (events : List Event) → Connects decideBy events (reached decideBy events)
+connects-reached decideBy events = connects decideBy events (reached decideBy events) (cases decideBy events)
+
+-- A connected company whose permission is not over reads again, with the highest version that it has kept.
+reads-on : (decideBy : ℕ) (events : List Event) (memory : Memory) → Connects decideBy events (connected memory)
+    → memory.held ≢ over
+    → Asks decideBy events (some (received_version memory.highest))
+unfolding Asks
+reads-on decideBy events memory facts stands =
+    let found = facts.remembers memory refl in
+    (found.0, found.1, found.2.stands.0 stands, found.2.highest)
+
+-- A company that is connected reads again, unless its permission is over.
+asks-connected : (decideBy : ℕ) (events : List Event) (memory : Memory) → Connects decideBy events (connected memory)
+    → (now : holding.Held) → memory.held ≡ now
+    → Asks decideBy events (later_read now memory.highest)
+unfolding Asks
+asks-connected decideBy events memory facts over is =
+    ( λ t. absurd (grind only (facts.tries.1 t)),
+      λ heard since stands.
+        let found = facts.remembers memory refl in
+        let same_heard = since-one decideBy events heard found.0 since found.1 in
+        found.2.stands.1 (rw same_heard at stands) is )
+asks-connected decideBy events memory facts nothing is = reads-on decideBy events memory facts (λ o. absurd (grind only (is, o)))
+asks-connected decideBy events memory facts (holds answer) is =
+    reads-on decideBy events memory facts (λ o. absurd (grind only (is, o)))
+asks-connected decideBy events memory facts ranOut is = reads-on decideBy events memory facts (λ o. absurd (grind only (is, o)))
+asks-connected decideBy events memory facts cleared is = reads-on decideBy events memory facts (λ o. absurd (grind only (is, o)))
+
+-- What the company may read next follows from what it has.
+pub asks : (decideBy : ℕ) (events : List Event) (now : Connection) → Connects decideBy events now
+    → Asks decideBy events (next_read now)
+unfolding Asks
+asks decideBy events trying facts = facts.tries.0 refl
+asks decideBy events unconnected facts =
+    ( λ t. absurd (grind only (facts.tries.1 t)),
+      λ heard since _. absurd (grind only ((facts.keeps heard since).1)) )
+asks decideBy events (connected memory) facts = asks-connected decideBy events memory facts memory.held refl
+
+-- ---- What the loop does
+
+-- The loop takes the events as they come. This is what it has in the end, if it has `now` and these are left.
+abbrev pub play : Connection → List Event → ℕ → Connection
+play now [] _ = now
+play now (e ∷ later) decideBy = play (advance now e decideBy) later decideBy
+
+-- Playing the events that are left ends where the whole history ends.
+play-is-reached : (decideBy : ℕ) (later before : List Event)
+    → play (reached decideBy before) later decideBy ≡ reached decideBy (latest_first later ++ before)
+play-is-reached _ [] _ = refl
+play-is-reached decideBy (e ∷ later) before =
+    play-is-reached decideBy later (e ∷ before)
+    ∙ ap (reached decideBy) (sym (append_assoc (latest_first later) [ e ] before))
+
+-- One turn of the loop.
+pub turn : {now next : Connection} {e : Event} {left later : List Event} {decideBy : ℕ} {end : Connection}
+    → play now left decideBy ≡ end → left ≡ e ∷ later → next ≡ advance now e decideBy → play next later decideBy ≡ end
+turn {now} {later} {decideBy} so_far first next = rw next (rw first at so_far)
+
+-- So the loop ends with what the rule gives after the whole history.
+pub plays-all : (events : List Event) (decideBy : ℕ) → play trying events decideBy ≡ reached decideBy (latest_first events)
+plays-all events decideBy = play-is-reached decideBy events [] ∙ ap (reached decideBy) (append-nil (latest_first events))

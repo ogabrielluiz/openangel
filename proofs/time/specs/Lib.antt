@@ -1,0 +1,121 @@
+-- Is this text a time, and which one? OpenAngel, section 6: "A time has one form: `2026-12-02T12:00:05Z`, or with one to
+-- three digits after the seconds, `2026-12-02T12:00:05.250Z`. It is in UTC, with a capital `T` and a capital `Z`, a date
+-- that exists, and seconds from 00 to 59." A text is the list of its bytes.
+--
+-- "A time has come once a clock reads that time or later." So with the number of a time and that of a clock, it has come
+-- when the first is not above the second. Each program that has a clock says that itself.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, not, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+pub mod Lemmas
+
+-- What a time says.
+pub record Moment : Type 0 where
+  pub year : ℕ
+  pub month : ℕ
+  pub day : ℕ
+  pub hour : ℕ
+  pub minute : ℕ
+  pub second : ℕ
+  pub fraction : List ℕ       -- the digits after the seconds
+
+-- ---- The calendar
+
+-- Every fourth year is a leap year, but of those that end a century only every fourth one.
+abbrev pub leap : ℕ → Bool
+leap year = eqb (year % 4) 0 && (not (eqb (year % 100) 0) || eqb (year % 400) 0)
+
+abbrev pub days_in : (year month : ℕ) → ℕ
+days_in year month =
+    cond (eqb month 2) (cond (leap year) 29 28)
+    (cond (eqb month 4 || eqb month 6 || eqb month 9 || eqb month 11) 30 31)
+
+abbrev pub AllDigits : List ℕ → Type 0
+AllDigits [] = Unit
+AllDigits (d ∷ rest) = (d ≤ 9) × AllDigits rest
+
+-- There is such a moment, and four digits are enough for its year.
+pub record Exists (m : Moment) : Type 0 where
+  pub year : m.year ≤ 9999
+  pub month : (1 ≤ m.month) × (m.month ≤ 12)
+  pub day : (1 ≤ m.day) × (m.day ≤ days_in m.year m.month)
+  pub hour : m.hour ≤ 23
+  pub minute : m.minute ≤ 59
+  pub second : m.second ≤ 59
+  pub fraction : (length m.fraction ≤ 3) × AllDigits m.fraction    -- at most three, and each of them a digit
+
+-- ---- How it is written
+
+-- "0" is 0x30, and the other digits follow it.
+abbrev pub digit : ℕ → ℕ
+digit d = 0x30 + d
+
+abbrev pub two : ℕ → List ℕ
+two n = [ digit (n / 10) , digit (n % 10) ]
+
+-- A point and the digits, or nothing if there are none.
+abbrev pub after_seconds : List ℕ → List ℕ
+after_seconds [] = []
+after_seconds (d ∷ rest) = 0x2e ∷ map digit (d ∷ rest)
+
+-- The form "YYYY-MM-DDTHH:MM:SS.FFFZ".
+abbrev pub written : Moment → List ℕ
+written m =
+    two (m.year / 100) ++ two (m.year % 100) ++ [ 0x2d ] ++ two m.month ++ [ 0x2d ] ++ two m.day ++ [ 0x54 ]
+    ++ two m.hour ++ [ 0x3a ] ++ two m.minute ++ [ 0x3a ] ++ two m.second ++ after_seconds m.fraction ++ [ 0x5a ]
+
+-- ---- Which time it is
+
+-- The days of the first years, of which year 0 is the first.
+abbrev pub first_years : ℕ → ℕ
+first_years zero = 0
+first_years (suc year) = first_years year + cond (leap year) 366 365
+
+-- The days of the first months of a year. January is month 1.
+abbrev pub first_months : (year count : ℕ) → ℕ
+first_months year zero = 0
+first_months year (suc count) = first_months year count + days_in year (suc count)
+
+-- Of the digits after the seconds the first counts tenths, the second hundredths and the third thousandths.
+abbrev pub thousandths : List ℕ → ℕ
+thousandths (a ∷ b ∷ c ∷ _) = a * 100 + b * 10 + c
+thousandths [ a , b ] = a * 100 + b * 10
+thousandths [ a ] = a * 100
+thousandths [] = 0
+
+-- The milliseconds from the start of year 0 to this moment. An earlier moment has a smaller number, as
+-- ../lemmas/Order.antt says.
+abbrev pub milliseconds : Moment → ℕ
+milliseconds m =
+    let days : ℕ = first_years m.year + first_months m.year (m.month - 1) + (m.day - 1) in
+    (((days * 24 + m.hour) * 60 + m.minute) * 60 + m.second) * 1000 + thousandths m.fraction
+
+-- What a reader makes of a text: the number of its time, or `none` if it is not a time.
+abbrev pub Reads : List ℕ → Option ℕ → Type 0
+Reads text (some number) = (m : Moment) × Exists m × (text ≡ written m) × (number ≡ milliseconds m)
+Reads text none = (m : Moment) → Exists m → text ≢ written m
+
+-- What a writer makes of a time: a text that is read as this time, or `none` if four digits are not enough for its year.
+abbrev pub Writes : ℕ → Option (List ℕ) → Type 0
+Writes number (some text) = Reads text (some number)
+Writes number none = (m : Moment) → Exists m → number ≢ milliseconds m
+
+-- ---- Parts of a text
+
+-- Two characters that write a number.
+abbrev pub Pair : (tens ones : ℕ) → Option ℕ → Type 0
+Pair tens ones (some n) = (n ≤ 99) × ([ tens , ones ] ≡ two n)
+Pair tens ones none = (n : ℕ) → n ≤ 99 → [ tens , ones ] ≢ two n
+
+-- What stands after the seconds, with the `Z`.
+abbrev pub Ends : List ℕ → Option ℕ → Type 0
+Ends rest (some number) =
+    (digits : List ℕ) × ((length digits ≤ 3) × AllDigits digits)
+    × (rest ≡ after_seconds digits ++ [ 0x5a ]) × (number ≡ thousandths digits)
+Ends rest none = (digits : List ℕ) → (length digits ≤ 3) × AllDigits digits → rest ≢ after_seconds digits ++ [ 0x5a ]

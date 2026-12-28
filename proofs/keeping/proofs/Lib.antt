@@ -1,0 +1,98 @@
+-- The answers to the compiler's goals. `default_tactic` tries each goal that has no answer here.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, ◌≤◌
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+use Rattle.keeping.crate.needs as needs
+from Rattle.keeping.specs.Lemmas.Kept use backed-up, no-copies, record-connected
+from Rattle.keeping.specs.Lemmas.Length use changes-bound, note-bound, past-bound, turn
+from Rattle.keeping.specs.Lemmas.Promises use right
+from Rattle.keeping.specs use Keeps, book, connected, latest_first, mark
+from native.List use length
+from std.Bool use true
+from std.List use [], append-nil, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub keep-returns {𝓁} : needs.keep-returns-goal {𝓁}
+keep-returns generics known before keeps =
+    let kept : Keeps before (record { store = known.fields_of-agent.store; book = known.fields_of-agent.book;
+                                      copies = known.fields_of-agent.copies }) =
+      rw known.fields_of-agent.is at keeps
+    in
+    elim known.match-event.branch [
+        inl way ↦ rw (way.in-Saved.is, way.value-is) (way.apply.ensures.value before keeps)
+      | inr (inl way) ↦ rw (way.in-CutOff.is, way.value-is) (way.apply-in-CutOff.ensures.value before keeps)
+      | inr (inr (inl way)) ↦
+          let permission-is : way.match-permission.permission ≡ mark known.fields_of-agent-store.permission =
+            elim way.match-permission.branch [
+                inl w ↦
+                  w.permission-is
+                  ∙ ap (λ p. some (record p { connected = true })) (sym w.fields_of-permission.is)
+                  ∙ ap mark (sym w.in-Some.is)
+              | inr w ↦ w.permission-is ∙ ap mark (sym w.in-None.is)
+            ]
+          in
+          rw (way.in-Connected.is, way.value-is)
+            (record {
+               store =
+                 ap (λ p. record { change = known.fields_of-agent-store.change; permission = p }) permission-is
+                 ∙ ap (λ s. record s { permission = mark s.permission }) (sym known.fields_of-agent-store.is ∙ kept.store);
+               book = kept.book ∙ sym (record-connected before);
+               copies = kept.copies
+             })
+      | inr (inr (inr (inl way))) ↦
+          rw (way.in-Backup.is, way.value-is)
+            (record {
+               store = kept.store;
+               book = kept.book;
+               copies = backed-up before known.fields_of-agent.copies way.in-Backup.field-0 known.fields_of-agent.store kept.store
+                 kept.copies
+             })
+      | inr (inr (inr (inr way))) ↦
+          rw (way.in-Restore.is, way.value-is)
+            (record {
+               store = kept.copies way.in-Restore.field-0 way.element-agent-copies.value way.element-agent-copies.is;
+               book = kept.book;
+               copies = kept.copies
+             })
+    ]
+
+pub after-loop-event-init {𝓁} : needs.after-loop-event-init-goal {𝓁}
+after-loop-event-init generics known =
+    ( [],
+      record { store = refl; book = refl; copies = no-copies generics.PLACES },
+      append-nil _ ∙ ap latest_first known.into_iter.ensures.value,
+      rw known.into_iter.ensures.value known.requires )
+
+pub after-keep-agent-requires-clause-unnamed-1 {𝓁} : needs.after-keep-agent-requires-clause-unnamed-1-goal {𝓁}
+after-keep-agent-requires-clause-unnamed-1 generics known =
+    let so_far = known.loop-event.invariant in
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    let fewer : suc (length so_far.0) ≤ length known.args.events.now =
+      past-bound {all = known.args.events.now} so_far.2 first
+    in
+    ( omega only (fewer, changes-bound so_far.0, ap (λ b. b.change) so_far.1.book, known.ranges.events-length,
+        known.wide_words.address_space),
+      λ n is.
+        omega only (fewer, note-bound so_far.0 n (sym (ap (λ b. b.note) so_far.1.book) ∙ is), known.ranges.events-length,
+          known.wide_words.address_space) )
+
+pub after-keep-agent-requires-clause-fits {𝓁} : needs.after-keep-agent-requires-clause-fits-goal {𝓁}
+after-keep-agent-requires-clause-fits generics known =
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    (rw first at known.loop-event.invariant.3).0
+
+pub after-loop-event-preserved {𝓁} : needs.after-loop-event-preserved-goal {𝓁}
+after-loop-event-preserved generics known =
+    let so_far = known.loop-event.invariant in
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    (_ ∷ so_far.0, known.keep-agent.ensures.value so_far.0 so_far.1, turn so_far.2 first, (rw first at so_far.3).1)
+
+pub answer_after-returns-clause-person {𝓁} : needs.answer_after-returns-clause-person-goal {𝓁}
+answer_after-returns-clause-person generics known =
+    let keeps = rw known.fields_of-agent.is at known.after-agent.ensures.value in
+    let rule = rw (keeps.store, keeps.book) at known.answer.ensures.value in
+    right (latest_first known.args.events.now) known.args.read known.args.now known.answer.result rule

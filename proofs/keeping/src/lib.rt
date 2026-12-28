@@ -1,0 +1,183 @@
+//! What does a read return after all that the person decided, if a crash cut the agent off in between, or an old copy of its
+//! store came back? OpenAngel, section 5, rule 15, for the personal agent and one permission.
+//!
+//! `specs` is ../specs/Lib.antt. The clauses are what the compiler proves. `Agent` is what the agent has: `keep` changes it,
+//! and `answer` reads it with the table of rule 15, which is the program in ../../reading.
+
+#![targets("x86_64-linux")]
+
+use core::marker::Model;
+use reading::{Book, Note, Permission, Read, Reply, Store, Version, answer};
+
+/// What the person said yes to, as the screen showed it.
+#[derive(Clone, Copy)]
+pub struct Terms<'a> {
+    pub company: &'a [u8],
+    /// Of the company's request
+    pub handle: &'a [u8],
+    pub decide_by: u64,
+    /// A time if the person shares once
+    pub ask_by: Option<u64>,
+    pub stop_within: u32,
+}
+
+impl<'a> Model for Terms<'a> {
+    ghost Value = { specs.Terms };
+    ghost Terms = {
+        λ company handle decide_by ask_by stop_within. record {
+            company = company.now; handle = handle.now; decideBy = decide_by; askBy = ask_by; stopWithin = stop_within
+        }
+    };
+}
+
+/// A change that the agent writes to its record first, and then to its store.
+#[derive(Clone, Copy)]
+pub enum Change<'a> {
+    /// The person says yes to these terms and this text.
+    Share(Terms<'a>, &'a [u8]),
+    /// A new text takes effect: one that the person approved, or that a removal left, or the agent's own.
+    Text(&'a [u8]),
+    /// The answer is set aside.
+    Aside,
+    /// The permission ends at this time: the person stops it, or a newer yes ends it.
+    Stop(u64),
+    /// A change that is about another permission
+    Other,
+}
+
+impl<'a> Model for Change<'a> {
+    ghost Value = { specs.Change };
+    ghost Share = { λ terms first. specs.share terms first.now };
+    ghost Text = { λ new. specs.text new.now };
+    ghost Aside = { specs.aside };
+    ghost Stop = { specs.stop };
+    ghost Other = { specs.other };
+}
+
+#[derive(Clone, Copy)]
+pub enum Event<'a> {
+    /// The record has the change, and then the store.
+    Saved(Change<'a>),
+    /// The record has it, and then the agent is cut off. The store never gets it.
+    CutOff(Change<'a>),
+    /// A read with `request` is answered with 200. Only the store keeps that.
+    Connected,
+    /// The agent copies its store to the place with this number.
+    Backup(usize),
+    /// The store comes back as the copy in that place. In a place without a copy that is an empty store.
+    Restore(usize),
+}
+
+impl<'a> Model for Event<'a> {
+    ghost Value = { specs.Event };
+    ghost Saved = { specs.saved };
+    ghost CutOff = { specs.cut_off };
+    ghost Connected = { specs.connected };
+    ghost Backup = { specs.backup };
+    ghost Restore = { specs.restore };
+}
+
+/// What the agent has: its store, its record, and the copies of the store.
+#[derive(Clone, Copy)]
+pub struct Agent<'a, const PLACES: usize> {
+    pub store: Store<'a>,
+    pub book: Book,
+    pub copies: [Store<'a>; PLACES],
+}
+
+impl<'a, const PLACES: usize> Model for Agent<'a, PLACES> {
+    ghost Value = { specs.Agent };
+    ghost Agent = { λ store book copies. record { store = store; book = book; copies = copies } };
+}
+
+/// The record and the store after a change. `saved` says whether the store gets it too.
+#[total]
+fn apply<'a, const PLACES: usize>(agent: Agent<'a, PLACES>, change: Change<'a>, saved: bool) -> Agent<'a, PLACES>
+    requires { specs.Room agent }
+    ensures {
+        (before : List specs.Event) → specs.Keeps before agent
+        → specs.Keeps (cond saved (specs.saved change) (specs.cut_off change) ∷ before) result
+    }
+{
+    let Agent { store, book, copies } = agent;
+    let number = book.change + 1;
+    let (note, permission) = match (book.note, change) {
+        (None, Change::Share(terms, text)) => {
+            let Terms { company, handle, decide_by, ask_by, stop_within } = terms;
+            let newest = Version { text, number: 1 };
+            let permission = Permission { company, handle, connected: false, decide_by, ask_by, stop_within, newest };
+            (Some(Note { ended: None, aside: false, highest: 1 }), Some(permission))
+        }
+        (Some(note), Change::Text(text)) => {
+            let highest = note.highest + 1;
+            let permission = match store.permission {
+                Some(permission) => Some(Permission { newest: Version { text, number: highest }, ..permission }),
+                None => None,
+            };
+            (Some(Note { ended: note.ended, aside: false, highest }), permission)
+        }
+        (Some(note), Change::Aside) => (Some(Note { aside: true, ..note }), store.permission),
+        (Some(note), Change::Stop(at)) => {
+            // The first end counts.
+            let ended = match note.ended {
+                Some(before) => Some(before),
+                None => Some(at),
+            };
+            (Some(Note { ended, ..note }), store.permission)
+        }
+        (note, _) => (note, store.permission),
+    };
+    Agent { store: if saved { Store { change: number, permission } } else { store }, book: Book { change: number, note }, copies }
+}
+
+/// What the agent has after one more event.
+#[total]
+pub fn keep<'a, const PLACES: usize>(agent: Agent<'a, PLACES>, event: Event<'a>) -> Agent<'a, PLACES>
+    requires { specs.Room agent }
+    requires fits { specs.Fits PLACES event }
+    ensures { (before : List specs.Event) → specs.Keeps before agent → specs.Keeps (event ∷ before) result }
+{
+    match event {
+        Event::Saved(change) => apply(agent, change, true),
+        Event::CutOff(change) => apply(agent, change, false),
+        Event::Connected => {
+            let permission = match agent.store.permission {
+                Some(permission) => Some(Permission { connected: true, ..permission }),
+                None => None,
+            };
+            Agent { store: Store { change: agent.store.change, permission }, ..agent }
+        }
+        Event::Backup(place) => {
+            let mut copies = agent.copies;
+            copies[place] = agent.store;
+            Agent { copies, ..agent }
+        }
+        Event::Restore(place) => Agent { store: agent.copies[place], ..agent },
+    }
+}
+
+/// What the agent has after these events, the first one first.
+#[total]
+pub fn after<'a, const PLACES: usize>(events: &[Event<'a>]) -> Agent<'a, PLACES>
+    requires { specs.AllFit PLACES events.now }
+    ensures { specs.Keeps (specs.latest_first events.now) result }
+{
+    let empty = Store { change: 0, permission: None };
+    let mut agent = Agent { store: empty, book: Book { change: 0, note: None }, copies: [empty; PLACES] };
+    for &event in events {
+        agent = keep(agent, event);
+    }
+    agent
+}
+
+/// What a read returns after these events, the first one first. The agent has room for copies in so many places.
+#[total]
+pub fn answer_after<'a, const PLACES: usize>(events: &[Event<'a>], read: Read<'_>, now: u64) -> Reply<'a>
+    requires { specs.Early now }
+    requires fit { specs.AllFit PLACES events.now }
+    ensures rule { specs.Returns (specs.latest_first events.now) read now result }
+    ensures person { specs.Right (specs.latest_first events.now) read now result }
+{
+    let agent: Agent<'a, PLACES> = after(events);
+    answer(agent.store, agent.book, read, now)
+}

@@ -1,0 +1,6 @@
+-- What follows from the rule, for programs that use this one. The files are in ../lemmas.
+pub mod Decided
+pub mod Kept
+pub mod Length
+pub mod Reads
+pub mod Promises

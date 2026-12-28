@@ -1,0 +1,847 @@
+-- The answers to the compiler's goals. `default_tactic` tries each goal that has no answer here.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+use Rattle.changing.crate.needs as needs
+from Rattle.changing.specs use
+    Approves, Arrived, Changes, Ended, Given, IsApproved, Lacks, May, Refused, RefusedFrom, Typed, Untouched, Words, agent,
+    approves, aside, gives, highest, latest_first, newest, received, refuses, removes
+from Rattle.changing.crate.proofs.Agree use
+    Newer, Stands, Tracks, approval-gives, approved-one, arrived-step, ended-step, equal-texts, finish, found, highest-bound,
+    highest-none, highest-some, lacks-other, may-newer, newer-current, newer-due, newer-not-aside, newest-none, newest-some,
+    not-approved, one-more, refused-from-step, refused-other, start, step, still-arrived, still-ended, still-refused-from,
+    still-typed, tracks-changed, tracks-kept, tracks-refused-it, tracks-refused-none, tracks-refused-other, tracks-unsure,
+    typed-step, unequal-texts, untouched-one
+from native.List use length
+from RattleGenerated.Prelude use Bool, false, not, true, ◌+◌, ◌<◌, ◌≤◌
+from std.List use ◌∷◌
+from std.Logic use inl, inr, ◌↔◌, ◌≢◌, ◌⊎◌
+from std.Option use none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub mod Agree
+
+-- ---- The newest version
+
+pub newest-loop-event-init {𝓁} : needs.newest-loop-event-init-goal {𝓁}
+newest-loop-event-init known = start known.into_iter.ensures.value (refl, refl)
+
+pub newest-overflow_add-number {𝓁} : needs.newest-overflow_add-number-goal {𝓁}
+newest-overflow_add-number known =
+    let so_far = known.loop-event.invariant in
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    one-more {events = known.args.events.now} so_far.1 first (omega only (highest-bound so_far.0, so_far.2.1))
+      known.ranges.events-length known.wide_words.address_space
+
+pub newest-loop-event-preserved {𝓁} : needs.newest-loop-event-preserved-goal {𝓁}
+newest-loop-event-preserved known =
+    step known.loop-event.invariant (rw known.in-Some.is at known.next.ensures.value.lower) λ past _ right.
+      elim known.after-match-gives.branch [
+          inl way ↦
+              let gave : gives known.in-Some.field-0.now ≡ some way.in-Some-gives.field-0 =
+                sym known.gives.ensures.value ∙ way.in-Some-gives.is
+              in
+              let count = way.number-is ∙ way.number.is ∙ ap (λ n. n + 1) right.1 in
+              (way.newest-is
+                 ∙ grind only (way.number.is, right.1, newest-some {e = known.in-Some.field-0.now} past gave),
+               grind only (count, highest-some {e = known.in-Some.field-0.now} past gave))
+        | inr way ↦
+              let gave : gives known.in-Some.field-0.now ≡ none = sym known.gives.ensures.value ∙ way.in-None.is in
+              (way.newest-is ∙ right.0 ∙ sym (newest-none {e = known.in-Some.field-0.now} past gave),
+               way.number-is ∙ right.1 ∙ sym (highest-none {e = known.in-Some.field-0.now} past gave))
+      ]
+
+pub newest-returns {𝓁} : needs.newest-returns-goal {𝓁}
+newest-returns known =
+    (finish (rw known.in-None-next.is at known.next.ensures.value.lower).0 known.loop-event.invariant).0
+
+-- ---- Who set the answer aside
+
+pub aside-loop-event-init {𝓁} : needs.aside-loop-event-init-goal {𝓁}
+aside-loop-event-init known = start known.into_iter.ensures.value refl
+
+pub aside-loop-event-preserved {𝓁} : needs.aside-loop-event-preserved-goal {𝓁}
+aside-loop-event-preserved known =
+    step known.loop-event.invariant (rw known.in-Some.is at known.next.ensures.value.lower) λ past _ right.
+      known.aside_after-aside.ensures.value past right
+
+pub aside-returns {𝓁} : needs.aside-returns-goal {𝓁}
+aside-returns known = finish (rw known.in-None.is at known.next.ensures.value.lower).0 known.loop-event.invariant
+
+-- ---- Was a version approved?
+
+pub is_approved-loop-event-init {𝓁} : needs.is_approved-loop-event-init-goal {𝓁}
+is_approved-loop-event-init known =
+    start known.into_iter.ensures.value (refl, ((λ is. absurd (grind only is)), λ it. absurd it))
+
+pub is_approved-overflow_add-highest {𝓁} : needs.is_approved-overflow_add-highest-goal {𝓁}
+is_approved-overflow_add-highest known =
+    let so_far = known.loop-event.invariant in
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    one-more {events = known.args.events.now} so_far.1 first (omega only (highest-bound so_far.0, so_far.2.0))
+      known.ranges.events-length known.wide_words.address_space
+
+pub is_approved-overflow_add-highest-in-Own {𝓁} : needs.is_approved-overflow_add-highest-in-Own-goal {𝓁}
+is_approved-overflow_add-highest-in-Own known =
+    let so_far = known.loop-event.invariant in
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    one-more {events = known.args.events.now} so_far.1 first (omega only (highest-bound so_far.0, so_far.2.0))
+      known.ranges.events-length known.wide_words.address_space
+
+pub is_approved-loop-event-preserved {𝓁} : needs.is_approved-loop-event-preserved-goal {𝓁}
+is_approved-loop-event-preserved known =
+    step known.loop-event.invariant (rw known.in-Some.is at known.next.ensures.value.lower) λ past _ right.
+      let e = known.in-Some.field-0.now in
+      let v = known.args.version in
+      elim known.after-match-event.branch [
+          inl way ↦
+              let approval : Approves e × ((it : Given) × gives e ≡ some it) =
+                elim way.after-match-event-in-Approves.branch [
+                    inl w ↦
+                        (subst Approves (sym w.in-Approves-event.is) tt,
+                         (w.in-Approves-event.field-0, ap gives w.in-Approves-event.is))
+                  | inr w ↦
+                        let is : e ≡ removes (some w.in-Some-event.field-0) =
+                          w.in-Removes.is ∙ ap removes w.in-Some-event.is
+                        in
+                        (subst Approves (sym is) tt, (w.in-Some-event.field-0, ap gives is))
+                  ]
+              in
+              let more : highest (e ∷ past) ≡ suc (highest past) = highest-some {e = e} past approval.1.1 in
+              let count : way.highest.result ≡ suc (highest past) =
+                way.highest.is ∙ ap (λ n. n + 1) right.0 ∙ omega
+              in
+              let grown : (way.after-if-approved.value ≡ true)
+                  ↔ ((known.loop-event.approved ≡ true) ⊎ (suc (highest past) ≡ v)) =
+                elim way.after-if-approved.branch [
+                    inl w ↦
+                        ( λ _. elim w.after-if-approved-in-Some.branch [
+                              inl w2 ↦ inl w2.if-approved.is
+                            | inr w2 ↦ inr (sym count ∙ w2.if-highest-version.is)
+                            ],
+                          λ _. w.value-is )
+                  | inr w ↦
+                        ( λ yes. absurd (grind only (yes, w.value-is)),
+                          λ either. elim either [
+                              inl was ↦ absurd (grind only (was, w.if-approved.is))
+                            | inr here ↦ absurd (w.if-highest-version.is (count ∙ here))
+                            ] )
+                  ]
+              in
+              ( way.highest-is ∙ count ∙ sym more,
+                rw way.approved-is (approved-one e past v approval.0 right.1 grown) )
+        | inr (inl way) ↦
+              let gave : gives e ≡ some _ = ap gives way.in-Own.is in
+              ( way.highest-is ∙ way.highest.is ∙ ap (λ n. n + 1) right.0 ∙ sym (highest-some {e = e} past gave ∙ omega),
+                rw way.approved-is (not-approved e past v (λ a. subst Approves way.in-Own.is a) right.1) )
+        | inr (inr way) ↦
+              let silent : gives e ≡ none =
+                elim way.match-event.branch [
+                    inl w ↦
+                        elim w.not-in-Removes.branch [
+                            inl w2 ↦ absurd (grind_qf only (w.in-Approves.is, w.in_default.is, w2.in_default-event.is))
+                          | inr w2 ↦ ap gives (w2.in-Removes.is ∙ ap removes w2.in-None.is)
+                          ]
+                  | inr w ↦ grind_qf only (w.in_default-event-2.is)
+                  ]
+              in
+              ( way.highest-is ∙ right.0 ∙ sym (highest-none {e = e} past silent),
+                rw way.approved-is (not-approved e past v (approval-gives e silent) right.1) )
+      ]
+
+pub is_approved-returns {𝓁} : needs.is_approved-returns-goal {𝓁}
+is_approved-returns known = (finish (rw known.in-None-next.is at known.next.ensures.value.lower).0 known.loop-event.invariant).1
+
+-- ---- Did a version arrive?
+
+pub has_arrived-loop-event-init {𝓁} : needs.has_arrived-loop-event-init-goal {𝓁}
+has_arrived-loop-event-init known =
+    start known.into_iter.ensures.value (refl, ((λ is. absurd (grind only is)), λ it. absurd it))
+
+pub has_arrived-overflow_add-highest {𝓁} : needs.has_arrived-overflow_add-highest-goal {𝓁}
+has_arrived-overflow_add-highest known =
+    let so_far = known.loop-event.invariant in
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    one-more {events = known.args.events.now} so_far.1 first (omega only (highest-bound so_far.0, so_far.2.0))
+      known.ranges.events-length known.wide_words.address_space
+
+pub has_arrived-loop-event-preserved {𝓁} : needs.has_arrived-loop-event-preserved-goal {𝓁}
+has_arrived-loop-event-preserved known =
+    step known.loop-event.invariant (rw known.in-Some.is at known.next.ensures.value.lower) λ past _ right.
+      let e = known.in-Some.field-0.now in
+      let v = known.args.version in
+      let counted : known.after-match-gives.highest ≡ highest (e ∷ past) =
+        elim known.after-match-gives.branch [
+            inl way ↦
+                let gave : gives e ≡ some way.in-Some-gives.field-0 =
+                  sym known.gives.ensures.value ∙ way.in-Some-gives.is
+                in
+                way.highest-is ∙ way.highest.is ∙ ap (λ n. n + 1) right.0 ∙ sym (highest-some {e = e} past gave ∙ omega)
+          | inr way ↦
+                let silent : gives e ≡ none = sym known.gives.ensures.value ∙ way.in-None.is in
+                way.highest-is ∙ right.0 ∙ sym (highest-none {e = e} past silent)
+        ]
+      in
+      let seen : (known.after-match-event.arrived ≡ true) ↔ Arrived (e ∷ past) v =
+        elim known.after-match-event.branch [
+            inl way ↦
+                let n = way.in-Received.field-0 in
+                let now : (way.after-if-arrived.value ≡ true) ↔ Arrived (received n ∷ past) v =
+                  elim way.after-if-arrived.branch [
+                      inl w ↦
+                          ( λ _. elim w.after-if-arrived-in-Received.branch [
+                                inl w2 ↦ inr (right.1.0 w2.if-arrived.is)
+                              | inr w2 ↦ inl (w2.if-number-version.is, subst (λ x. v ≤ x) right.0 w2.if-version-highest.is)
+                              ],
+                            λ _. w.value-is )
+                    | inr w ↦
+                          ( λ yes. absurd (grind only (yes, w.value-is)),
+                            λ it. elim it [
+                                inl here ↦ elim w.not-then-number-version.branch [
+                                    inl w2 ↦ absurd (w2.if-number-version.is here.0)
+                                  | inr w2 ↦ absurd (omega only (w2.if-version-highest.is, here.1, right.0))
+                                  ]
+                              | inr earlier ↦ absurd (grind only (right.1.1 earlier, w.if-arrived.is))
+                              ] )
+                    ]
+                in
+                rw (way.arrived-is, way.in-Received.is) now
+          | inr way ↦
+                ( λ yes. still-arrived v e past (right.1.0 (sym way.arrived-is ∙ yes)),
+                  λ it. elim (arrived-step v e past it) [
+                      inl is ↦ absurd (grind_qf only (way.in_default.is, is))
+                    | inr earlier ↦ way.arrived-is ∙ right.1.1 earlier
+                    ] )
+        ]
+      in
+      (counted, seen)
+
+pub has_arrived-returns {𝓁} : needs.has_arrived-returns-goal {𝓁}
+has_arrived-returns known = (finish (rw known.in-None-next.is at known.next.ensures.value.lower).0 known.loop-event.invariant).1
+
+-- ---- Has a text that the person approved arrived?
+
+pub first_arrived-loop-event-init {𝓁} : needs.first_arrived-loop-event-init-goal {𝓁}
+first_arrived-loop-event-init known = start known.into_iter.ensures.value (λ _ here _. absurd here)
+
+pub first_arrived-loop-event-preserved {𝓁} : needs.first_arrived-loop-event-preserved-goal {𝓁}
+first_arrived-loop-event-preserved known =
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    step known.loop-event.invariant first λ past joined none_yet version here approved.
+      let e = known.in-Some.field-0.now in
+      elim (arrived-step version e past here) [
+          inl is ↦
+              let arrived : Arrived (latest_first known.args.events.now) version =
+                found {P = λ h. Arrived h version} (still-arrived version) joined first here
+              in
+              elim known.after-match-event.branch [
+                  inl way ↦
+                      let same : way.in-Received.field-0 ≡ version = cc only (way.in-Received.is, is) in
+                      elim way.not-then-has_arrived.branch [
+                          inl w ↦
+                              let yes = way.has_arrived.ensures.value.1
+                                (subst (Arrived (latest_first known.args.events.now)) (sym same) arrived)
+                              in
+                              absurd (grind only (yes, w.if-has_arrived.is))
+                        | inr w ↦
+                              let yes = w.is_approved.ensures.value.1
+                                (subst (IsApproved (latest_first known.args.events.now)) (sym same) approved)
+                              in
+                              absurd (grind only (yes, w.if-is_approved.is))
+                        ]
+                | inr way ↦ absurd (grind_qf only (way.in_default.is, is))
+                ]
+        | inr earlier ↦ none_yet version earlier approved
+      ]
+
+pub first_arrived-returns {𝓁} : needs.first_arrived-returns-goal {𝓁}
+first_arrived-returns known =
+    let none_at_all = finish (rw known.in-None.is at known.next.ensures.value.lower).0 known.loop-event.invariant in
+    ( λ is. absurd (grind only is), λ it. absurd (none_at_all it.0 it.1 it.2) )
+
+-- ---- Was anything changed since the agent began to write?
+
+pub is_untouched-loop-event-init {𝓁} : needs.is_untouched-loop-event-init-goal {𝓁}
+is_untouched-loop-event-init known = start known.into_iter.ensures.value (refl, ((λ _. tt), λ _. refl))
+
+pub is_untouched-overflow_add-count {𝓁} : needs.is_untouched-overflow_add-count-goal {𝓁}
+is_untouched-overflow_add-count known =
+    let so_far = known.loop-event.invariant in
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    one-more {events = known.args.events.now} so_far.1 first (omega only (so_far.2.0))
+      known.ranges.events-length known.wide_words.address_space
+
+pub is_untouched-loop-event-preserved {𝓁} : needs.is_untouched-loop-event-preserved-goal {𝓁}
+is_untouched-loop-event-preserved known =
+    step known.loop-event.invariant (rw known.in-Some.is at known.next.ensures.value.lower) λ past _ right.
+      let e = known.in-Some.field-0.now in
+      let now : (known.after-if-untouched.value ≡ true)
+          ↔ ((known.loop-event.untouched ≡ true) × ((length past < known.args.began) ⊎ ¬ Changes e)) =
+        elim known.after-if-untouched.branch [
+            inl way ↦
+                ( λ _. (way.if-untouched.is,
+                        elim way.after-if-count-began.branch [
+                            inl w ↦ inl (subst (λ n. n < known.args.began) right.0 w.if-count-began.is)
+                          | inr w ↦ inr λ it. absurd (grind only (w.changes.ensures.value.1 it, w.if-not-changes.is))
+                          ]),
+                  λ _. way.value-is )
+          | inr way ↦
+                ( λ yes. absurd (grind only (yes, way.value-is)),
+                  λ both. elim way.not-then-untouched.branch [
+                      inl w ↦ absurd (grind only (both.0, w.if-untouched.is))
+                    | inr w ↦ elim both.1 [
+                          inl early ↦ absurd (omega only (early, w.if-count-began.is, right.0))
+                        | inr harmless ↦ absurd (harmless (w.changes.ensures.value.0 w.if-not-changes.is))
+                        ]
+                    ] )
+        ]
+      in
+      ( known.count.is ∙ ap (λ n. n + 1) right.0 ∙ omega,
+        untouched-one known.args.began e past right.1 now )
+
+pub is_untouched-returns {𝓁} : needs.is_untouched-returns-goal {𝓁}
+is_untouched-returns known =
+    (finish (rw known.in-None.is at known.next.ensures.value.lower).0 known.loop-event.invariant).1
+
+-- ---- Has the permission ended?
+
+pub has_ended-loop-event-init {𝓁} : needs.has_ended-loop-event-init-goal {𝓁}
+has_ended-loop-event-init known = start known.into_iter.ensures.value (λ it. absurd it)
+
+pub has_ended-returns-in-Ends {𝓁} : needs.has_ended-returns-in-Ends-goal {𝓁}
+has_ended-returns-in-Ends known =
+    let so_far = known.loop-event.invariant in
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    let here : Ended (known.in-Some.field-0.now ∷ so_far.0) =
+      subst (λ x. Ended (x ∷ so_far.0)) (sym known.in-Ends.is) tt
+    in
+    (λ _. found {P = Ended} still-ended so_far.1 first here, λ _. refl)
+
+pub has_ended-loop-event-preserved {𝓁} : needs.has_ended-loop-event-preserved-goal {𝓁}
+has_ended-loop-event-preserved known =
+    step known.loop-event.invariant (rw known.in-Some.is at known.next.ensures.value.lower) λ past _ not_yet it.
+      elim (ended-step known.in-Some.field-0.now past it) [
+          inl is ↦ absurd (grind_qf only (known.in_default.is, is))
+        | inr before ↦ not_yet before
+        ]
+
+pub has_ended-returns {𝓁} : needs.has_ended-returns-goal {𝓁}
+has_ended-returns known =
+    let not_yet = finish (rw known.in-None.is at known.next.ensures.value.lower).0 known.loop-event.invariant in
+    (λ is. absurd (grind only is), λ it. absurd (not_yet it))
+
+-- ---- Did the person type words of their own?
+
+pub has_typed-loop-event-init {𝓁} : needs.has_typed-loop-event-init-goal {𝓁}
+has_typed-loop-event-init known = start known.into_iter.ensures.value (λ it. absurd it)
+
+pub has_typed-returns-then-event-eq {𝓁} : needs.has_typed-returns-then-event-eq-goal {𝓁}
+has_typed-returns-then-event-eq known =
+    let so_far = known.loop-event.invariant in
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    let own_words : known.in-Approves.field-1 ≡ true = grind_qf only (known.if-event-eq.is) in
+    let here : Typed (known.in-Some.field-0.now ∷ so_far.0) =
+      subst (λ x. Typed (x ∷ so_far.0)) (sym known.in-Approves.is) (inl own_words)
+    in
+    (λ _. found {P = Typed} still-typed so_far.1 first here, λ _. refl)
+
+pub has_typed-loop-event-preserved {𝓁} : needs.has_typed-loop-event-preserved-goal {𝓁}
+has_typed-loop-event-preserved known =
+    step known.loop-event.invariant (rw known.in-Some.is at known.next.ensures.value.lower) λ past _ not_yet it.
+      elim (typed-step known.in-Some.field-0.now past it) [
+          inl is ↦ elim known.not-in-Approves.branch [
+              inl way ↦ absurd (grind_qf only (way.in_default.is, is.1))
+            | inr way ↦
+                  let typed : way.in-Approves.field-1 ≡ true = cc only (way.in-Approves.is, is.1) in
+                  absurd (grind_qf only (typed, way.if-event-eq.is))
+            ]
+        | inr before ↦ not_yet before
+        ]
+
+pub has_typed-returns {𝓁} : needs.has_typed-returns-goal {𝓁}
+has_typed-returns known =
+    let not_yet = finish (rw known.in-None.is at known.next.ensures.value.lower).0 known.loop-event.invariant in
+    (λ is. absurd (grind only is), λ it. absurd (not_yet it))
+
+-- ---- Does a text wait?
+
+pub one_waits-loop-event-init {𝓁} : needs.one_waits-loop-event-init-goal {𝓁}
+one_waits-loop-event-init known =
+    start known.into_iter.ensures.value ((λ _ it. absurd it), λ _ is. absurd (cc only (is)))
+
+pub one_waits-loop-event-preserved {𝓁} : needs.one_waits-loop-event-preserved-goal {𝓁}
+one_waits-loop-event-preserved known =
+    step known.loop-event.invariant (rw known.in-Some.is at known.next.ensures.value.lower) λ past _ right.
+      let e = known.in-Some.field-0.now in
+      elim known.match-event.branch [
+          inl way ↦ rw (way.value-is, way.in-Unsure.is) (tracks-unsure way.in-Unsure.field-0 past)
+        | inr (inl way) ↦
+              let refused = way.in-Refuses.field-0 in
+              let next : Tracks way.match-waiting.value (refuses refused ∷ past) =
+                elim way.match-waiting.branch [
+                    inl w ↦
+                        let words = w.in-Some-waiting.field-0 in
+                        let was : Tracks (some words) past = subst (λ x. Tracks x past) w.in-Some-waiting.is right in
+                        let mine : words.text ≡ w.fields_of-words.text.now = ap (λ x. x.text) w.fields_of-words.is in
+                        let theirs : refused.text ≡ way.fields_of-refused.text.now =
+                          ap (λ x. x.text) way.fields_of-refused.is
+                        in
+                        elim w.if-eq.branch [
+                            inl x ↦
+                                let same = equal-texts w.fields_of-words.text.now way.fields_of-refused.text.now
+                                  (sym w.eq.ensures.value ∙ x.if-eq.is)
+                                in
+                                rw (w.value-is, x.value-is)
+                                  (tracks-refused-it {refused = refused} past was (mine ∙ same ∙ sym theirs))
+                          | inr x ↦
+                                let differs = unequal-texts w.fields_of-words.text.now way.fields_of-refused.text.now
+                                  (sym w.eq.ensures.value ∙ x.if-eq.is)
+                                in
+                                rw (w.value-is, x.value-is)
+                                  (tracks-refused-other {refused = refused} past was
+                                     λ same. differs (sym mine ∙ same ∙ theirs))
+                          ]
+                  | inr w ↦
+                        rw w.value-is
+                          (tracks-refused-none {refused = refused} past (subst (λ x. Tracks x past) w.in-None.is right))
+                ]
+              in
+              rw (way.value-is, way.in-Refuses.is) next
+        | inr (inr way) ↦
+              rw way.value-is
+                (elim way.if-changes.branch [
+                    inl w ↦ rw w.value-is (tracks-changed past (way.changes.ensures.value.0 w.if-changes.is))
+                  | inr w ↦
+                        rw w.value-is
+                          (tracks-kept e past
+                             (λ it. absurd (grind only (way.changes.ensures.value.1 it, w.if-changes.is)))
+                             (λ _ is. absurd (grind_qf only (way.in_default.is, is)))
+                             (λ _ is. absurd (grind_qf only (way.in_default.is, is)))
+                             right)
+                  ])
+      ]
+
+pub one_waits-returns {𝓁} : needs.one_waits-returns-goal {𝓁}
+one_waits-returns known =
+    let right = finish (rw known.in-None-next.is at known.next.ensures.value.lower).0 known.loop-event.invariant in
+    elim known.match-waiting-2.branch [
+        inl way ↦
+            let words = way.in-Some-waiting-2.field-0 in
+            (λ _. (words.text, right.1 words way.in-Some-waiting-2.is), λ _. way.value-is)
+      | inr way ↦
+            ( λ yes. absurd (grind only (yes, way.value-is)),
+              λ one. absurd (cc only ((right.0 one.0 one.1).1, way.in-None-waiting.is)) )
+      ]
+
+-- ---- Did the person refuse this text?
+
+pub is_refused-loop-event-init {𝓁} : needs.is_refused-loop-event-init-goal {𝓁}
+is_refused-loop-event-init known =
+    start known.into_iter.ensures.value
+      (((λ _. refl), λ _. refl), ((λ yes. absurd (grind only (yes))), λ it. absurd it))
+
+pub is_refused-loop-event-preserved {𝓁} : needs.is_refused-loop-event-preserved-goal {𝓁}
+is_refused-loop-event-preserved known =
+    step known.loop-event.invariant (rw known.in-Some.is at known.next.ensures.value.lower) λ past _ right.
+      let e = known.in-Some.field-0.now in
+      let text = known.args.text.now in
+      let first : (known.after-match-gives.first ≡ true) ↔ (highest (e ∷ past) ≡ 0) =
+        elim known.after-match-gives.branch [
+            inl way ↦
+                let gave : gives e ≡ some way.in-Some-gives.field-0 =
+                  sym known.gives.ensures.value ∙ way.in-Some-gives.is
+                in
+                ( λ yes. absurd (grind only (yes, way.first-is)),
+                  λ zero. absurd (omega only (zero, highest-some {e = e} past gave)) )
+          | inr way ↦
+                let silent : gives e ≡ none = sym known.gives.ensures.value ∙ way.in-None-gives.is in
+                ( λ yes. highest-none {e = e} past silent ∙ right.0.0 (sym way.first-is ∙ yes),
+                  λ zero. way.first-is ∙ right.0.1 (sym (highest-none {e = e} past silent) ∙ zero) )
+        ]
+      in
+      let refused : (known.after-match-event.value ≡ true) ↔ Refused (e ∷ past) text =
+        elim known.after-match-event.branch [
+            inl way ↦
+                let words = way.in-Refuses.field-0 in
+                let mine : words.text ≡ way.fields_of-words.text.now = ap (λ x. x.text) way.fields_of-words.is in
+                let now : (way.after-if-refused-in-Refuses.value ≡ true) ↔ Refused (refuses words ∷ past) text =
+                  elim way.after-if-refused-in-Refuses.branch [
+                      inl w ↦
+                          ( λ _. elim w.after-if-refused-in-Refuses-2.branch [
+                                inl x ↦ inr (right.1.0 x.if-refused.is)
+                              | inr x ↦ inl (mine ∙ equal-texts way.fields_of-words.text.now text
+                                              (sym x.eq.ensures.value ∙ x.if-eq.is))
+                              ],
+                            λ _. w.value-is )
+                    | inr w ↦
+                          ( λ yes. absurd (grind only (yes, w.value-is)),
+                            λ it. elim it [
+                                inl same ↦ absurd (unequal-texts way.fields_of-words.text.now text
+                                             (sym w.eq.ensures.value ∙ w.if-eq.is) (sym mine ∙ same))
+                              | inr earlier ↦ absurd (grind only (right.1.1 earlier, w.if-refused.is))
+                              ] )
+                    ]
+                in
+                rw (way.value-is, way.in-Refuses.is) now
+          | inr (inl way) ↦
+                let given = way.in-Approves.field-0 in
+                let typed = way.in-Approves.field-1 in
+                let mine : given.words.text ≡ way.fields_of-given-words.text.now =
+                  ap (λ x. x.words.text) way.fields_of-given.is ∙ ap (λ x. x.text) way.fields_of-given-words.is
+                in
+                let now : (way.after-if-refused-in-Approves-2.value ≡ true) ↔ Refused (approves given typed ∷ past) text =
+                  elim way.after-if-refused-in-Approves-2.branch [
+                      inl w ↦
+                          ( λ _.
+                              ( λ lifted. elim w.not-then-eq-then-refused.branch [
+                                    inl x ↦ unequal-texts way.fields_of-given-words.text.now text
+                                              (sym w.eq-then-refused.ensures.value ∙ x.if-eq-then-refused.is)
+                                              (sym mine ∙ lifted.0)
+                                  | inr x ↦ elim lifted.1 [
+                                        inl own_words ↦ absurd (grind only (own_words, x.if-typed.is))
+                                      | inr was_first ↦ absurd (grind only (right.0.1 was_first, x.if-first.is))
+                                      ]
+                                  ],
+                                right.1.0 w.if-refused-in-Approves.is ),
+                            λ _. w.value-is )
+                    | inr w ↦
+                          ( λ yes. absurd (grind only (yes, w.value-is)),
+                            λ it. elim w.not-then-refused-in-Approves.branch [
+                                inl x ↦ absurd (grind only (right.1.1 it.1, x.if-refused-in-Approves.is))
+                              | inr x ↦
+                                    let same = mine ∙ equal-texts way.fields_of-given-words.text.now text
+                                      (sym x.eq-then-refused.ensures.value ∙ x.if-eq-then-refused.is)
+                                    in
+                                    let lifted : (typed ≡ true) ⊎ (highest past ≡ 0) =
+                                      elim x.after-if-typed.branch [
+                                          inl y ↦ inl y.if-typed.is
+                                        | inr y ↦ inr (right.0.0 y.if-first.is)
+                                        ]
+                                    in
+                                    absurd (it.0 (same, lifted))
+                              ] )
+                    ]
+                in
+                rw (way.value-is, way.in-Approves.is) now
+          | inr (inr (inl way)) ↦
+                let given = way.in-Some-event.field-0 in
+                let mine : given.words.text ≡ way.fields_of-given-words.text.now =
+                  ap (λ x. x.words.text) way.fields_of-given.is ∙ ap (λ x. x.text) way.fields_of-given-words.is
+                in
+                let now : (way.after-if-refused-in-Some.value ≡ true) ↔ Refused (removes (some given) ∷ past) text =
+                  elim way.after-if-refused-in-Some.branch [
+                      inl w ↦
+                          ( λ _.
+                              ( λ same. unequal-texts way.fields_of-given-words.text.now text
+                                          (sym w.eq-then-refused-2.ensures.value ∙ w.if-not-eq.is) (sym mine ∙ same),
+                                right.1.0 w.if-refused-in-Some.is ),
+                            λ _. w.value-is )
+                    | inr w ↦
+                          ( λ yes. absurd (grind only (yes, w.value-is)),
+                            λ it. elim w.not-then-refused-in-Some.branch [
+                                inl x ↦ absurd (grind only (right.1.1 it.1, x.if-refused-in-Some.is))
+                              | inr x ↦ absurd (it.0 (mine ∙ equal-texts way.fields_of-given-words.text.now text
+                                                  (sym x.eq-then-refused-2.ensures.value ∙ x.if-not-eq.is)))
+                              ] )
+                    ]
+                in
+                rw (way.value-is, way.in-Removes.is ∙ ap removes way.in-Some-event.is) now
+          | inr (inr (inr way)) ↦
+                let others : (((w : Words) → e ≢ refuses w) × ((it : Given) (typed : Bool) → e ≢ approves it typed)
+                    × ((it : Given) → e ≢ removes (some it))) =
+                  elim way.match-event.branch [
+                      inl w ↦
+                          let is : e ≡ removes none = w.in-Removes.is ∙ ap removes w.in-None.is in
+                          ( (λ _ other. absurd (cc only (is, other))),
+                            (λ _ _ other. absurd (cc only (is, other))),
+                            λ _ other. absurd (cc only (is, other)) )
+                    | inr w ↦
+                          ( (λ _ other. absurd (grind_qf only (w.in_default.is, other))),
+                            (λ _ _ other. absurd (grind_qf only (w.in_default.is, other))),
+                            λ _ other. absurd (grind_qf only (w.in_default.is, other)) )
+                    ]
+                in
+                let kept = refused-other e past text others.0 others.1 others.2 in
+                ( λ yes. subst (λ T. T) (sym kept) (right.1.0 (sym way.value-is ∙ yes)),
+                  λ it. way.value-is ∙ right.1.1 (subst (λ T. T) kept it) )
+        ]
+      in
+      (first, refused)
+
+pub is_refused-returns {𝓁} : needs.is_refused-returns-goal {𝓁}
+is_refused-returns known =
+    (finish (rw known.in-None-next.is at known.next.ensures.value.lower).0 known.loop-event.invariant).1
+
+-- ---- Was a text refused that was written from this?
+
+pub is_refused_from-loop-event-init {𝓁} : needs.is_refused_from-loop-event-init-goal {𝓁}
+is_refused_from-loop-event-init known = start known.into_iter.ensures.value (λ it. absurd it)
+
+pub is_refused_from-returns-then-from-from {𝓁} : needs.is_refused_from-returns-then-from-from-goal {𝓁}
+is_refused_from-returns-then-from-from known =
+    let so_far = known.loop-event.invariant in
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    let from = known.args.from in
+    let same : known.in-Refuses.field-0.from ≡ from = ap (λ x. x.from) known.fields_of-words.is ∙ known.if-from-from.is in
+    let here : RefusedFrom (known.in-Some.field-0.now ∷ so_far.0) from =
+      subst (λ x. RefusedFrom (x ∷ so_far.0) from) (sym known.in-Refuses.is) (inl same)
+    in
+    (λ _. found {P = λ h. RefusedFrom h from} (still-refused-from from) so_far.1 first here, λ _. refl)
+
+pub is_refused_from-loop-event-preserved {𝓁} : needs.is_refused_from-loop-event-preserved-goal {𝓁}
+is_refused_from-loop-event-preserved known =
+    step known.loop-event.invariant (rw known.in-Some.is at known.next.ensures.value.lower) λ past _ not_yet it.
+      elim (refused-from-step known.args.from known.in-Some.field-0.now past it) [
+          inl this ↦ elim known.after-match-event.branch [
+              inl way ↦
+                  let one : way.in-Refuses.field-0 ≡ this.0 = cc only (way.in-Refuses.is, this.1) in
+                  absurd (way.if-from-from.is
+                    (sym (ap (λ x. x.from) way.fields_of-words.is) ∙ ap (λ x. x.from) one ∙ this.2))
+            | inr way ↦ absurd (grind_qf only (way.in_default.is, this.1))
+            ]
+        | inr before ↦ not_yet before
+        ]
+
+pub is_refused_from-returns {𝓁} : needs.is_refused_from-returns-goal {𝓁}
+is_refused_from-returns known =
+    let not_yet = finish (rw known.in-None.is at known.next.ensures.value.lower).0 known.loop-event.invariant in
+    (λ is. absurd (grind only is), λ it. absurd (not_yet it))
+
+-- ---- Does the store lack the highest version?
+
+pub lacks_newest-loop-event-init {𝓁} : needs.lacks_newest-loop-event-init-goal {𝓁}
+lacks_newest-loop-event-init known =
+    start known.into_iter.ensures.value ((λ yes. absurd (grind only (yes))), λ it. absurd it)
+
+pub lacks_newest-loop-event-preserved {𝓁} : needs.lacks_newest-loop-event-preserved-goal {𝓁}
+lacks_newest-loop-event-preserved known =
+    step known.loop-event.invariant (rw known.in-Some.is at known.next.ensures.value.lower) λ past _ right.
+      let e = known.in-Some.field-0.now in
+      elim known.match.branch [
+          inl way ↦
+              let now : (not way.in-Restores.field-0 ≡ true) ↔ (way.in-Restores.field-0 ≡ false) =
+                (grind_qf, grind_qf)
+              in
+              rw (way.value-is, way.in-Restores.is) now
+        | inr way ↦
+              let kept = lacks-other e past λ _ is. absurd (grind_qf only (way.in_default.is, is)) in
+              let now : (way.match-in_default.value ≡ true) ↔ ((gives e ≡ none) × Lacks past) =
+                elim way.match-in_default.branch [
+                    inl w ↦
+                        let gave : gives e ≡ some w.in-Some-2.field-0 = sym known.gives.ensures.value ∙ w.in-Some-2.is in
+                        ( λ yes. absurd (grind only (yes, w.value-is)),
+                          λ it. absurd (cc only (it.0, gave)) )
+                  | inr w ↦
+                        let silent : gives e ≡ none = sym known.gives.ensures.value ∙ w.in-None.is in
+                        ( λ yes. (silent, right.0 (sym w.value-is ∙ yes)),
+                          λ it. w.value-is ∙ right.1 it.1 )
+                  ]
+              in
+              ( λ yes. subst (λ T. T) (sym kept) (now.0 (sym way.value-is ∙ yes)),
+                λ it. way.value-is ∙ now.1 (subst (λ T. T) kept it) )
+      ]
+
+pub lacks_newest-returns {𝓁} : needs.lacks_newest-returns-goal {𝓁}
+lacks_newest-returns known = finish (rw known.in-None-next.is at known.next.ensures.value.lower).0 known.loop-event.invariant
+
+-- ---- The answer
+
+pub may_send-returns {𝓁} : needs.may_send-returns-goal {𝓁}
+may_send-returns known =
+    let all = latest_first known.args.events.now in
+    let mode = known.args.mode in
+    let lasts = known.args.lasts in
+    let draft = known.args.draft in
+    let says = known.args.says in
+    let now = known.args.now in
+    let began : known.fields_of-draft.began ≡ draft.began = sym (ap (λ x. x.began) known.fields_of-draft.is) in
+    let sure : draft.sure ≡ known.fields_of-draft.sure = ap (λ x. x.sure) known.fields_of-draft.is in
+    let from : draft.words.from ≡ known.fields_of-draft-words.from =
+      ap (λ x. x.words.from) known.fields_of-draft.is ∙ ap (λ x. x.from) known.fields_of-draft-words.is
+    in
+    let text : draft.words.text ≡ known.fields_of-draft-words.text.now =
+      ap (λ x. x.words.text) known.fields_of-draft.is ∙ ap (λ x. x.text) known.fields_of-draft-words.is
+    in
+    -- The program's look at the newest version finds just what `May` asks about it.
+    let follows : (known.match-newest.follows ≡ true) ↔ Newer lasts all draft says now =
+      elim known.match-newest.branch [
+          inl way ↦
+              ( λ yes. absurd (grind only (yes, way.follows-is)),
+                λ it. absurd (cc only (known.newest.ensures.value ∙ it.is_newest, way.in-None.is)) )
+        | inr way ↦
+              let v = way.in-Some.field-0 in
+              let newest_is : newest all ≡ some v = sym known.newest.ensures.value ∙ way.in-Some.is in
+              let number : v.number ≡ way.fields_of-value-field-0.number =
+                ap (λ x. x.number) way.fields_of-value-field-0.is
+              in
+              let given : v.given ≡ way.fields_of-value-field-0.given = ap (λ x. x.given) way.fields_of-value-field-0.is in
+              let at : v.given.at ≡ way.fields_of-value-field-0-given.at =
+                ap (λ x. x.at) given ∙ ap (λ x. x.at) way.fields_of-value-field-0-given.is
+              in
+              let words : v.given.words ≡ way.fields_of-value-field-0-given.words =
+                ap (λ x. x.words) given ∙ ap (λ x. x.words) way.fields_of-value-field-0-given.is
+              in
+              let written : v.given.words.from ≡ way.fields_of-words.from =
+                ap (λ x. x.from) words ∙ ap (λ x. x.from) way.fields_of-words.is
+              in
+              let shown : v.given.words.text ≡ way.fields_of-words.text.now =
+                ap (λ x. x.text) words ∙ ap (λ x. x.text) way.fields_of-words.is
+              in
+              let timely : (way.after-if-at-now.due ≡ true) ↔ (v.given.at + lasts ≤ now) =
+                elim way.after-if-at-now.branch [
+                    inl a ↦ ((λ _. omega only (a.if-at-now.is, a.if-lasts-now.is, at)), λ _. a.due-is)
+                  | inr a ↦
+                        ( λ yes. absurd (grind only (yes, a.due-is)),
+                          λ passed. elim a.not-then-at-now.branch [
+                              inl b ↦ absurd (omega only (passed, at, b.if-at-now.is))
+                            | inr b ↦ absurd (omega only (passed, at, b.if-at-now.is, b.if-lasts-now.is))
+                            ] )
+                  ]
+              in
+              ( λ yes. elim way.after-if-due.branch [
+                    inl w ↦
+                        let holds : Stands (aside all) all draft says v =
+                          elim w.match-aside.branch [
+                              inl x ↦
+                                  let unset : aside all ≡ none = sym w.aside.ensures.value ∙ x.in-None-aside.is in
+                                  let news : Stands none all draft says v =
+                                    elim x.after-if-has_arrived.branch [
+                                        inl y ↦
+                                            ( subst (Arrived all) (sym number)
+                                                (x.has_arrived.ensures.value.0 y.if-has_arrived.is),
+                                              (λ same. y.if-says-from.is (same ∙ written)),
+                                              (λ same. y.if-from-from.is (sym from ∙ same ∙ written)),
+                                              λ same. unequal-texts known.fields_of-draft-words.text.now
+                                                way.fields_of-words.text.now (sym y.eq.ensures.value ∙ y.if-not-eq.is)
+                                                (sym text ∙ same ∙ shown) )
+                                      | inr y ↦ absurd (grind only (w.if.is, x.value-is, y.value-is))
+                                      ]
+                                  in
+                                  subst (λ a. Stands a all draft says v) (sym unset) news
+                            | inr x ↦
+                                  let set : aside all ≡ some x.in-Some-aside.field-0 =
+                                    sym w.aside.ensures.value ∙ x.in-Some-aside.is
+                                  in
+                                  let by_agent : x.in-Some-aside.field-0 ≡ agent =
+                                    elim x.match-aside-in-Some.branch [
+                                        inl z ↦ z.in-Agent.is
+                                      | inr z ↦ absurd (grind only (w.if.is, x.value-is, z.value-is))
+                                      ]
+                                  in
+                                  subst (λ a. Stands a all draft says v) (sym set) by_agent
+                            ]
+                        in
+                        record { version = v; is_newest = newest_is; is_due = timely.0 w.if-due.is; holds = holds }
+                  | inr w ↦ absurd (grind only (yes, way.follows-is, w.follows-is))
+                  ],
+                λ it. elim way.after-if-due.branch [
+                    inl w ↦ way.follows-is ∙ w.follows-is
+                  | inr w ↦
+                        let due = timely.1 (newer-due it v newest_is) in
+                        elim w.not-then-due.branch [
+                            inl x ↦ absurd (grind only (due, x.if-due.is))
+                          | inr x ↦
+                                let holds : Stands (aside all) all draft says v =
+                                  subst (λ u. Stands (aside all) all draft says u)
+                                    (cc only (sym it.is_newest ∙ newest_is)) it.holds
+                                in
+                                elim x.match-aside.branch [
+                                    inl y ↦
+                                        let unset : aside all ≡ none = sym x.aside.ensures.value ∙ y.in-None-aside.is in
+                                        let news : Stands none all draft says v =
+                                          subst (λ a. Stands a all draft says v) unset holds
+                                        in
+                                        elim y.after-if-has_arrived.branch [
+                                            inl z ↦ absurd (grind only (x.if.is, y.value-is, z.value-is))
+                                          | inr z ↦ elim z.not-then-has_arrived.branch [
+                                                inl r ↦
+                                                    let came = y.has_arrived.ensures.value.1
+                                                      (subst (Arrived all) number news.0)
+                                                    in
+                                                    absurd (grind only (came, r.if-has_arrived.is))
+                                              | inr (inl r) ↦ absurd (news.1 (r.if-says-from.is ∙ sym written))
+                                              | inr (inr (inl r)) ↦ absurd (news.2 (from ∙ r.if-from-from.is ∙ sym written))
+                                              | inr (inr (inr r)) ↦
+                                                    let same = equal-texts known.fields_of-draft-words.text.now
+                                                      way.fields_of-words.text.now
+                                                      (sym r.eq.ensures.value ∙ r.if-not-eq.is)
+                                                    in
+                                                    absurd (news.3 (text ∙ same ∙ sym shown))
+                                              ]
+                                          ]
+                                  | inr y ↦
+                                        let set : aside all ≡ some y.in-Some-aside.field-0 =
+                                          sym x.aside.ensures.value ∙ y.in-Some-aside.is
+                                        in
+                                        let by_agent : y.in-Some-aside.field-0 ≡ agent =
+                                          subst (λ a. Stands a all draft says v) set holds
+                                        in
+                                        elim y.match-aside-in-Some.branch [
+                                            inl z ↦ absurd (grind only (x.if.is, y.value-is, z.value-is))
+                                          | inr z ↦ absurd (cc only (by_agent, z.in-Person.is))
+                                          ]
+                                  ]
+                          ]
+                  ] )
+        ]
+    in
+    elim known.after-if-chosen.branch [
+        inl way ↦
+            let newer = follows.0 way.if-follows.is in
+            let allowed : May mode lasts all draft says now =
+              record {
+                chosen =
+                  elim known.match-mode.branch [
+                      inl m ↦ m.in-Unseen.is
+                    | inr m ↦ absurd (grind only (way.if-chosen.is, m.chosen-is))
+                    ];
+                stands = λ it. absurd (grind only (way.has_ended.ensures.value.1 it, way.if-not-has_ended.is));
+                untouched =
+                  subst (λ n. Untouched n all) began (way.is_untouched.ensures.value.0 way.if-is_untouched.is);
+                first_arrived = way.first_arrived.ensures.value.0 way.if-first_arrived.is;
+                due = newer-due newer;
+                arrived = λ v is. (newer-current newer v is).0;
+                changed = λ v is. let news = newer-current newer v is in (news.1, news.2, news.3);
+                not_typed = λ it. absurd (grind only (way.has_typed.ensures.value.1 it, way.if-not-has_typed.is));
+                sure = sure ∙ way.if-sure.is;
+                none_waits = λ waiting it.
+                  absurd (grind only (way.one_waits.ensures.value.1 (waiting, it), way.if-not-one_waits.is));
+                not_aside = newer-not-aside newer;
+                not_refused = λ it.
+                  absurd (grind only
+                    (way.is_refused.ensures.value.1 (subst (Refused all) text it), way.if-not-is_refused.is));
+                since_refusals = λ it.
+                  absurd (grind only (way.is_refused_from.ensures.value.1 it, way.if-not-is_refused_from.is));
+                store = λ it. absurd (grind only (way.lacks_newest.ensures.value.1 it, way.if-not-lacks_newest.is))
+              }
+            in
+            (λ _. allowed, λ _. way.value-is)
+      | inr way ↦
+            ( λ yes. absurd (grind only (yes, way.value-is)),
+              λ may. absurd (elim way.not-then-chosen.branch [
+                  inl w ↦ elim known.match-mode.branch [
+                      inl m ↦ absurd (grind only (w.if-chosen.is, m.chosen-is))
+                    | inr m ↦ absurd (grind_qf only (m.in-Once.is, may.chosen))
+                    ]
+                | inr (inl w) ↦ absurd (grind only (follows.1 (may-newer may), w.if-follows.is))
+                | inr (inr (inl w)) ↦ may.stands (w.has_ended.ensures.value.0 w.if-not-has_ended.is)
+                | inr (inr (inr (inl w))) ↦
+                      let yes = w.is_untouched.ensures.value.1 (subst (λ n. Untouched n all) (sym began) may.untouched) in
+                      absurd (grind only (yes, w.if-is_untouched.is))
+                | inr (inr (inr (inr (inl w)))) ↦
+                      absurd (grind only (w.first_arrived.ensures.value.1 may.first_arrived, w.if-first_arrived.is))
+                | inr (inr (inr (inr (inr (inl w))))) ↦ may.not_typed (w.has_typed.ensures.value.0 w.if-not-has_typed.is)
+                | inr (inr (inr (inr (inr (inr (inl w)))))) ↦ absurd (grind only (sym sure ∙ may.sure, w.if-sure.is))
+                | inr (inr (inr (inr (inr (inr (inr (inl w))))))) ↦
+                      let waits = w.one_waits.ensures.value.0 w.if-not-one_waits.is in
+                      may.none_waits waits.0 waits.1
+                | inr (inr (inr (inr (inr (inr (inr (inr (inl w)))))))) ↦
+                      may.not_refused (subst (Refused all) (sym text) (w.is_refused.ensures.value.0 w.if-not-is_refused.is))
+                | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl w))))))))) ↦
+                      may.since_refusals (w.is_refused_from.ensures.value.0 w.if-not-is_refused_from.is)
+                | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr w))))))))) ↦
+                      may.store (w.lacks_newest.ensures.value.0 w.if-not-lacks_newest.is)
+                ]) )
+      ]
