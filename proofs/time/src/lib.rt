@@ -1,0 +1,141 @@
+//! Is this text a time, and which one, and how is a time written? OpenAngel, section 6: "A time has one form". The personal
+//! agent writes `decideBy`, `askBy` and `useBy`, and the company has to read the same times.
+//!
+//! `specs` is ../specs/Lib.antt. The clauses are what the compiler proves.
+
+#![targets("x86_64-linux")]
+
+/// The number that two characters write, if both are digits.
+#[total]
+fn two(tens: u8, ones: u8) -> Option<u64>
+    ensures { specs.Pair tens ones result }
+{
+    match (tens, ones) {
+        (b'0'..=b'9', b'0'..=b'9') => Some((tens - b'0') as u64 * 10 + (ones - b'0') as u64),
+        _ => None,
+    }
+}
+
+/// The digits after the seconds, and the `Z`: how many thousandths of a second they are.
+#[total]
+fn thousandths(rest: &[u8]) -> Option<u64>
+    ensures { specs.Ends rest.now result }
+{
+    let (a, b, c) = match rest {
+        [b'Z'] => (b'0', b'0', b'0'),
+        [b'.', a, b'Z'] => (*a, b'0', b'0'),
+        [b'.', a, b, b'Z'] => (*a, *b, b'0'),
+        [b'.', a, b, c, b'Z'] => (*a, *b, *c),
+        _ => return None,
+    };
+    match (two(b'0', a), two(b, c)) {
+        (Some(tenths), Some(later)) => Some(tenths * 100 + later),
+        _ => None,
+    }
+}
+
+#[total]
+fn is_leap(year: u64) -> bool
+    ensures { result ≡ specs.leap year }
+{
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+#[total]
+fn days_in(year: u64, month: u64) -> u64
+    ensures { result ≡ specs.days_in year month }
+{
+    match month {
+        2 => if is_leap(year) { 29 } else { 28 },
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+/// The days of the first years, of which year 0 is the first. It counts a leap day for each year that can be divided by 4,
+/// takes back those that can be divided by 100, and gives back those that can be divided by 400.
+#[total]
+fn first_years(count: u64) -> u64
+    requires { count ≤ 10000 }
+    ensures { result ≡ specs.first_years count }
+    ensures bound { result ≤ count * 366 }
+{
+    count * 365 + (count + 3) / 4 - (count + 99) / 100 + (count + 399) / 400
+}
+
+/// The days of the first months of a year.
+#[total]
+fn first_months(year: u64, count: u64) -> u64
+    requires { count ≤ 12 }
+    ensures { result ≡ specs.first_months year count }
+{
+    let mut days = 0;
+    for earlier in 0..count {
+        days += days_in(year, earlier + 1);
+    }
+    days
+}
+
+/// The milliseconds from the start of year 0 to this time, or `None` if the text is not a time.
+#[total]
+pub fn read_time(text: &[u8]) -> Option<u64>
+    ensures { specs.Reads text.now result }
+{
+    let Some((&[y1, y2, y3, y4, b'-', m1, m2, b'-', d1, d2, b'T', h1, h2, b':', n1, n2, b':', s1, s2], rest)) =
+        text.split_first_chunk::<19>()
+    else {
+        return None;
+    };
+    let (Some(century), Some(of_century), Some(month), Some(day)) = (two(y1, y2), two(y3, y4), two(m1, m2), two(d1, d2)) else {
+        return None;
+    };
+    let (Some(hour), Some(minute), Some(second), Some(milli)) = (two(h1, h2), two(n1, n2), two(s1, s2), thousandths(rest)) else {
+        return None;
+    };
+    let year = century * 100 + of_century;
+    if month < 1 || 12 < month || day < 1 || days_in(year, month) < day || 23 < hour || 59 < minute || 59 < second {
+        return None;
+    }
+    let days = first_years(year) + first_months(year, month - 1) + (day - 1);
+    Some((((days * 24 + hour) * 60 + minute) * 60 + second) * 1000 + milli)
+}
+
+/// The two digits of a number.
+#[total]
+fn digits(n: u64) -> [u8; 2]
+    requires { n ≤ 99 }
+    ensures { result ≡ specs.two n }
+{
+    [b'0' + (n / 10) as u8, b'0' + (n % 10) as u8]
+}
+
+/// A text of this time, or `None` if its year has more than four digits.
+#[total]
+pub fn write_time(number: u64) -> Option<[u8; 24]>
+    ensures { specs.Writes number result }
+{
+    let days = number / 86_400_000;
+    if first_years(10_000) <= days {
+        return None;
+    }
+    // No year has more than 366 days, so this is the right year or one before it.
+    let mut year = days / 366;
+    while first_years(year + 1) <= days {
+        year += 1;
+    }
+    let of_year = days - first_years(year);
+    let mut month = 1;
+    while first_months(year, month) <= of_year {
+        month += 1;
+    }
+    let day = of_year - first_months(year, month - 1) + 1;
+
+    let ([y1, y2], [y3, y4]) = (digits(year / 100), digits(year % 100));
+    let ([m1, m2], [d1, d2]) = (digits(month), digits(day));
+    let ([h1, h2], [n1, n2]) = (digits(number / 3_600_000 % 24), digits(number / 60_000 % 60));
+    let ([s1, s2], [_, f1], [f2, f3]) =
+        (digits(number / 1000 % 60), digits(number % 1000 / 100), digits(number % 100));
+    Some([
+        y1, y2, y3, y4, b'-', m1, m2, b'-', d1, d2, b'T', h1, h2, b':', n1, n2, b':', s1, s2, b'.', f1, f2, f3, b'Z',
+    ])
+}

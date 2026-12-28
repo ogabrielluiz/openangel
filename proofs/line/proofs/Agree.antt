@@ -1,0 +1,160 @@
+-- The loop's check and the specification agree. This file knows nothing of the program.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Text.Utf8 use took_first, took_none
+from Rattle.core.specs.Text.Char use is_whitespace
+from Rattle.core.specs.Text.Utf8 use Encodes, IsFirst, Takes
+from Rattle.line.specs use Allowed, Forbidden, Line, NotBlank, White
+from native.Bool use eqb, leb
+from native.List use length, lengths
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌↔◌, ◌≢◌, ◌⊎◌
+from std.Option use none
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- One character
+
+abbrev pub is_within : (low high c : ℕ) → Bool
+is_within low high c = leb low c && leb c high
+
+abbrev pub forbidden : ℕ → Bool
+forbidden c =
+    leb c 0x1f
+    || is_within 0x7f 0x9f c
+    || eqb c 0x2028
+    || eqb c 0x2029
+    || eqb c 0x61c
+    || eqb c 0x200e
+    || eqb c 0x200f
+    || is_within 0x202a 0x202e c
+    || is_within 0x2066 0x2069 c
+
+-- So the two lists, here and in `specs`, hold the same characters.
+pub forbids : (c : ℕ) → (forbidden c ≡ true) ↔ Forbidden c
+forbids c = (λ p. grind, λ p. grind)
+
+pub whitens : (c : ℕ) → (is_whitespace c ≡ true) ↔ White c
+whitens c = (λ p. grind, λ p. grind)
+
+-- ---- What the loop does with the characters that are left, after `count` of them, with or without one that is not white space
+
+abbrev pub check : (most count : ℕ) (not_blank : Bool) → List ℕ → Bool
+check _ _ not_blank [] = not_blank
+check most count not_blank (c ∷ later) =
+    cond (eqb count most || forbidden c) false (check most (count + 1) (not_blank || not (is_whitespace c)) later)
+
+allowed-first : {c : ℕ} {later : List ℕ} → ¬ Forbidden c → Allowed later → Allowed (c ∷ later)
+allowed-first {c} first rest zero d is = grind
+allowed-first first rest (suc i) d is = rest i d is
+
+not-blank-later : {c : ℕ} {later : List ℕ} → NotBlank later → NotBlank (c ∷ later)
+not-blank-later (i, d, is, seen) = (suc i, d, is, seen)
+
+not-blank-parts : {c : ℕ} {later : List ℕ} → NotBlank (c ∷ later) → (¬ White c) ⊎ NotBlank later
+not-blank-parts {c} (zero, d, is, seen) = inl grind
+not-blank-parts (suc i, d, is, seen) = inr (i, d, is, seen)
+
+-- ---- The check says yes exactly for a line
+
+check-first : (most count : ℕ) (not_blank : Bool) (c : ℕ) (later : List ℕ)
+    → check most count not_blank (c ∷ later) ≡ true
+    → (count ≢ most) × (forbidden c ≡ false) × (check most (count + 1) (not_blank || not (is_whitespace c)) later ≡ true)
+check-first most count not_blank c later p = (grind, grind, grind)
+
+check-next : (most count : ℕ) (not_blank : Bool) (c : ℕ) (later : List ℕ)
+    → count ≢ most → forbidden c ≡ false
+    → check most (count + 1) (not_blank || not (is_whitespace c)) later ≡ true
+    → check most count not_blank (c ∷ later) ≡ true
+check-next most count not_blank c later room fine rest = grind
+
+correct : (most : ℕ) (text : List ℕ) (count : ℕ) (not_blank : Bool) → count ≤ most
+    → (check most count not_blank text ≡ true)
+        ↔ (count + length text ≤ most × Allowed text × ((not_blank ≡ true) ⊎ NotBlank text))
+correct most [] count not_blank bound =
+  ( λ p. (grind lengths, (λ i c is. absurd grind), inl p),
+    λ s. elim s.2 [ inl p ↦ p | inr v ↦ absurd (grind only v.2) ] )
+correct most (c ∷ later) count not_blank bound =
+  ( λ p.
+      let first = check-first most count not_blank c later p in
+      let rest = (correct most later (count + 1) (not_blank || not (is_whitespace c)) (omega only (bound, first.0))).0 first.2 in
+      ( grind only (rest.0, lengths),
+        allowed-first (λ bad. absurd (grind only ((forbids c).1 bad, first.1))) rest.1,
+        elim rest.2 [
+          inl seen ↦ elim (split not_blank c seen) [ inl before ↦ inl before | inr now ↦ inr (0, c, refl, now) ]
+        | inr after ↦ inr (not-blank-later after)
+        ] ),
+    λ s.
+      let room : count ≢ most = grind only (s.0, lengths) in
+      let fine : forbidden c ≡ false = grind (forbids c, s.1 0 c refl) in
+      let more : count + 1 + length later ≤ most = grind only (s.0, lengths) in
+      let seen : ((not_blank || not (is_whitespace c)) ≡ true) ⊎ NotBlank later = elim s.2 [
+          inl before ↦ inl grind
+        | inr some_one ↦ elim (not-blank-parts some_one) [ inl now ↦ inl (grind (whitens c)) | inr after ↦ inr after ]
+        ] in
+      check-next most count not_blank c later room fine
+        ((correct most later (count + 1) (not_blank || not (is_whitespace c)) (omega only (bound, room))).1
+          (more, (λ i. s.1 (suc i)), seen)) )
+  where
+    split : (not_blank : Bool) (c : ℕ) → (not_blank || not (is_whitespace c)) ≡ true → (not_blank ≡ true) ⊎ ¬ White c
+    split true c p = inl refl
+    split false c p = inr λ w. grind only ((whitens c).1 w, p)
+
+-- What `is_line` promises, from the loop's check.
+pub is-a-line : (most : ℕ) (text : List ℕ) → (check most 0 false text ≡ true) ↔ Line most text
+is-a-line most text =
+  let it = correct most text 0 false omega in
+  ( λ p. let s = it.0 p in
+      record {
+        short = omega only s.0; allowed = s.1;
+        not_blank = elim s.2 [ inl never ↦ absurd (grind only never) | inr v ↦ v ]
+      },
+    λ l. it.1 (omega only l.short, l.allowed, inr l.not_blank) )
+
+-- ---- What the loop keeps
+
+-- Whichever characters the text has, the check of those that are left, from here, gives what the check of all gives.
+abbrev pub Keeps : (most count : ℕ) (not_blank : Bool) (text rest : List ℕ) → Type 0
+Keeps most count not_blank text rest =
+    (characters : List ℕ) → Encodes characters text
+    → (left : List ℕ) × Encodes left rest × (check most count not_blank left ≡ check most 0 false characters)
+
+-- A character is taken off the text, so it is the first of those that are left.
+taken : {left rest after : List ℕ} {c : ℕ} → Encodes left rest → IsFirst rest c after
+    → (later : List ℕ) × Encodes later after × (left ≡ c ∷ later)
+taken {left} {rest} {after} {c} it first =
+    let found = took_first left c after it.0 (first.0, sym it.1 ∙ first.1) in
+    (found.0, (found.1, found.2), found.3)
+
+pub turns : {most count : ℕ} {not_blank : Bool} {text rest after : List ℕ} {c : ℕ}
+    → Keeps most count not_blank text rest → IsFirst rest c after → count ≢ most → ¬ Forbidden c
+    → Keeps most (count + 1) (not_blank || not (is_whitespace c)) text after
+turns {most} {count} {not_blank} {c} keeps first room fine characters it =
+    let (left, spelled, same) = keeps characters it in
+    let (later, rest_is, left_is) = taken spelled first in
+    let may : forbidden c ≡ false = grind (forbids c, fine) in
+    (later, rest_is, sym (passes most count not_blank c later room may) ∙ ap (check most count not_blank) (sym left_is) ∙ same)
+  where
+    passes : (most count : ℕ) (not_blank : Bool) (c : ℕ) (later : List ℕ) → count ≢ most → forbidden c ≡ false
+        → check most count not_blank (c ∷ later) ≡ check most (count + 1) (not_blank || not (is_whitespace c)) later
+    passes most count not_blank c later room fine = grind
+
+-- The loop returns `false` at a character that is one too many or may not stand in a line.
+pub refuses : {most count : ℕ} {not_blank : Bool} {text rest after : List ℕ} {c : ℕ}
+    → Keeps most count not_blank text rest → IsFirst rest c after → (count ≡ most) ⊎ Forbidden c
+    → (characters : List ℕ) → Encodes characters text → (false ≡ true) ↔ Line most characters
+refuses {most} {count} {not_blank} {c} keeps first why characters it =
+    let (left, spelled, same) = keeps characters it in
+    let (later, _, left_is) = taken spelled first in
+    let stops : check most count not_blank (c ∷ later) ≡ false = grind (forbids c, why) in
+    let is_false : check most 0 false characters ≡ false = sym same ∙ ap (check most count not_blank) left_is ∙ stops in
+    rw (← is_false) (is-a-line most characters)
+
+-- No character is left.
+pub finishes : {most count : ℕ} {not_blank : Bool} {text rest after : List ℕ}
+    → Keeps most count not_blank text rest → Takes IsFirst rest none after
+    → (characters : List ℕ) → Encodes characters text → (not_blank ≡ true) ↔ Line most characters
+finishes {most} {count} {not_blank} {after} keeps none_left characters it =
+    let (left, spelled, same) = keeps characters it in
+    let is_empty : left ≡ [] = took_none left after spelled.0 (rw (sym spelled.1) none_left) in
+    let is_not_blank : not_blank ≡ check most 0 false characters = ap (check most count not_blank) (sym is_empty) ∙ same in
+    rw is_not_blank (is-a-line most characters)

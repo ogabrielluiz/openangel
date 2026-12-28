@@ -44,6 +44,7 @@ To try two apps with one personal agent, run the [private HTTPS exercise](demo/h
 | [schema/](schema/) | JSON Schemas for each JSON message body. | Informative |
 | [examples/](examples/README.md) | Recorded exchanges between the two agents, with [the lunch example](examples/lunch-paragraph/README.md), which follows the flow in the overview. | Informative |
 | [conformance/](conformance/README.md) | Checks for company and personal agents. | Informative |
+| [proofs/](proofs/README.md) | Eight small programs that follow rules of the specification, with proofs that a compiler checks, and a tool that gives their answers, to compare an agent with. | Experimental |
 | [implementations/](implementations/README.md) | The Rust personal agent and Bento, a TypeScript company agent. | Informative |
 | [sdks/](sdks/README.md) | TypeScript and Python packages for company agents, with runnable examples. | Experimental |
 | [demo/](demo/README.md) | Walkthroughs, a [private HTTPS exercise](demo/https/README.md), the [public square](demo/suggestions/README.md) and [Decidim](demo/decidim/README.md) examples, the Chrome check and a Claude Code adapter for drafting. | Informative |

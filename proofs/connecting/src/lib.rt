@@ -1,0 +1,163 @@
+//! Does a company still try to connect, or is it connected, and what may it read next? OpenAngel, section 4, "Connecting",
+//! from the moment at which it acts on the browser's return. After that it remembers what `holding` says.
+//!
+//! `specs` is ../specs/Lib.antt. The clauses are what the compiler proves.
+
+#![targets("x86_64-linux")]
+
+use core::marker::Model;
+use holding::{Held, Memory, raise, step};
+
+/// What comes back for a read.
+#[derive(Clone, Copy)]
+pub enum Reply<'a> {
+    /// A 404
+    NotFound,
+    /// Anything else, or nothing, as `holding` sorts it
+    Other(holding::Reply<'a>),
+}
+
+impl<'a> Model for Reply<'a> {
+    ghost Value = { specs.Reply };
+    ghost NotFound = { specs.not_found };
+    ghost Other = { specs.other };
+}
+
+#[derive(Clone, Copy)]
+pub enum Event<'a> {
+    /// The company looks at its clock.
+    Clock(u64),
+    /// Its read is answered, or gives nothing, at this time on its clock.
+    Read(Reply<'a>, u64),
+    /// A restart or a restore finds the current records, and the text missing or damaged.
+    Lost,
+    /// It can't tell where the permission stands, so it gives the connection up. The records are missing, or it crashed
+    /// before it could write down what a read brought.
+    Abandoned,
+}
+
+impl<'a> Model for Event<'a> {
+    ghost Value = { specs.Event };
+    ghost Clock = { specs.clock };
+    ghost Read = { specs.read };
+    ghost Lost = { specs.lost };
+    ghost Abandoned = { specs.abandoned };
+}
+
+#[derive(Clone, Copy)]
+pub enum Connection<'a> {
+    /// No read has succeeded yet, and nothing has ended the attempt.
+    Trying,
+    /// The attempt has succeeded. This is what the company remembers of the permission.
+    Connected(Memory<'a>),
+    /// The attempt is over, or the company gave the connection up.
+    Unconnected,
+}
+
+impl<'a> Model for Connection<'a> {
+    ghost Value = { specs.Connection };
+    ghost Trying = { specs.trying };
+    ghost Connected = { specs.connected };
+    ghost Unconnected = { specs.unconnected };
+}
+
+/// What the query of a read carries.
+#[derive(Clone, Copy)]
+pub enum Query {
+    /// The handle of the company's request
+    Request,
+    /// The highest version that it has kept, or 0
+    Received(u64),
+}
+
+impl Model for Query {
+    ghost Value = { specs.Query };
+    ghost Request = { specs.request };
+    ghost Received = { specs.received };
+}
+
+/// What a company that is connected remembers after this event.
+#[total]
+fn remember<'a>(memory: Memory<'a>, event: holding::Event<'a>) -> Memory<'a>
+    ensures { result ≡ specs.next_memory memory event }
+{
+    Memory { held: step(memory.held, event), highest: raise(memory.held, event, memory.highest) }
+}
+
+/// The reply to a read while the company tries to connect.
+#[total]
+fn first_read<'a>(reply: Reply<'a>, now: u64, decide_by: u64) -> Connection<'a>
+    ensures { result ≡ specs.first_read reply now decide_by }
+{
+    if decide_by <= now {
+        return Connection::Unconnected;
+    }
+    match reply {
+        Reply::NotFound => Connection::Unconnected,
+        Reply::Other(holding::Reply::Unusable) => Connection::Trying,
+        Reply::Other(reply) => {
+            let nothing = Memory { held: Held::Nothing, highest: 0 };
+            Connection::Connected(remember(nothing, holding::Event::Read(reply, now)))
+        }
+    }
+}
+
+/// What the company has after one more event.
+#[total]
+pub fn advance<'a>(connection: Connection<'a>, event: Event<'a>, decide_by: u64) -> Connection<'a>
+    ensures { result ≡ specs.advance connection event decide_by }
+{
+    match connection {
+        Connection::Unconnected => Connection::Unconnected,
+        Connection::Trying => match event {
+            Event::Clock(now) => if now < decide_by { Connection::Trying } else { Connection::Unconnected },
+            Event::Read(reply, now) => first_read(reply, now, decide_by),
+            Event::Lost => Connection::Trying,
+            Event::Abandoned => Connection::Unconnected,
+        },
+        Connection::Connected(memory) => {
+            let heard = match event {
+                Event::Clock(now) => holding::Event::Clock(now),
+                Event::Read(Reply::NotFound, now) => holding::Event::Read(holding::Reply::Unusable, now),
+                Event::Read(Reply::Other(reply), now) => holding::Event::Read(reply, now),
+                Event::Lost => holding::Event::Lost,
+                Event::Abandoned => return Connection::Unconnected,
+            };
+            Connection::Connected(remember(memory, heard))
+        }
+    }
+}
+
+/// What the company has after these events, the first one first. The first one comes after the return that it acts on.
+#[total]
+pub fn after<'a>(events: &[Event<'a>], decide_by: u64) -> Connection<'a>
+    ensures { specs.Connects decide_by (specs.latest_first events.now) result }
+    ensures rule { result ≡ specs.reached decide_by (specs.latest_first events.now) }
+{
+    let mut connection = Connection::Trying;
+    for &event in events {
+        connection = advance(connection, event, decide_by);
+    }
+    connection
+}
+
+/// What the next read carries, or `None` if there must not be one.
+#[total]
+pub fn next_read(connection: Connection<'_>) -> Option<Query>
+    ensures { result ≡ specs.next_read connection }
+{
+    match connection {
+        Connection::Trying => Some(Query::Request),
+        Connection::Connected(Memory { held: Held::Over, .. }) | Connection::Unconnected => None,
+        Connection::Connected(memory) => Some(Query::Received(memory.highest)),
+    }
+}
+
+/// What a read carries that the company makes at this time, after these events, the first one first. It looks at its clock
+/// before it reads.
+#[total]
+pub fn read_after(events: &[Event<'_>], now: u64, decide_by: u64) -> Option<Query>
+    ensures { specs.Asks decide_by (specs.clock now ∷ specs.latest_first events.now) result }
+{
+    next_read(advance(after(events, decide_by), Event::Clock(now), decide_by))
+}

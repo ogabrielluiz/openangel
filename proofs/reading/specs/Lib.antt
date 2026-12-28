@@ -1,0 +1,176 @@
+-- What does a read of a permission return? OpenAngel, section 5, rule 15: "The personal agent MUST answer each read from
+-- the store and the record together. The first of these that holds decides". A time, a number and a version are natural
+-- numbers. A text, a company and a handle are lists of bytes. AnTT keeps the word `record` for itself, so the record is
+-- called the book.
+from Prim.Native.Nat use min, ℕ, ◌+◌, ◌<◌, ◌≤◌, ◌^◌
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+pub mod Lemmas
+
+-- ---- What the agent knows
+
+-- A text that took effect.
+pub record Version : Type 0 where
+  pub text : List ℕ
+  pub number : ℕ
+
+-- What the store has on a permission.
+pub record Permission : Type 0 where
+  pub company : List ℕ            -- the company that it is for
+  pub handle : List ℕ             -- of the request that it came from
+  pub connected : Bool            -- a read with that handle was answered with 200
+  pub decideBy : ℕ
+  pub askBy : Option ℕ            -- a time if the person shares once
+  pub stopWithin : ℕ              -- "stopWithinSeconds"
+  pub newest : Version            -- the last version that the store has
+
+-- What the record has on a permission.
+pub record Note : Type 0 where
+  pub ended : Option ℕ            -- when it ended as rule 5 or rule 7 says
+  pub aside : Bool                -- whether the answer is set aside now
+  pub highest : ℕ                 -- the highest version
+
+-- The record numbers its changes, and the store keeps the number of the last one that it has.
+pub record Store : Type 0 where
+  pub change : ℕ
+  pub permission : Option Permission    -- the one that the read names, if the store knows it
+
+pub record Book : Type 0 where
+  pub change : ℕ
+  pub note : Option Note                -- the one on the same permission
+
+pub data Query : Type 0 where
+  request : List ℕ → Query
+  received : ℕ → Query
+  neither : Query
+
+pub record Read : Type 0 where
+  pub company : List ℕ            -- the company whose token it carries
+  pub query : Query
+
+-- ---- What a read returns
+
+pub record Answer : Type 0 where
+  pub text : List ℕ
+  pub version : ℕ
+  pub useBy : ℕ
+
+-- This stands for `status` and `answer`. That a 200 also has the question, the purpose and `askBy` as the person approved
+-- them, isn't here.
+pub data Reply : Type 0 where
+  active : Answer → Reply         -- "active" with an answer
+  empty : Reply                   -- "active" with `answer` null
+  revoked : Reply
+  expired : Reply
+  unknown : Reply                 -- a 404
+  trouble : Reply                 -- a 5xx
+
+-- ---- What the specification says
+
+-- "If the store has a change that belongs in the record and is not there, for example because the record is lost". The
+-- specification leaves open how the agent sees that. Here three things show it: the numbers of the changes, a permission
+-- that the record has no note on, and a version above the highest.
+abbrev pub Unnoted : Option Permission → Option Note → Type 0
+Unnoted none _ = ⊥
+Unnoted (some _) none = Unit
+Unnoted (some p) (some n) = n.highest < p.newest.number
+
+abbrev pub Ahead : Store → Book → Type 0
+Ahead store book = (book.change < store.change) ⊎ Unnoted store.permission book.note
+
+-- Section 3 on the query of a read. "The personal agent MUST answer 404 unless the permission came from that request."
+-- "Until it has answered one read with `request` with 200, it MUST answer 404 to a read with `received`." "The personal
+-- agent MUST answer 404 to a read that carries neither."
+abbrev pub Fits : Permission → Query → Type 0
+Fits p (request handle) = p.handle ≡ handle
+Fits p (received _) = p.connected ≡ true
+Fits p neither = ⊥
+
+-- Rule 2: "The personal agent MUST remove a permission whose first read it has not answered with 200 by `decideBy`."
+abbrev pub Removed : Permission → ℕ → Type 0
+Removed p now = (p.connected ≡ false) × (p.decideBy ≤ now)
+
+-- "If the store does not know the permission, if rule 2 removes it or if section 3 calls for a 404"
+abbrev pub NotFound : Option Permission → Read → ℕ → Type 0
+NotFound none _ _ = Unit
+NotFound (some p) read now = Removed p now ⊎ (p.company ≢ read.company) ⊎ ¬ Fits p read.query
+
+-- `askBy` is a time, and by this time it has come.
+abbrev pub Came : Option ℕ → ℕ → Type 0
+Came none _ = ⊥
+Came (some askBy) now = askBy ≤ now
+
+-- "If the record says that the permission ended, and `askBy` had not come by then"
+abbrev pub EndedFirst : Option ℕ → Option ℕ → Type 0
+EndedFirst none _ = ⊥
+EndedFirst (some at) askBy = ¬ Came askBy at
+
+-- "Each read that returns an answer MUST return a new `useBy`: the time the personal agent answers plus
+-- `stopWithinSeconds`, or `askBy` if `askBy` is a time and is earlier."
+abbrev pub use_by : Option ℕ → ℕ → ℕ
+use_by none stopBy = stopBy
+use_by (some askBy) stopBy = min stopBy askBy
+
+abbrev pub given : Permission → ℕ → Answer
+given p now = record { text = p.newest.text; version = p.newest.number; useBy = use_by p.askBy (now + p.stopWithin) }
+
+-- What the program asks of a time: it still fits into 64 bits when any `stopWithinSeconds`, a number of 32 bits, is added. That
+-- holds until the year 2500 and long after, also in milliseconds.
+abbrev pub Early : ℕ → Type 0
+Early now = now + 2 ^ 32 ≤ 2 ^ 64
+
+-- "The first of these that holds decides". Each row is a condition and its reply. If none holds, the last part says
+-- which reply is right.
+abbrev pub First : List (Type 0 × Reply) → (Reply → Type 0) → Reply → Type 0
+First [] otherwise reply = otherwise reply
+First (row ∷ rest) otherwise reply = (row.0 × (reply ≡ row.1)) ⊎ (¬ row.0 × First rest otherwise reply)
+
+-- Something about a permission and the record's note on it.
+abbrev pub Of : Option Permission → Option Note → (Permission → Note → Type 0) → Type 0
+Of (some p) (some n) holds = holds p n
+Of _ _ _ = ⊥
+
+abbrev pub table : Store → Book → Read → ℕ → List (Type 0 × Reply)
+table store book read now =
+  [ (Ahead store book, trouble)
+  , (NotFound store.permission read now, unknown)
+  , (Of store.permission book.note (λ p n. EndedFirst n.ended p.askBy), revoked)
+  , (Of store.permission book.note (λ p n. Came p.askBy now), expired)
+  , (Of store.permission book.note (λ p n. n.aside ≡ true), empty)
+  , (Of store.permission book.note (λ p n. p.newest.number < n.highest), trouble)
+  ]
+
+abbrev pub Returns : Store → Book → Read → ℕ → Reply → Type 0
+Returns store book read now =
+  First (table store book read now) (λ reply. Of store.permission book.note (λ p n. reply ≡ active (given p now)))
+
+-- ---- The whole store and the whole record
+
+-- Each permission of the store and each note of the record is under the id of its permission.
+abbrev pub Kept : Type 0
+Kept = List ℕ × Permission
+
+abbrev pub Noted : Type 0
+Noted = List ℕ × Note
+
+-- What the entries have under an id. The first one with that id counts, and `none` says that there is none.
+abbrev pub Under : {A : Type 0} → List (List ℕ × A) → List ℕ → Option A → Type 0
+Under [] id found = found ≡ none
+Under (one ∷ rest) id found = ((one.0 ≡ id) × (found ≡ some one.1)) ⊎ ((one.0 ≢ id) × Under rest id found)
+
+pub record Disk : Type 0 where
+  pub store_change : ℕ
+  pub permissions : List Kept
+  pub book_change : ℕ
+  pub notes : List Noted
+
+-- What a read of the permission with this id returns.
+abbrev pub ReturnsFor : Disk → List ℕ → Read → ℕ → Reply → Type 0
+ReturnsFor disk id read now reply =
+  (known : Option Permission) × (note : Option Note) × Under disk.permissions id known × Under disk.notes id note
+    × Returns (record { change = disk.store_change; permission = known }) (record { change = disk.book_change; note = note })
+        read now reply

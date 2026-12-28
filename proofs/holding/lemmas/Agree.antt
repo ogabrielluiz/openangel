@@ -1,0 +1,226 @@
+-- The rule and the specification always agree. This file knows nothing of the program.
+from Prim.Native.Nat use max, ℕ, ◌≤◌
+from Rattle.holding.specs use
+    Answer, Breaks, Brings, Cleared, Ends, Event, Held, Highest, Keeps, Kept, Leaves, Remembers, Stands, Usable, active, cleared,
+    clock, empty, expired, holds, latest_first, lost, nothing, over, raise, ranOut, read, refuses, revoked, same, step,
+    unusable
+from native.Bool use leb
+from std.Bool use Bool, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ⊎_elim, ⊎_map, ◌↔◌, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, sym, ◌≡◌, ◌∙◌
+
+-- What the company holds after a history with the latest event first.
+abbrev pub held : List Event → Held
+held [] = nothing
+held (e ∷ before) = step (held before) e
+
+same-true : (a b : List ℕ) → same a b ≡ true → a ≡ b
+same-true [] [] p = refl
+same-true [] (y ∷ ys) p = grind_qf
+same-true (x ∷ xs) [] p = grind_qf
+same-true (x ∷ xs) (y ∷ ys) p = grind (same-true xs ys)
+
+same-self : (a : List ℕ) → same a a ≡ true
+same-self [] = refl
+same-self (x ∷ xs) = grind (same-self xs)
+
+refuses-if : (old new : Answer) → refuses (holds old) new ≡ true → Breaks old new
+refuses-if old new p = grind (same-self new.text)
+
+refuses-only-if : (old new : Answer) → Breaks old new → refuses (holds old) new ≡ true
+refuses-only-if old new b = grind (same-true new.text old.text)
+
+-- One step, from any state.
+one : (s : Held) (e : Event) (a : Answer)
+    → (step s e ≡ holds a) ↔ (Brings e (s ≢ over) (λ old. s ≡ holds old) a ⊎ (Leaves a e × (s ≡ holds a)))
+one (holds old) (clock now) a = (λ p. grind, λ p. grind)
+one (holds old) (read (active new) now) a =
+  (grind (refuses-if old new, refuses-only-if old new), grind (refuses-if old new, refuses-only-if old new))
+one (holds old) (read empty now) a = (λ p. grind, λ p. grind)
+one (holds old) (read revoked now) a = (λ p. grind, λ p. grind)
+one (holds old) (read expired now) a = (λ p. grind, λ p. grind)
+one (holds old) (read unusable now) a = (λ p. grind, λ p. grind)
+one (holds old) lost a = (λ p. grind, λ p. grind)
+one over (read (active new) now) a = (λ p. grind, λ p. grind)
+one s (read (active new) now) a = (λ p. inl ((grind, grind, λ old same. grind), grind), λ p. grind)
+one s e a = (λ p. grind, λ p. grind)
+
+-- One step ends a permission only if a read said so, and what is over stays over.
+ends : (s : Held) (e : Event) → (step s e ≡ over) ↔ (Ends e ⊎ (s ≡ over))
+ends s e = grind
+
+stands : (h : List Event) → (held h ≢ over) ↔ Stands h
+stands [] = (λ _. tt, λ _. grind)
+stands (e ∷ before) =
+  let last = ends (held before) e in
+  let earlier = stands before in
+  ( λ n. (λ x. n (last.1 (inl x)), earlier.0 λ o. n (last.1 (inr o))),
+    λ s o. ⊎_elim s.0 (earlier.1 s.1) (last.0 o) )
+
+-- One step leaves "nothing to share" behind.
+clears : (s : Held) (e : Event) (before : List Event) → (s ≢ over) ↔ Stands before → (s ≡ cleared) ↔ Cleared before
+    → (step s e ≡ cleared) ↔ Cleared (e ∷ before)
+clears (holds old) (clock now) before stood was = (λ p. absurd grind, λ c. absurd (grind only (was.1 c)))
+clears (holds old) (read (active new) now) before stood was = (λ p. absurd grind, λ c. absurd c)
+clears (holds old) (read empty now) before stood was = (λ p. stood.0 λ x. absurd (grind only x), λ s. refl)
+clears (holds old) (read unusable now) before stood was = (λ p. absurd grind, λ c. absurd (grind only (was.1 c)))
+clears over (read empty now) before stood was = (λ p. absurd (grind only p), λ s. absurd (stood.1 s refl))
+clears s (read empty now) before stood was = (λ p. stood.0 λ x. absurd (grind only x), λ s. refl)
+clears s (read (active new) now) before stood was = (λ p. absurd grind, λ c. absurd c)
+clears s (read revoked now) before stood was = (λ p. absurd grind, λ c. absurd c)
+clears s (read expired now) before stood was = (λ p. absurd grind, λ c. absurd c)
+clears s (read unusable now) before stood was = (λ p. was.0 grind, λ c. grind (was.1 c))
+clears s (clock now) before stood was = (λ p. was.0 grind, λ c. grind (was.1 c))
+clears s lost before stood was = (λ p. was.0 grind, λ c. grind (was.1 c))
+
+nothing_to_share : (h : List Event) → (held h ≡ cleared) ↔ Cleared h
+nothing_to_share [] = (λ p. absurd grind, λ c. absurd c)
+nothing_to_share (e ∷ before) = clears (held before) e before (stands before) (nothing_to_share before)
+
+keeps-map : (e : Event) (P Q : Type 0) (U V : Answer → Type 0) (a : Answer)
+    → (P → Q) → ((old : Answer) → V old → U old) → Keeps e P U a → Keeps e Q V a
+keeps-map (read (active new) now) P Q U V a f g k = (k.0, f k.1, λ old v. k.2 old (g old v))
+keeps-map _ P Q U V a f g k = absurd k
+
+brings-map : (e : Event) (P Q : Type 0) (U V : Answer → Type 0) (a : Answer)
+    → (P → Q) → ((old : Answer) → V old → U old) → Brings e P U a → Brings e Q V a
+brings-map (read reply now) P Q U V a f g b = (keeps-map (read reply now) P Q U V a f g b.0, b.1)
+brings-map _ P Q U V a f g b = absurd b
+
+agree : (h : List Event) (a : Answer) → (held h ≡ holds a) ↔ Usable h a
+agree [] a = (λ p. grind, λ u. absurd u)
+agree (e ∷ before) a =
+  let last = one (held before) e a in
+  let earlier = agree before in
+  let there = brings-map e _ _ _ _ a (stands before).0 (λ old u. (earlier old).1 u) in
+  let back = brings-map e _ _ _ _ a (stands before).1 (λ old q. (earlier old).0 q) in
+  ( λ p. ⊎_map there (λ x. (x.0, (earlier a).0 x.1)) (last.0 p),
+    λ u. last.1 (⊎_map back (λ x. (x.0, (earlier a).1 x.1)) u) )
+
+-- ---- The highest version kept
+
+either : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+either true = inl refl
+either false = inr refl
+
+-- The highest version after a history with the latest event first.
+abbrev pub received : List Event → ℕ
+received [] = 0
+received (e ∷ before) = raise (held before) e (received before)
+
+-- A company that holds `s` keeps answer a at this event.
+Takes : Held → Event → Answer → Type 0
+Takes s e a = Keeps e (s ≢ over) (λ old. s ≡ holds old) a
+
+-- After this history the company keeps it.
+KeepsAfter : List Event → Event → Answer → Type 0
+KeepsAfter before e a = Keeps e (Stands before) (Usable before) a
+
+-- What an event does to the highest version, from any state.
+Raises : Held → Event → ℕ → Type 0
+Raises s e top =
+    ((a : Answer) × Takes s e a × (raise s e top ≡ max top a.version)) ⊎ (((a : Answer) → ¬ Takes s e a) × (raise s e top ≡ top))
+
+raises : (s : Held) (e : Event) (top : ℕ) → Raises s e top
+unfolding Raises Takes
+raises (holds old) (read (active new) now) top = elim (either (leb old.useBy now)) [
+    inl late ↦ inl (new, (refl, (λ p. grind), λ o same early. absurd (grind only (same, late, early))), grind only late)
+  | inr early ↦ elim (either (refuses (holds old) new)) [
+        inl breaks ↦ inr ((λ a takes. takes.2 old refl (grind only early) (refuses-if old new breaks)), grind)
+      | inr fits ↦ inl (new, (refl, (λ p. grind), λ o same _ it. absurd (grind (refuses-only-if old new))), grind)
+      ]
+  ]
+raises over (read (active new) now) top = inr ((λ a takes. takes.1 refl), refl)
+raises nothing (read (active new) now) top = inl (new, (refl, (λ p. grind), λ o same. absurd (grind only same)), refl)
+raises ranOut (read (active new) now) top = inl (new, (refl, (λ p. grind), λ o same. absurd (grind only same)), refl)
+raises cleared (read (active new) now) top = inl (new, (refl, (λ p. grind), λ o same. absurd (grind only same)), refl)
+raises s e top = inr ((λ a takes. grind), grind)
+
+takes-keeps : (before : List Event) (e : Event) (a : Answer) → Takes (held before) e a ↔ KeepsAfter before e a
+unfolding Takes KeepsAfter
+takes-keeps before e a =
+  ( keeps-map e _ _ _ _ a (stands before).0 (λ old u. (agree before old).1 u),
+    keeps-map e _ _ _ _ a (stands before).1 (λ old is. (agree before old).0 is) )
+
+keeps-one : (before : List Event) (e : Event) (a b : Answer) → KeepsAfter before e a → KeepsAfter before e b → a ≡ b
+unfolding KeepsAfter
+keeps-one before (read (active new) now) a b x y = x.0 ∙ sym y.0
+keeps-one before e a b x y = grind
+
+-- The event had the company keep answer a.
+grows : (e : Event) (before : List Event) (top : ℕ) (a : Answer) → KeepsAfter before e a → Highest before top
+    → Highest (e ∷ before) (max top a.version)
+unfolding KeepsAfter
+grows e before top a keeps so_far = inr (reached so_far, bound so_far)
+  where
+    reached : Highest before top → Kept (e ∷ before) (max top a.version)
+    reached (inl (none_yet, _)) = inl (a, keeps, omega only none_yet)
+    reached (inr (kept, _)) = elim (either (leb top a.version)) [
+        inl low ↦ inl (a, keeps, grind only low)
+      | inr high ↦ let same_top : top ≡ max top a.version = grind only high in inr (rw same_top at kept)
+      ]
+    bound : Highest before top → (version : ℕ) → Kept (e ∷ before) version → version ≤ max top a.version
+    bound _ version (inl (b, keeps_b, is)) = grind only (keeps-one before e a b keeps keeps_b, is)
+    bound (inl (_, none)) version (inr kept) = absurd (none version kept)
+    bound (inr (_, highest)) version (inr kept) = grind only (highest version kept)
+
+-- It had the company keep nothing.
+rests : (e : Event) (before : List Event) (top : ℕ) → ((a : Answer) → ¬ KeepsAfter before e a) → Highest before top
+    → Highest (e ∷ before) top
+unfolding KeepsAfter
+rests e before top none (inl (zero, never)) = inl (zero, λ version. ⊎_elim (λ k. none k.0 k.1) (never version))
+rests e before top none (inr (kept, highest)) = inr (inr kept, λ version. ⊎_elim (λ k. absurd (none k.0 k.1)) (highest version))
+
+highest : (h : List Event) → Highest h (received h)
+unfolding Raises
+highest [] = inl (refl, λ version kept. kept)
+highest (e ∷ before) = elim (raises (held before) e (received before)) [
+    inl (a, takes, is) ↦ rw is (grows e before (received before) a ((takes-keeps before e a).0 takes) (highest before))
+  | inr (none, is) ↦
+      rw is (rests e before (received before) (λ a keeps. none a ((takes-keeps before e a).1 keeps)) (highest before))
+  ]
+
+-- After any history the rule gives what the specification says.
+pub remembered : (h : List Event) → Remembers h (record { held = held h; highest = received h })
+remembered h = record { answer = agree h; nothing_to_share = nothing_to_share h; stands = stands h; highest = highest h }
+
+-- ---- What the loop does
+
+-- The loop takes the events as they come. This is what it holds in the end, if it holds `now` and these are left.
+abbrev pub play : Held → List Event → Held
+play now [] = now
+play now (e ∷ later) = play (step now e) later
+
+-- And this is the highest version in the end, if it is `top` now.
+abbrev pub tally : Held → ℕ → List Event → ℕ
+tally _ top [] = top
+tally now top (e ∷ later) = tally (step now e) (raise now e top) later
+
+play-is-held : (later before : List Event) → play (held before) later ≡ held (latest_first later ++ before)
+play-is-held [] _ = refl
+play-is-held (e ∷ later) before =
+    play-is-held later (e ∷ before) ∙ ap held (sym (append_assoc (latest_first later) [ e ] before))
+
+tally-is-received : (later before : List Event)
+    → tally (held before) (received before) later ≡ received (latest_first later ++ before)
+tally-is-received [] _ = refl
+tally-is-received (e ∷ later) before =
+    tally-is-received later (e ∷ before) ∙ ap received (sym (append_assoc (latest_first later) [ e ] before))
+
+-- One turn of the loop.
+pub turn : {now next : Held} {e : Event} {left later : List Event} {end : Held}
+    → play now left ≡ end → left ≡ e ∷ later → next ≡ step now e → play next later ≡ end
+turn {now} {later} so_far first next = rw next (rw first at so_far)
+
+pub turn-tally : {now next : Held} {top higher : ℕ} {e : Event} {left later : List Event} {end : ℕ}
+    → tally now top left ≡ end → left ≡ e ∷ later → next ≡ step now e → higher ≡ raise now e top → tally next higher later ≡ end
+turn-tally so_far first next higher = rw (next, higher) (rw first at so_far)
+
+-- What `after` promises, from the loop's invariant when no event is left.
+pub remembers : (events : List Event) (now : Held) (top : ℕ) → now ≡ play nothing events → top ≡ tally nothing 0 events
+    → Remembers (latest_first events) (record { held = now; highest = top })
+remembers events now top all all_top =
+    let same_end = all ∙ play-is-held events [] ∙ ap held (append-nil (latest_first events)) in
+    let same_top = all_top ∙ tally-is-received events [] ∙ ap received (append-nil (latest_first events)) in
+    rw (same_end, same_top) (remembered (latest_first events))

@@ -1,0 +1,354 @@
+-- What the store and the record can have after any history. This file knows nothing of the program.
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
+from native.Bool use eqb
+from native.List use get_elem?, replicate, set
+from native.Nat use le_refl
+from Rattle.keeping.specs use
+    Change, Decided, Event, Terms, Unharmed, UnharmedSinceText, Where, aside, backup, book, change, changes, connected, copy,
+    cut_off, decided, itself, kept, mark, noted, other, put, restore, saved, share, stop, stored, text, yes
+from Rattle.reading.specs use Note, Permission, Store
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- The record
+
+abbrev pub all_noted : Option Decided → Option Note
+all_noted none = none
+all_noted (some d) = some (noted d)
+
+-- The record's note is the one on what was decided.
+pub record-note : (events : List Event) → (book events).note ≡ all_noted (decided events)
+record-note events = go (decided events)
+  where
+    go : (known : Option Decided) → elim known [ none ↦ none | some d ↦ some (noted d) ] ≡ all_noted known
+    go none = refl
+    go (some d) = refl
+
+-- The note is the same whether or not a read was answered.
+noted-answered : (known : Option Decided)
+    → all_noted (elim known [ none ↦ none | some d ↦ some (record d { connected = true }) ]) ≡ all_noted known
+noted-answered none = refl
+noted-answered (some d) = refl
+
+-- The record doesn't say whether a read was answered.
+pub record-connected : (events : List Event) → book (connected ∷ events) ≡ book events
+record-connected events =
+    ap (λ note. record { change = changes events; note = note })
+      (record-note (connected ∷ events) ∙ noted-answered (decided events) ∙ sym (record-note events))
+
+-- ---- What a store can have
+
+-- What a store has on the permission is what was decided, up to some moment.
+abbrev pub UpToSome : Option Decided → Permission → Type 0
+UpToSome none p = ⊥
+UpToSome (some d) p =
+    (p ≡ record (stored d) { connected = p.connected; newest = p.newest })
+    × (p.connected ≡ true → d.connected ≡ true)
+    × p.newest.number ≤ d.latest.number
+    × (p.newest.number ≡ d.latest.number → p.newest ≡ d.latest)
+
+-- That holds for the permission in a store, if the store has one.
+abbrev pub Fit : Option Decided → Option Permission → Type 0
+Fit known held = (p : Permission) → held ≡ some p → UpToSome known p
+
+-- A permission that was up to some moment still is after one more change, since versions only rise.
+still : (it : Change) (known : Option Decided) (p : Permission) → UpToSome known p → UpToSome (change known it) p
+still it none p up = absurd up
+still (share terms first) (some d) p up = up
+still (text new) (some d) p up = (up.0, up.1, omega only (up.2), λ same. absurd (omega only (up.2, same)))
+still aside (some d) p up = up
+still (stop at) (some d) p up = up
+still other (some d) p up = up
+
+-- What the store gets still fits.
+put-fits : (it : Change) (known : Option Decided) (held : Option Permission) → Fit known held
+    → Fit (change known it) (put known held it)
+put-fits (share terms first) none held old p is =
+    let same : stored (yes terms first) ≡ p = cc only (is) in
+    subst (UpToSome (some (yes terms first))) same (refl, λ c. c, le_refl (1), λ _. refl)
+put-fits (share terms first) (some d) none old p is = old p is
+put-fits (share terms first) (some d) (some h) old p is = old p is
+put-fits (text new) none held old p is = absurd (old p is)
+put-fits (text new) (some d) none old p is = absurd (cc only (is))
+put-fits (text new) (some d) (some h) old p is =
+    let up = old h refl in
+    let got : Permission = record h { newest = record { text = new; number = suc d.latest.number } } in
+    let same : got ≡ p = cc only (is) in
+    let fit : UpToSome (change (some d) (text new)) got =
+      ( ap (λ x. record x { newest = record { text = new; number = suc d.latest.number } }) up.0,
+        up.1, le_refl (suc d.latest.number), λ _. refl )
+    in
+    subst (UpToSome (change (some d) (text new))) same fit
+put-fits aside none held old p is = absurd (old p is)
+put-fits aside (some d) none old p is = old p is
+put-fits aside (some d) (some h) old p is = old p is
+put-fits (stop at) none held old p is = absurd (old p is)
+put-fits (stop at) (some d) none old p is = old p is
+put-fits (stop at) (some d) (some h) old p is = old p is
+put-fits other none held old p is = absurd (old p is)
+put-fits other (some d) none old p is = old p is
+put-fits other (some d) (some h) old p is = old p is
+
+-- A read that connects leaves a permission that fits.
+mark-fits : (known : Option Decided) (held : Option Permission) → Fit known held
+    → Fit (elim known [ none ↦ none | some d ↦ some (record d { connected = true }) ]) (mark held)
+mark-fits known none old p is = absurd (cc only (is))
+mark-fits none (some h) old p is = absurd (old h refl)
+mark-fits (some d) (some h) old p is =
+    let up = old h refl in
+    let same : record h { connected = true } ≡ p = cc only (is) in
+    let fit : UpToSome (some (record d { connected = true })) (record h { connected = true }) =
+      (ap (λ x. record x { connected = true }) up.0, λ _. refl, up.2, up.3)
+    in
+    subst (UpToSome (some (record d { connected = true }))) same fit
+
+-- The store doesn't care that a read was answered, if it didn't get that.
+answered-still : (known : Option Decided) (p : Permission) → UpToSome known p
+    → UpToSome (elim known [ none ↦ none | some d ↦ some (record d { connected = true }) ]) p
+answered-still none p up = absurd up
+answered-still (some d) p up = (up.0, λ _. refl, up.2, up.3)
+
+-- A store counts no more changes than the record, and what it has on the permission fits.
+abbrev pub Had : Option Decided → ℕ → Store → Type 0
+Had known last store = (store.change ≤ last) × Fit known store.permission
+
+-- What holds for both of two stores holds for the one that a test picks.
+either : (Holds : Store → Type 0) (b : Bool) (x y : Store) → Holds x → Holds y → Holds (cond b x y)
+either Holds true x y one two = one
+either Holds false x y one two = two
+
+-- A store that had it still does after one more change.
+later : (it : Change) (known : Option Decided) (last : ℕ) (store : Store) → Had known last store
+    → Had (change known it) (suc last) store
+later it known last store had = (omega only (had.0), λ p is. still it known p (had.1 p is))
+
+-- So does one after a read that was answered.
+answered : (known : Option Decided) (last : ℕ) (store : Store) → Had known last store
+    → Had (elim known [ none ↦ none | some d ↦ some (record d { connected = true }) ]) last store
+answered known last store had = (had.0, λ p is. answered-still known p (had.1 p is))
+
+-- This holds for the store and for each of its copies.
+pub had : (at : Where) (events : List Event) → Had (decided events) (changes events) (kept at events)
+had itself [] = (le_refl (0), λ p is. absurd (cc only (is)))
+had (copy place) [] = (le_refl (0), λ p is. absurd (cc only (is)))
+had itself (saved it ∷ before) =
+    ( le_refl (suc (changes before)),
+      put-fits it (decided before) (kept itself before).permission (had itself before).1 )
+had itself (cut_off it ∷ before) = later it (decided before) (changes before) (kept itself before) (had itself before)
+had itself (connected ∷ before) =
+    ( (had itself before).0, mark-fits (decided before) (kept itself before).permission (had itself before).1 )
+had itself (backup _ ∷ before) = had itself before
+had itself (restore place ∷ before) = had (copy place) before
+had (copy place) (saved it ∷ before) =
+    later it (decided before) (changes before) (kept (copy place) before) (had (copy place) before)
+had (copy place) (cut_off it ∷ before) =
+    later it (decided before) (changes before) (kept (copy place) before) (had (copy place) before)
+had (copy place) (connected ∷ before) =
+    answered (decided before) (changes before) (kept (copy place) before) (had (copy place) before)
+had (copy place) (backup here ∷ before) =
+    either (Had (decided before) (changes before)) (eqb here place) (kept itself before) (kept (copy place) before)
+      (had itself before) (had (copy place) before)
+had (copy place) (restore _ ∷ before) = had (copy place) before
+
+-- ---- The last text
+
+-- The store has the last text, if it has the permission.
+abbrev pub Newest : Option Decided → Option Permission → Type 0
+Newest known held = (p : Permission) → held ≡ some p → (d : Decided) → known ≡ some d → p.newest ≡ d.latest
+
+-- A change that writes no text and gives no new permission.
+abbrev Quiet : Change → Type 0
+Quiet (share _ _) = ⊥
+Quiet (text _) = ⊥
+Quiet _ = Unit
+
+abbrev pub all_stored : Option Decided → Option Permission
+all_stored none = none
+all_stored (some d) = some (stored d)
+
+-- Such a change leaves what the store has, and so does a later yes.
+quiet-put : (it : Change) (known : Option Decided) (held : Option Permission) → Quiet it → put known held it ≡ held
+quiet-put (share terms first) known held q = absurd q
+quiet-put (text new) known held q = absurd q
+quiet-put aside none held q = refl
+quiet-put aside (some d) none q = refl
+quiet-put aside (some d) (some h) q = refl
+quiet-put (stop at) none held q = refl
+quiet-put (stop at) (some d) none q = refl
+quiet-put (stop at) (some d) (some h) q = refl
+quiet-put other none held q = refl
+quiet-put other (some d) none q = refl
+quiet-put other (some d) (some h) q = refl
+
+share-put : (terms : Terms) (first : List ℕ) (d : Decided) (held : Option Permission)
+    → put (some d) held (share terms first) ≡ held
+share-put terms first d none = refl
+share-put terms first d (some h) = refl
+
+-- Such a change leaves what an agent that loses nothing would store.
+quiet-all : (it : Change) (known : Option Decided) → Quiet it → all_stored (change known it) ≡ all_stored known
+quiet-all (share terms first) known q = absurd q
+quiet-all (text new) known q = absurd q
+quiet-all aside none q = refl
+quiet-all aside (some d) q = refl
+quiet-all (stop at) none q = refl
+quiet-all (stop at) (some d) q = refl
+quiet-all other none q = refl
+quiet-all other (some d) q = refl
+
+-- So the last text stays the last one.
+quiet-newest : (it : Change) (known : Option Decided) (held : Option Permission) → Quiet it → Newest known held
+    → Newest (change known it) held
+quiet-newest it none held q had p is d now =
+    absurd (cc only (ap all_stored (sym now) ∙ quiet-all it none q))
+quiet-newest it (some k) held q had p is d now =
+    let same : stored d ≡ stored k = cc only (ap all_stored (sym now) ∙ quiet-all it (some k) q) in
+    had p is k refl ∙ sym (ap (λ x. x.newest) same)
+
+-- After a new text, a permission that the store gets has it.
+text-newest : (new : List ℕ) (known : Option Decided) (held : Option Permission)
+    → Newest (change known (text new)) (put known held (text new))
+text-newest new none held p is d now = absurd (cc only (now))
+text-newest new (some k) none p is d now = absurd (cc only (is))
+text-newest new (some k) (some h) p is d now =
+    let got : record h { newest = record { text = new; number = suc k.latest.number } } ≡ p = cc only (is) in
+    let was : record k { latest = record { text = new; number = suc k.latest.number }; aside = false } ≡ d = cc only (now) in
+    ap (λ x. x.newest) (sym got) ∙ ap (λ x. x.latest) was
+
+-- So does one that it gets with the first yes, and a later yes changes nothing.
+share-newest : (terms : Terms) (first : List ℕ) (known : Option Decided) (held : Option Permission) → Newest known held
+    → Newest (change known (share terms first)) (put known held (share terms first))
+share-newest terms first none held had p is d now =
+    let one : stored (yes terms first) ≡ p = cc only (is) in
+    let two : yes terms first ≡ d = cc only (now) in
+    ap (λ x. x.newest) (sym one) ∙ ap (λ x. x.latest) two
+share-newest terms first (some k) held had p is d now = had p (sym (share-put terms first k held) ∙ is) d now
+
+-- A store that had it still has it after such a change.
+saved-quiet : (it : Change) (known : Option Decided) (held : Option Permission) → Quiet it → Newest known held
+    → Newest (change known it) (put known held it)
+saved-quiet it known held q has =
+    subst (Newest (change known it)) (sym (quiet-put it known held q)) (quiet-newest it known held q has)
+
+-- After a change that the store gets, it has the last text if it had it, or if the change is a new text.
+saved-newest : (it : Change) (before : List Event) (held : Option Permission)
+    → (UnharmedSinceText before → Newest (decided before) held)
+    → UnharmedSinceText (saved it ∷ before) → Newest (change (decided before) it) (put (decided before) held it)
+saved-newest (text new) before held old since = text-newest new (decided before) held
+saved-newest (share terms first) before held old since = share-newest terms first (decided before) held (old since)
+saved-newest aside before held old since = saved-quiet aside (decided before) held tt (old since)
+saved-newest (stop at) before held old since = saved-quiet (stop at) (decided before) held tt (old since)
+saved-newest other before held old since = saved-quiet other (decided before) held tt (old since)
+
+-- A cut off change harms nothing only if it writes no text and gives no new permission.
+since-text : (it : Change) (before : List Event) → UnharmedSinceText (cut_off it ∷ before)
+    → Quiet it × UnharmedSinceText before
+since-text (share terms first) before since = absurd since
+since-text (text new) before since = absurd since
+since-text aside before since = (tt, since)
+since-text (stop at) before since = (tt, since)
+since-text other before since = (tt, since)
+
+-- A read that connects leaves the last text in the store.
+mark-newest : (known : Option Decided) (held : Option Permission) → Newest known held
+    → Newest (elim known [ none ↦ none | some d ↦ some (record d { connected = true }) ]) (mark held)
+mark-newest known none had p is d now = absurd (cc only (is))
+mark-newest none (some h) had p is d now = absurd (cc only (now))
+mark-newest (some k) (some h) had p is d now =
+    let got : record h { connected = true } ≡ p = cc only (is) in
+    let was : record k { connected = true } ≡ d = cc only (now) in
+    ap (λ x. x.newest) (sym got) ∙ had h refl k refl ∙ ap (λ x. x.latest) was
+
+-- If nothing was lost since the last text that the store got, the store has the last text.
+pub newest : (events : List Event) → UnharmedSinceText events → Newest (decided events) (kept itself events).permission
+newest [] since = λ p is d now. absurd (cc only (is))
+newest (saved it ∷ before) since =
+    saved-newest it before (kept itself before).permission (newest before) since
+newest (cut_off it ∷ before) since =
+    let q = since-text it before since in
+    quiet-newest it (decided before) (kept itself before).permission q.0 (newest before q.1)
+newest (connected ∷ before) since = mark-newest (decided before) (kept itself before).permission (newest before since)
+newest (backup _ ∷ before) since = newest before since
+newest (restore _ ∷ before) since = absurd since
+
+-- ---- All that was decided
+
+-- If the store had all, it has all after a change that it gets.
+all-written : (it : Change) (known : Option Decided) → put known (all_stored known) it ≡ all_stored (change known it)
+all-written (share terms first) none = refl
+all-written (share terms first) (some d) = refl
+all-written (text new) none = refl
+all-written (text new) (some d) = refl
+all-written aside none = refl
+all-written aside (some d) = refl
+all-written (stop at) none = refl
+all-written (stop at) (some d) = refl
+all-written other none = refl
+all-written other (some d) = refl
+
+-- The same if the store is to have all that was decided.
+since-all : (it : Change) (before : List Event) → Unharmed (cut_off it ∷ before) → Quiet it × Unharmed before
+since-all (share terms first) before all = absurd all
+since-all (text new) before all = absurd all
+since-all aside before all = (tt, all)
+since-all (stop at) before all = (tt, all)
+since-all other before all = (tt, all)
+
+-- And it has all after a read that connects.
+mark-all : (known : Option Decided)
+    → mark (all_stored known) ≡ all_stored (elim known [ none ↦ none | some d ↦ some (record d { connected = true }) ])
+mark-all none = refl
+mark-all (some d) = refl
+
+-- If nothing was ever lost, the store has all that was decided.
+pub complete : (events : List Event) → Unharmed events → (kept itself events).permission ≡ all_stored (decided events)
+complete [] all = refl
+complete (saved it ∷ before) all =
+    ap (λ held. put (decided before) held it) (complete before all) ∙ all-written it (decided before)
+complete (cut_off it ∷ before) all =
+    let q = since-all it before all in
+    complete before q.1 ∙ sym (quiet-all it (decided before) q.0)
+complete (connected ∷ before) all = ap mark (complete before all) ∙ mark-all (decided before)
+complete (backup _ ∷ before) all = complete before all
+complete (restore _ ∷ before) all = absurd all
+
+-- ---- The copies
+
+-- Each copy is what this history leaves in its place.
+abbrev pub Copies : List Event → List Store → Type 0
+Copies events copies = (place : ℕ) (one : Store) → get_elem? copies place ≡ some one → one ≡ kept (copy place) events
+
+-- A place of a changed list has the new item, or what it had.
+at-set : (copies : List Store) (place read : ℕ) (new one : Store) → get_elem? (set copies place new) read ≡ some one
+    → ((eqb place read ≡ true) × (new ≡ one)) ⊎ ((eqb place read ≡ false) × (get_elem? copies read ≡ some one))
+at-set [] place read new one is = absurd (cc only (is))
+at-set (x ∷ rest) zero zero new one is = inl (grind, cc only (is))
+at-set (x ∷ rest) zero (suc read) new one is = inr (grind, is)
+at-set (x ∷ rest) (suc place) zero new one is = inr (grind, is)
+at-set (x ∷ rest) (suc place) (suc read) new one is = grind (at-set rest place read new one is)
+
+-- After a backup, the copy in that place is the store, and the others are as before.
+pub backed-up : (before : List Event) (copies : List Store) (place : ℕ) (store : Store) → store ≡ kept itself before
+    → Copies before copies → Copies (backup place ∷ before) (set copies place store)
+backed-up before copies place store same had read one is =
+    elim (at-set copies place read store one is) [
+        inl here ↦
+          sym here.1 ∙ same ∙ ap (λ b. cond b (kept itself before) (kept (copy read) before)) (sym here.0)
+      | inr there ↦
+          had read one there.1 ∙ ap (λ b. cond b (kept itself before) (kept (copy read) before)) (sym there.0)
+    ]
+
+-- A list of one item over and over has only that item.
+at-replicate : (places : ℕ) (item : Store) (place : ℕ) (one : Store) → get_elem? (replicate places item) place ≡ some one
+    → one ≡ item
+unfolding replicate
+at-replicate zero item place one is = absurd (cc only (is))
+at-replicate (suc places) item zero one is = cc only (is)
+at-replicate (suc places) item (suc place) one is = at-replicate places item place one is
+
+-- Before the first event each place has an empty store.
+pub no-copies : (places : ℕ) → Copies [] (replicate places (record { change = 0; permission = none }))
+no-copies places place one is = at-replicate places (record { change = 0; permission = none }) place one is

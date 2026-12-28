@@ -1,0 +1,465 @@
+-- How the specification, which has the latest event first, goes with a loop, which takes the first one first. This file knows
+-- nothing of the program.
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from native.List use length, length-append
+from native.Nat use le_refl
+from Rattle.changing.specs use
+    Approves, Arrived, Changes, Draft, Ended, Event, Given, IsApproved, Lacks, May, Mode, Refused, RefusedFrom, Typed, Untouched,
+    Version, Waits, Who, Words, agent, approves, aside, current, ends, gives, highest, latest_first, newest, nothing_left, own,
+    person, received, refuses, removes, restores, sets_aside, unsure
+from Rattle.core.specs.Traits.Cmp use is_eq, list_eq, nat_cmp
+from std.Bool use false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌↔◌, ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- The events that are past and those that are left
+
+-- `P` holds of the events that are past, while those in `left` are still to come.
+abbrev pub Since : List Event → List Event → (List Event → Type 0) → Type 0
+Since all left P = (past : List Event) × (latest_first left ++ past ≡ all) × P past
+
+-- At the start, no event is past.
+pub start : {events left : List Event} {P : List Event → Type 0} → left ≡ events → P [] → Since (latest_first events) left P
+start {events} {left} same holds = ([], append-nil (latest_first left) ∙ ap latest_first same, holds)
+
+-- Turning a history around keeps its length.
+length-latest_first : (events : List Event) → length (latest_first events) ≡ length events
+length-latest_first [] = refl
+length-latest_first (e ∷ later) =
+    length-append (latest_first later) [ e ] ∙ omega only (length-latest_first later)
+
+-- The first event that is left is now the latest of the past ones.
+turn : {all past left later : List Event} {e : Event} → latest_first left ++ past ≡ all → left ≡ e ∷ later
+    → latest_first later ++ (e ∷ past) ≡ all
+turn {all} {past} {left} {later} {e} joined first =
+    sym (append_assoc (latest_first later) [ e ] past) ∙ ap (λ x. latest_first x ++ past) (sym first) ∙ joined
+
+-- While an event is left, fewer events are past than there are in all.
+past-bound : {events past left later : List Event} {e : Event} → latest_first left ++ past ≡ latest_first events
+    → left ≡ e ∷ later → suc (length past) ≤ length events
+past-bound {events} {past} {left} {later} {e} joined first =
+    let split : length left + length past ≡ length events =
+      ap (λ n. n + length past) (sym (length-latest_first left))
+      ∙ sym (length-append (latest_first left) past)
+      ∙ ap length joined
+      ∙ length-latest_first events
+    in
+    let one : length left ≡ suc (length later) = ap length first in
+    omega only (split, one)
+
+-- One more event is past.
+pub step : {all left later : List Event} {e : Event} {P Q : List Event → Type 0} → Since all left P → left ≡ e ∷ later
+    → ((past : List Event) → latest_first left ++ past ≡ all → P past → Q (e ∷ past)) → Since all later Q
+step it first goes = (_ ∷ it.0, turn it.1 first, goes it.0 it.1 it.2)
+
+-- So a count that is at most the number of past events can go up by one in 64 bits.
+pub one-more : {events past left later : List Event} {e : Event} {n space : ℕ} → latest_first left ++ past ≡ latest_first events
+    → left ≡ e ∷ later → n ≤ length past → length events < space → space ≡ 2 ^ 64 → n + 1 < 2 ^ 64
+one-more {events = events} joined first counted fits is =
+    omega only (past-bound {events = events} joined first, counted, fits, is)
+
+-- Once no event is left, all of them are past.
+pub finish : {all left : List Event} {P : List Event → Type 0} → left ≡ [] → Since all left P → P all
+finish {all} {left} {P} empty it = subst P (ap (λ x. latest_first x ++ it.0) (sym empty) ∙ it.1) it.2
+
+-- What one more event can't undo still holds after any number of them.
+more : {P : List Event → Type 0} → ((e : Event) (before : List Event) → P before → P (e ∷ before))
+    → (after before : List Event) → P before → P (after ++ before)
+more keeps [] before holds = holds
+more {P = P} keeps (e ∷ after) before holds = keeps e (after ++ before) (more {P = P} keeps after before holds)
+
+-- So if it holds with the first event that is left, it holds of the whole history.
+pub found : {all past left later : List Event} {e : Event} {P : List Event → Type 0}
+    → ((e : Event) (before : List Event) → P before → P (e ∷ before))
+    → latest_first left ++ past ≡ all → left ≡ e ∷ later → P (e ∷ past) → P all
+found {all} {past} {left} {later} {e} {P} keeps joined first holds =
+    subst P (turn joined first) (more {P = P} keeps (latest_first later) (e ∷ past) holds)
+
+-- ---- What one more event can't undo
+
+pub still-ended : (e : Event) (before : List Event) → Ended before → Ended (e ∷ before)
+still-ended (approves _ _) _ it = it
+still-ended (removes _) _ it = it
+still-ended sets_aside _ it = it
+still-ended nothing_left _ it = it
+still-ended (unsure _) _ it = it
+still-ended (refuses _) _ it = it
+still-ended (received _) _ it = it
+still-ended (restores _) _ it = it
+still-ended ends _ _ = tt
+still-ended (own _ _) _ it = it
+
+pub still-typed : (e : Event) (before : List Event) → Typed before → Typed (e ∷ before)
+still-typed (approves _ _) _ it = inr it
+still-typed (removes _) _ it = it
+still-typed sets_aside _ it = it
+still-typed nothing_left _ it = it
+still-typed (unsure _) _ it = it
+still-typed (refuses _) _ it = it
+still-typed (received _) _ it = it
+still-typed (restores _) _ it = it
+still-typed ends _ it = it
+still-typed (own _ _) _ it = it
+
+pub still-refused-from : (from : ℕ) (e : Event) (before : List Event) → RefusedFrom before from → RefusedFrom (e ∷ before) from
+still-refused-from _ (approves _ _) _ it = it
+still-refused-from _ (removes _) _ it = it
+still-refused-from _ sets_aside _ it = it
+still-refused-from _ nothing_left _ it = it
+still-refused-from _ (unsure _) _ it = it
+still-refused-from _ (refuses _) _ it = inr it
+still-refused-from _ (received _) _ it = it
+still-refused-from _ (restores _) _ it = it
+still-refused-from _ ends _ it = it
+still-refused-from _ (own _ _) _ it = it
+
+pub still-arrived : (version : ℕ) (e : Event) (before : List Event) → Arrived before version → Arrived (e ∷ before) version
+still-arrived _ (approves _ _) _ it = it
+still-arrived _ (removes _) _ it = it
+still-arrived _ sets_aside _ it = it
+still-arrived _ nothing_left _ it = it
+still-arrived _ (unsure _) _ it = it
+still-arrived _ (refuses _) _ it = it
+still-arrived _ (received _) _ it = inr it
+still-arrived _ (restores _) _ it = it
+still-arrived _ ends _ it = it
+still-arrived _ (own _ _) _ it = it
+
+-- ---- What one more event can bring
+
+-- Each of these says where a fact about a history can come from: the last event, or those before it.
+pub ended-step : (e : Event) (before : List Event) → Ended (e ∷ before) → (e ≡ ends) ⊎ Ended before
+ended-step (approves _ _) _ it = inr it
+ended-step (removes _) _ it = inr it
+ended-step sets_aside _ it = inr it
+ended-step nothing_left _ it = inr it
+ended-step (unsure _) _ it = inr it
+ended-step (refuses _) _ it = inr it
+ended-step (received _) _ it = inr it
+ended-step (restores _) _ it = inr it
+ended-step ends _ _ = inl refl
+ended-step (own _ _) _ it = inr it
+
+pub typed-step : (e : Event) (before : List Event) → Typed (e ∷ before)
+    → ((it : Given) × (e ≡ approves it true)) ⊎ Typed before
+typed-step (approves it typed) _ (inl is) = inl (it, ap (approves it) is)
+typed-step (approves _ _) _ (inr earlier) = inr earlier
+typed-step (removes _) _ it = inr it
+typed-step sets_aside _ it = inr it
+typed-step nothing_left _ it = inr it
+typed-step (unsure _) _ it = inr it
+typed-step (refuses _) _ it = inr it
+typed-step (received _) _ it = inr it
+typed-step (restores _) _ it = inr it
+typed-step ends _ it = inr it
+typed-step (own _ _) _ it = inr it
+
+pub refused-from-step : (from : ℕ) (e : Event) (before : List Event) → RefusedFrom (e ∷ before) from
+    → ((words : Words) × (e ≡ refuses words) × (words.from ≡ from)) ⊎ RefusedFrom before from
+refused-from-step _ (approves _ _) _ it = inr it
+refused-from-step _ (removes _) _ it = inr it
+refused-from-step _ sets_aside _ it = inr it
+refused-from-step _ nothing_left _ it = inr it
+refused-from-step _ (unsure _) _ it = inr it
+refused-from-step _ (refuses words) _ (inl is) = inl (words, refl, is)
+refused-from-step _ (refuses _) _ (inr earlier) = inr earlier
+refused-from-step _ (received _) _ it = inr it
+refused-from-step _ (restores _) _ it = inr it
+refused-from-step _ ends _ it = inr it
+refused-from-step _ (own _ _) _ it = inr it
+
+pub arrived-step : (version : ℕ) (e : Event) (before : List Event) → Arrived (e ∷ before) version
+    → (e ≡ received version) ⊎ Arrived before version
+arrived-step _ (approves _ _) _ it = inr it
+arrived-step _ (removes _) _ it = inr it
+arrived-step _ sets_aside _ it = inr it
+arrived-step _ nothing_left _ it = inr it
+arrived-step _ (unsure _) _ it = inr it
+arrived-step _ (refuses _) _ it = inr it
+arrived-step _ (received _) _ (inl here) = inl (ap received here.0)
+arrived-step _ (received _) _ (inr earlier) = inr earlier
+arrived-step _ (restores _) _ it = inr it
+arrived-step _ ends _ it = inr it
+arrived-step _ (own _ _) _ it = inr it
+
+-- ---- Versions
+
+-- An event raises the highest version by one at most.
+highest-of : (given : Option Given) (n : ℕ) → elim given [ none ↦ n | some _ ↦ suc n ] ≤ suc n
+highest-of none n = omega
+highest-of (some _) n = omega
+
+-- There is one version for each event at most.
+pub highest-bound : (events : List Event) → highest events ≤ length events
+highest-bound [] = le_refl (0)
+highest-bound (e ∷ before) = omega only (highest-of (gives e) (highest before), highest-bound before)
+
+-- An event that gives a text makes the next version, and any other event leaves the highest as it was.
+pub highest-some : {e : Event} {it : Given} (before : List Event) → gives e ≡ some it
+    → highest (e ∷ before) ≡ suc (highest before)
+highest-some before is = ap (λ g. elim g [ none ↦ highest before | some _ ↦ suc (highest before) ]) is
+
+pub highest-none : {e : Event} (before : List Event) → gives e ≡ none → highest (e ∷ before) ≡ highest before
+highest-none before is = ap (λ g. elim g [ none ↦ highest before | some _ ↦ suc (highest before) ]) is
+
+-- An event that gives a text makes it the newest version, and any other event leaves the newest as it was.
+pub newest-some : {e : Event} {it : Given} (before : List Event) → gives e ≡ some it
+    → newest (e ∷ before) ≡ some (record { number = suc (highest before); given = it })
+newest-some before is =
+    ap (λ g. elim g [ none ↦ newest before | some it ↦ some (record { number = suc (highest before); given = it }) ]) is
+
+pub newest-none : {e : Event} (before : List Event) → gives e ≡ none → newest (e ∷ before) ≡ newest before
+newest-none before is =
+    ap (λ g. elim g [ none ↦ newest before | some it ↦ some (record { number = suc (highest before); given = it }) ]) is
+
+-- The person's approval of the version that this event makes, if it is one, adds to what they approved before.
+pub approved-one : {was now : Type 0} (e : Event) (before : List Event) (version : ℕ) → Approves e
+    → was ↔ IsApproved before version → now ↔ (was ⊎ (suc (highest before) ≡ version))
+    → now ↔ IsApproved (e ∷ before) version
+approved-one e before version approval old new =
+    ( λ yes. elim (new.0 yes) [ inl w ↦ inr (old.0 w) | inr here ↦ inl (approval, sym here) ],
+      λ it. elim it [ inl here ↦ new.1 (inr (sym here.1)) | inr earlier ↦ new.1 (inl (old.1 earlier)) ] )
+
+-- Any other event leaves the approved versions as they were.
+pub not-approved : {was : Type 0} (e : Event) (before : List Event) (version : ℕ) → (Approves e → ⊥)
+    → was ↔ IsApproved before version → was ↔ IsApproved (e ∷ before) version
+not-approved e before version never old =
+    ( λ w. inr (old.0 w), λ it. elim it [ inl here ↦ absurd (never here.0) | inr earlier ↦ old.1 earlier ] )
+
+-- An approval gives a text.
+pub approval-gives : (e : Event) → gives e ≡ none → Approves e → ⊥
+approval-gives (approves _ _) is _ = absurd (cc only (is))
+approval-gives (removes none) _ it = it
+approval-gives (removes (some _)) is _ = absurd (cc only (is))
+approval-gives sets_aside _ it = it
+approval-gives nothing_left _ it = it
+approval-gives (unsure _) _ it = it
+approval-gives (refuses _) _ it = it
+approval-gives (received _) _ it = it
+approval-gives (restores _) _ it = it
+approval-gives ends _ it = it
+approval-gives (own _ _) _ it = it
+
+-- ---- What the version that took effect last asks for
+
+-- An approved version took effect, so there is a newest one.
+approved-newest : (events : List Event) (version : ℕ) → IsApproved events version → newest events ≡ none → ⊥
+approved-newest [] _ it _ = it
+approved-newest (e ∷ before) version it is = go (gives e) refl (approved-newest before version)
+  where
+    go : (given : Option Given) → gives e ≡ given → (IsApproved before version → newest before ≡ none → ⊥) → ⊥
+    go none silent rest =
+        elim it [
+            inl here ↦ approval-gives e silent here.0
+          | inr earlier ↦ rest earlier (sym (newest-none {e = e} before silent) ∙ is)
+          ]
+    go (some g) gave _ = absurd (cc only (sym (newest-some {e = e} before gave) ∙ is))
+
+-- What holds of the newest version, by who set the answer aside. If nobody did, it has arrived and the text brings news.
+abbrev pub Stands : Option Who → List Event → Draft → ℕ → Version → Type 0
+Stands none events draft says v =
+    Arrived events v.number × (says ≢ v.given.words.from) × (draft.words.from ≢ v.given.words.from)
+    × (draft.words.text ≢ v.given.words.text)
+Stands (some who) _ _ _ _ = who ≡ agent
+
+-- The conditions of `May` that are about the newest version and about who set the answer aside, put together.
+pub record Newer (lasts : ℕ) (events : List Event) (draft : Draft) (says now : ℕ) : Type 0 where
+  pub version : Version
+  pub is_newest : newest events ≡ some version
+  pub is_due : version.given.at + lasts ≤ now
+  pub holds : Stands (aside events) events draft says version
+
+-- `May` has what `Stands` asks, whoever set the answer aside.
+stands-of : {mode : Mode} {lasts says now : ℕ} {events : List Event} {draft : Draft} → May mode lasts events draft says now
+    → (v : Version) → newest events ≡ some v → (who : Option Who) → aside events ≡ who → Stands who events draft says v
+stands-of {events = events} may v is none unset =
+    let shown : current events ≡ some v = ap (λ a. elim a [ none ↦ newest events | some _ ↦ none ]) unset ∙ is in
+    let news = may.changed v shown in
+    (may.arrived v shown, news.0, news.1, news.2)
+stands-of may _ _ (some person) set = absurd (may.not_aside set)
+stands-of _ _ _ (some agent) _ = refl
+
+-- So `May` gives all of `Newer`.
+pub may-newer : {mode : Mode} {lasts says now : ℕ} {events : List Event} {draft : Draft} → May mode lasts events draft says now
+    → Newer lasts events draft says now
+may-newer {lasts = lasts} {says = says} {now = now} {events = events} {draft = draft} may = go (newest events) refl
+  where
+    go : (found : Option Version) → newest events ≡ found → Newer lasts events draft says now
+    go none is = absurd (approved-newest events may.first_arrived.0 may.first_arrived.2 is)
+    go (some v) is =
+        record { version = v; is_newest = is; is_due = may.due v is; holds = stands-of may v is (aside events) refl }
+
+-- And `Newer` gives back each of those conditions of `May`.
+pub newer-due : {lasts says now : ℕ} {events : List Event} {draft : Draft} → Newer lasts events draft says now
+    → (v : Version) → newest events ≡ some v → v.given.at + lasts ≤ now
+newer-due {lasts = lasts} {now = now} it v is =
+    let same : it.version ≡ v = cc only (it.is_newest, is) in
+    subst (λ x. x.given.at + lasts ≤ now) same it.is_due
+
+current-newest : {events : List Event} (who : Option Who) (v : Version)
+    → elim who [ none ↦ newest events | some _ ↦ none ] ≡ some v → (who ≡ none) × (newest events ≡ some v)
+current-newest none _ is = (refl, is)
+current-newest (some _) _ is = absurd (cc only (is))
+
+pub newer-current : {lasts says now : ℕ} {events : List Event} {draft : Draft} → Newer lasts events draft says now
+    → (v : Version) → current events ≡ some v → Stands none events draft says v
+newer-current {says = says} {events = events} {draft = draft} it v is =
+    let both = current-newest {events = events} (aside events) v is in
+    let same : it.version ≡ v = cc only (it.is_newest, both.1) in
+    subst (Stands none events draft says) same (subst (λ a. Stands a events draft says it.version) both.0 it.holds)
+
+pub newer-not-aside : {lasts says now : ℕ} {events : List Event} {draft : Draft} → Newer lasts events draft says now
+    → aside events ≢ some person
+newer-not-aside {says = says} {events = events} {draft = draft} it set =
+    absurd (cc only (subst (λ a. Stands a events draft says it.version) set it.holds))
+
+-- ---- What an event touches
+
+-- Nothing that happened before there had been so many events touches the text.
+early-untouched : (began : ℕ) (events : List Event) → length events ≤ began → Untouched began events
+early-untouched began [] _ = tt
+early-untouched began (e ∷ before) short = inl (omega only (short))
+
+-- After one more event the text is untouched if it was before, and that event is early enough or changes nothing.
+pub untouched-one : {was now : Type 0} (began : ℕ) (e : Event) (before : List Event) → was ↔ Untouched began before
+    → now ↔ (was × ((length before < began) ⊎ ¬ Changes e)) → now ↔ Untouched began (e ∷ before)
+untouched-one began e before old new =
+    ( λ yes.
+        let both = new.0 yes in
+        elim both.1 [ inl early ↦ inl early | inr harmless ↦ inr (harmless, old.0 both.0) ],
+      λ it. elim it [
+          inl early ↦ new.1 (old.1 (early-untouched began before (omega only (early))), inl early)
+        | inr later ↦ new.1 (old.1 later.1, inr later.0)
+        ] )
+
+-- ---- The texts that were refused, and what the store lacks
+
+-- Only a refusal, an approval or a removal touches what is refused.
+pub refused-other : (e : Event) (before : List Event) (text : List ℕ) → ((w : Words) → e ≢ refuses w)
+    → ((it : Given) (typed : _) → e ≢ approves it typed) → ((it : Given) → e ≢ removes (some it))
+    → Refused (e ∷ before) text ≡ Refused before text
+refused-other (approves it typed) _ _ _ never _ = absurd (never it typed refl)
+refused-other (removes none) _ _ _ _ _ = refl
+refused-other (removes (some it)) _ _ _ _ never = absurd (never it refl)
+refused-other sets_aside _ _ _ _ _ = refl
+refused-other nothing_left _ _ _ _ _ = refl
+refused-other (unsure _) _ _ _ _ _ = refl
+refused-other (refuses w) _ _ never _ _ = absurd (never w refl)
+refused-other (received _) _ _ _ _ _ = refl
+refused-other (restores _) _ _ _ _ _ = refl
+refused-other ends _ _ _ _ _ = refl
+refused-other (own _ _) _ _ _ _ _ = refl
+
+-- A restore decides whether the store lacks the highest version. Any other event can only end that.
+pub lacks-other : (e : Event) (before : List Event) → ((has : _) → e ≢ restores has)
+    → Lacks (e ∷ before) ≡ ((gives e ≡ none) × Lacks before)
+lacks-other (approves _ _) _ _ = refl
+lacks-other (removes _) _ _ = refl
+lacks-other sets_aside _ _ = refl
+lacks-other nothing_left _ _ = refl
+lacks-other (unsure _) _ _ = refl
+lacks-other (refuses _) _ _ = refl
+lacks-other (received _) _ _ = refl
+lacks-other (restores has) _ never = absurd (never has refl)
+lacks-other ends _ _ = refl
+lacks-other (own _ _) _ _ = refl
+
+-- ---- The one text that waits
+
+-- After these events `waiting` holds the text that waits, if one does.
+abbrev pub Tracks : Option Words → List Event → Type 0
+Tracks waiting events =
+    ((text : List ℕ) → Waits events text → (words : Words) × (waiting ≡ some words) × (words.text ≡ text))
+    × ((words : Words) → waiting ≡ some words → Waits events words.text)
+
+-- The rest says what each kind of event does to the text that waits.
+pub tracks-unsure : (words : Words) (before : List Event) → Tracks (some words) (unsure words ∷ before)
+tracks-unsure words before =
+    ( λ text is. (words, refl, is),
+      λ other is. let same : words ≡ other = cc only (is) in ap (λ w. w.text) same )
+
+tracks-nothing : (e : Event) (before : List Event) → ((text : List ℕ) → Waits (e ∷ before) text → ⊥)
+    → Tracks none (e ∷ before)
+tracks-nothing _ _ never = (λ text it. absurd (never text it), λ words is. absurd (cc only (is)))
+
+-- After a change, no text waits.
+changed-waits : (e : Event) (before : List Event) (text : List ℕ) → Changes e → Waits (e ∷ before) text → ⊥
+changed-waits (approves _ _) _ _ _ it = it.0 tt
+changed-waits (removes _) _ _ _ it = it.0 tt
+changed-waits sets_aside _ _ _ it = it.0 tt
+changed-waits nothing_left _ _ _ it = it.0 tt
+changed-waits (unsure _) _ _ changes _ = changes
+changed-waits (refuses _) _ _ changes _ = changes
+changed-waits (received _) _ _ changes _ = changes
+changed-waits (restores _) _ _ changes _ = changes
+changed-waits ends _ _ changes _ = changes
+changed-waits (own _ _) _ _ _ it = it.0 tt
+
+pub tracks-changed : {e : Event} (before : List Event) → Changes e → Tracks none (e ∷ before)
+tracks-changed {e} before changes = tracks-nothing e before λ text. changed-waits e before text changes
+
+waits-other : (e : Event) (before : List Event) (text : List ℕ) → ((w : Words) → e ≢ unsure w)
+    → ((w : Words) → e ≢ refuses w) → Waits (e ∷ before) text ≡ (¬ Changes e × Waits before text)
+waits-other (approves _ _) _ _ _ _ = refl
+waits-other (removes _) _ _ _ _ = refl
+waits-other sets_aside _ _ _ _ = refl
+waits-other nothing_left _ _ _ _ = refl
+waits-other (unsure w) _ _ never _ = absurd (never w refl)
+waits-other (refuses w) _ _ _ never = absurd (never w refl)
+waits-other (received _) _ _ _ _ = refl
+waits-other (restores _) _ _ _ _ = refl
+waits-other ends _ _ _ _ = refl
+waits-other (own _ _) _ _ _ _ = refl
+
+-- An event that changes nothing, asks nothing and refuses nothing leaves it as it was.
+pub tracks-kept : {waiting : Option Words} (e : Event) (before : List Event) → ¬ Changes e → ((w : Words) → e ≢ unsure w)
+    → ((w : Words) → e ≢ refuses w) → Tracks waiting before → Tracks waiting (e ∷ before)
+tracks-kept e before harmless asks refusal was =
+    ( λ text it.
+        let both = subst (λ T. T) (waits-other e before text asks refusal) it in
+        was.0 text both.1,
+      λ words is. subst (λ T. T) (sym (waits-other e before words.text asks refusal)) (harmless, was.1 words is) )
+
+-- A refusal ends the wait if it is of the text that waits. Any other refusal leaves it.
+pub tracks-refused-it : {words refused : Words} (before : List Event) → Tracks (some words) before
+    → words.text ≡ refused.text → Tracks none (refuses refused ∷ before)
+tracks-refused-it {words} {refused} before was same =
+    tracks-nothing (refuses refused) before λ text it.
+      let found = was.0 text it.1 in
+      let one : words ≡ found.0 = cc only (found.1) in
+      it.0 (sym same ∙ ap (λ w. w.text) one ∙ found.2)
+
+pub tracks-refused-other : {words refused : Words} (before : List Event) → Tracks (some words) before
+    → words.text ≢ refused.text → Tracks (some words) (refuses refused ∷ before)
+tracks-refused-other {words} {refused} before was differs =
+    ( λ text it. was.0 text it.1,
+      λ other is.
+        let one : words ≡ other = cc only (is) in
+        (λ same. differs (ap (λ w. w.text) one ∙ sym same), was.1 other is) )
+
+pub tracks-refused-none : {refused : Words} (before : List Event) → Tracks none before
+    → Tracks none (refuses refused ∷ before)
+tracks-refused-none {refused} before was =
+    tracks-nothing (refuses refused) before λ text it. absurd (cc only ((was.0 text it.1).1))
+
+-- ---- Two texts
+
+-- What core's `==` says of two texts.
+pub equal-texts : (a b : List ℕ) → list_eq (λ x y. is_eq (nat_cmp x y)) a b ≡ true → a ≡ b
+equal-texts [] [] _ = refl
+equal-texts [] (_ ∷ _) is = absurd (grind only is)
+equal-texts (_ ∷ _) [] is = absurd (grind only is)
+equal-texts (x ∷ xs) (y ∷ ys) is = grind (equal-texts xs ys)
+
+text-itself : (a : List ℕ) → list_eq (λ x y. is_eq (nat_cmp x y)) a a ≡ true
+text-itself [] = refl
+text-itself (x ∷ xs) = grind (text-itself xs)
+
+pub unequal-texts : (a b : List ℕ) → list_eq (λ x y. is_eq (nat_cmp x y)) a b ≡ false → a ≢ b
+unequal-texts a b never same =
+    let yes : list_eq (λ x y. is_eq (nat_cmp x y)) a b ≡ true =
+      subst (λ x. list_eq (λ x y. is_eq (nat_cmp x y)) a x ≡ true) same (text-itself a)
+    in
+    absurd (grind only (yes, never))

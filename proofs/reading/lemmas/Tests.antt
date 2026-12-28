@@ -1,0 +1,65 @@
+-- The program's test of the company and the query decides like `NotFound`. This file knows nothing of the program.
+from Prim.Native.Nat use ℕ
+from Rattle.reading.specs use Fits, NotFound, Permission, Query, Read, neither, received, request
+from native.Bool use eqb, ltb
+from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+abbrev pub same : List ℕ → List ℕ → Bool
+same [] [] = true
+same (x ∷ xs) (y ∷ ys) = eqb x y && same xs ys
+same _ _ = false
+
+same-true : (a b : List ℕ) → same a b ≡ true → a ≡ b
+same-true [] [] p = refl
+same-true [] (y ∷ ys) p = grind_qf
+same-true (x ∷ xs) [] p = grind_qf
+same-true (x ∷ xs) (y ∷ ys) p = grind (same-true xs ys)
+
+same-self : (a : List ℕ) → same a a ≡ true
+same-self [] = refl
+same-self (x ∷ xs) = grind (same-self xs)
+
+pub equal : (a b : List ℕ) → (same a b ≡ true) ↔ (a ≡ b)
+equal a b = (same-true a b, λ p. rw p (same-self b))
+
+abbrev pub fits : Permission → Query → Bool
+fits p (request handle) = same p.handle handle
+fits p (received _) = p.connected
+fits p neither = false
+
+pub fits-is : (p : Permission) (q : Query) → (fits p q ≡ true) ↔ Fits p q
+fits-is p (request handle) = equal p.handle handle
+fits-is p (received _) = (λ x. x, λ x. x)
+fits-is p neither = (λ x. absurd grind, λ x. absurd x)
+
+abbrev pub sees : Permission → Read → ℕ → Bool
+sees p read now = fits p read.query && (same p.company read.company && (p.connected || ltb now p.decideBy))
+
+pub either : (test : Bool) → (test ≡ true) ⊎ (test ≡ false)
+either true = inl refl
+either false = inr refl
+
+pub fails : {test : Bool} {Holds : Type 0} → (test ≡ true) ↔ Holds → (test ≡ false) ↔ ¬ Holds
+fails {test} means =
+    ( λ no_it holds. absurd (grind only (no_it, means.1 holds)),
+      λ never. elim (either test) [ inl it ↦ absurd (never (means.0 it)) | inr f ↦ f ] )
+
+pub sees-is : (p : Permission) (read : Read) (now : ℕ) → (sees p read now ≡ false) ↔ NotFound (some p) read now
+sees-is p read now =
+    let unfit = fails (fits-is p read.query) in
+    let other = fails (equal p.company read.company) in
+    ( λ no_find. elim (either (fits p read.query)) [
+          inr misfit ↦ inr (inr (unfit.0 misfit))
+        | inl fit ↦ elim (either (same p.company read.company)) [
+              inr another ↦ inr (inl (other.0 another))
+            | inl own ↦ inl (grind, grind)
+            ]
+        ],
+      λ why. elim why [
+          inl gone ↦ grind (gone.0, gone.1)
+        | inr rest ↦ elim rest [ inl another ↦ grind (other.1 another) | inr misfit ↦ grind (unfit.1 misfit) ]
+        ] )

@@ -1,0 +1,22 @@
+-- What the two loops keep, on their way through the store and through the record.
+from Prim.Native.Nat use ℕ
+from Rattle.reading.specs use Under
+from std.List use List, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use Option, some
+from std.Path use refl, ◌≡◌
+
+mod _ {A : Type 0} where
+  -- What the entries that are left have under the id, all of them have.
+  abbrev pub Onward : List (List ℕ × A) → List (List ℕ × A) → List ℕ → Type 0
+  Onward all left id = (found : Option A) → Under left id found → Under all id found
+
+  -- An entry with another id is passed over.
+  pub passes : {all left later : List (List ℕ × A)} {one : List ℕ × A} {id : List ℕ}
+      → Onward all left id → left ≡ one ∷ later → one.0 ≢ id → Onward all later id
+  passes onward first other found it = onward found (rw first (inr (other, it)))
+
+  -- The loop returns the entry with the id.
+  pub returns-one : {all left later : List (List ℕ × A)} {one : List ℕ × A} {id : List ℕ}
+      → Onward all left id → left ≡ one ∷ later → one.0 ≡ id → Under all id (some one.1)
+  returns-one {one} onward first same = onward (some one.1) (rw first (inl (same, refl)))

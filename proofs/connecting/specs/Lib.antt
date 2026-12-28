@@ -1,0 +1,143 @@
+-- Does a company still try to connect, or is it connected, and what may it read next? OpenAngel, section 4, "Connecting",
+-- from the moment at which it acts on the browser's return, and "Holding an answer" after that.
+--
+-- Some of it is left to whoever uses the program: the account that the permission is tied to, a new token after a 401, and
+-- the pause "of at least one second" before the company sends the same read again. A time or a version is a natural number,
+-- and in each list of events the latest one stands first.
+from Prim.Native.Nat use ℕ, ◌<◌
+use Rattle.holding.specs as holding
+from Rattle.holding.specs use Memory, over, unusable
+from native.Bool use ltb
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌↔◌, ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+pub mod Lemmas
+
+-- What comes back for a read.
+pub data Reply : Type 0 where
+  not_found : Reply                  -- a 404
+  other : holding.Reply → Reply      -- anything else, or nothing, as "Holding an answer" sorts it
+
+pub data Event : Type 0 where
+  clock : ℕ → Event                  -- the company looks at its clock
+  read : Reply → ℕ → Event           -- its read is answered, or gives nothing, at this time on its clock
+  lost : Event                       -- a restart or a restore finds the current records, and the text missing or damaged
+  abandoned : Event                  -- it can't tell where the permission stands: the records are missing, or "a crash leaves
+                                     -- the outcome of a read unknown". So it "MUST abandon the connection"
+
+pub data Connection : Type 0 where
+  trying : Connection                -- no read has succeeded yet, and nothing has ended the attempt
+  connected : Memory → Connection    -- the attempt has succeeded. This is what the company remembers of the permission
+  unconnected : Connection           -- the attempt is over, or the company gave the connection up
+
+-- ---- The attempt
+
+-- The attempt outlasts this event. "At `decideBy` on the company agent's own clock, an attempt that has not succeeded is
+-- over." A 404 ends it too. After any reply that isn't usable the company goes on: "Send the same read again".
+abbrev pub Outlasts : ℕ → Event → Type 0
+Outlasts decideBy (clock now) = now < decideBy
+Outlasts decideBy (read (other reply) now) = (reply ≡ unusable) × (now < decideBy)
+Outlasts decideBy (read not_found now) = ⊥
+Outlasts decideBy lost = Unit
+Outlasts decideBy abandoned = ⊥
+
+-- After this history the attempt goes on.
+abbrev pub Trying : ℕ → List Event → Type 0
+Trying decideBy [] = Unit
+Trying decideBy (e ∷ before) = Outlasts decideBy e × Trying decideBy before
+
+-- This event makes the attempt succeed: a 200 that keeps the contract, or one that says `revoked` or `expired`.
+abbrev pub Succeeds : ℕ → Event → Type 0
+Succeeds decideBy (read (other reply) now) = (reply ≢ unusable) × (now < decideBy)
+Succeeds decideBy _ = ⊥
+
+-- ---- The connection
+
+-- What an event is for a company that is connected. A 404 is then one of the replies that say nothing. An abandoned
+-- connection is gone, so no event stands for that, and `Since` below never holds after it.
+abbrev pub Means : Event → holding.Event → Type 0
+Means (clock now) it = it ≡ holding.clock now
+Means (read not_found now) it = it ≡ holding.read unusable now
+Means (read (other reply) now) it = it ≡ holding.read reply now
+Means lost it = it ≡ holding.lost
+Means abandoned it = ⊥
+
+-- The attempt succeeded in this history, and the company still has the connection. These are the events since then, and the
+-- first of them, which stands last, is the read that made it succeed.
+abbrev pub Since : ℕ → List Event → List holding.Event → Type 0
+Since decideBy [] heard = ⊥
+Since decideBy (e ∷ before) heard =
+    (it : holding.Event) × (earlier : List holding.Event) × Means e it × (heard ≡ it ∷ earlier)
+    × ((Trying decideBy before × Succeeds decideBy e × (earlier ≡ [])) ⊎ Since decideBy before earlier)
+
+-- What the company has after this history. If it is connected, it remembers what "Holding an answer" says of the events since
+-- the attempt succeeded.
+pub record Connects (decideBy : ℕ) (events : List Event) (connection : Connection) : Type 0 where
+  pub tries : (connection ≡ trying) ↔ Trying decideBy events
+  pub remembers : (memory : Memory) → connection ≡ connected memory
+      → (heard : List holding.Event) × Since decideBy events heard × holding.Remembers heard memory
+  pub keeps : (heard : List holding.Event) → Since decideBy events heard → (memory : Memory) × (connection ≡ connected memory)
+
+-- ---- The next read
+
+-- "The company agent MUST put exactly one of two things in the query of every read."
+pub data Query : Type 0 where
+  request : Query                    -- the handle of its request
+  received : ℕ → Query               -- a version
+
+-- What the next read carries after this history, or `none` if there must not be one. "While an attempt to connect has not
+-- yet succeeded, it MUST be `request`. After that it MUST be `received`", which is "the highest version the company agent
+-- has kept for this permission, or 0 when it has kept none". And "a company agent MUST NOT read a permission that is over".
+-- The history has to end with a look at the clock, since `decideBy` can have come.
+abbrev pub Asks : ℕ → List Event → Option Query → Type 0
+Asks decideBy events (some request) = Trying decideBy events
+Asks decideBy events (some (received highest)) =
+    (heard : List holding.Event) × Since decideBy events heard × holding.Stands heard × holding.Highest heard highest
+Asks decideBy events none =
+    ¬ Trying decideBy events × ((heard : List holding.Event) → Since decideBy events heard → ¬ holding.Stands heard)
+
+-- The program gets its events with the first one first.
+abbrev pub latest_first : List Event → List Event
+latest_first [] = []
+latest_first (e ∷ later) = latest_first later ++ [ e ]
+
+-- ---- The code, for whoever uses it. `Connects` and `Asks` don't.
+
+abbrev pub next_memory : Memory → holding.Event → Memory
+next_memory memory e = record { held = holding.step memory.held e; highest = holding.raise memory.held e memory.highest }
+
+abbrev pub first_read : Reply → ℕ → ℕ → Connection
+first_read not_found _ _ = unconnected
+first_read (other unusable) now decideBy = cond (ltb now decideBy) trying unconnected
+first_read (other reply) now decideBy =
+    let before : Memory = record { held = holding.nothing; highest = 0 } in
+    cond (ltb now decideBy) (connected (next_memory before (holding.read reply now))) unconnected
+
+abbrev pub advance : Connection → Event → ℕ → Connection
+advance unconnected _ _ = unconnected
+advance trying (clock now) decideBy = cond (ltb now decideBy) trying unconnected
+advance trying (read reply now) decideBy = first_read reply now decideBy
+advance trying lost _ = trying
+advance trying abandoned _ = unconnected
+advance (connected memory) (clock now) _ = connected (next_memory memory (holding.clock now))
+advance (connected memory) (read not_found now) _ = connected (next_memory memory (holding.read unusable now))
+advance (connected memory) (read (other reply) now) _ = connected (next_memory memory (holding.read reply now))
+advance (connected memory) lost _ = connected (next_memory memory holding.lost)
+advance (connected memory) abandoned _ = unconnected
+
+-- What the company has after a whole history.
+abbrev pub reached : ℕ → List Event → Connection
+reached _ [] = trying
+reached decideBy (e ∷ before) = advance (reached decideBy before) e decideBy
+
+abbrev pub later_read : holding.Held → ℕ → Option Query
+later_read over _ = none
+later_read _ highest = some (received highest)
+
+abbrev pub next_read : Connection → Option Query
+next_read trying = some request
+next_read (connected memory) = later_read memory.held memory.highest
+next_read unconnected = none

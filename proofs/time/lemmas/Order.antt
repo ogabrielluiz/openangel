@@ -1,0 +1,216 @@
+-- The numbers of two times compare as the times do, and a text has one number.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from native.List use drop, length
+from Rattle.time.specs use
+    AllDigits, Exists, Moment, Reads, after_seconds, digit, first_months, first_years, milliseconds, thousandths, written
+from Rattle.time.specs.Lemmas.Calendar use more_months, more_years, within_month, within_year
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The parts of a time, with the one that counts most first.
+abbrev pub parts : Moment → List ℕ
+parts m = [ m.year , m.month , m.day , m.hour , m.minute , m.second , thousandths m.fraction ]
+
+-- Of two times the first is the earlier one: where their parts differ first, it has the smaller part.
+abbrev pub Earlier : List ℕ → List ℕ → Type 0
+Earlier (a ∷ later) (b ∷ others) = (a < b) ⊎ ((a ≡ b) × Earlier later others)
+Earlier _ _ = ⊥
+
+-- ---- Which day
+
+-- The days from the start of year 0 to a date.
+abbrev date : ℕ → ℕ → ℕ → ℕ
+date year month day = first_years year + first_months year (month - 1) + (day - 1)
+
+-- A later year, a later month of a year or a later day of a month is a later date.
+later_year : (a b : Moment) → Exists a → Exists b → a.year < b.year → date a.year a.month a.day < date b.year b.month b.day
+later_year a b here there less =
+  let ends = within_year a.year a.month a.day here.month.0 here.month.1 here.day.0 here.day.1 in
+  let grows = more_years (suc a.year) b.year (omega) in
+  omega (ends, grows)
+
+later_month : (a b : Moment) → Exists a → Exists b → a.year ≡ b.year → a.month < b.month
+    → date a.year a.month a.day < date b.year b.month b.day
+later_month a b here there same less =
+  let ends = within_month a.year a.month a.day here.month.0 here.day.1 in
+  let grows = more_months a.year a.month (b.month - 1) (omega) in
+  let first = here.day.0 in
+  let years : first_years a.year ≡ first_years b.year = ap first_years same in
+  let months : first_months a.year (b.month - 1) ≡ first_months b.year (b.month - 1) =
+    ap (λ y. first_months y (b.month - 1)) same in
+  omega (ends, grows, first, years, months)
+
+later_day : (a b : Moment) → Exists a → a.year ≡ b.year → a.month ≡ b.month → a.day < b.day
+    → date a.year a.month a.day < date b.year b.month b.day
+later_day a b here same_year same_month less =
+  let first = here.day.0 in
+  let years : first_years a.year ≡ first_years b.year = ap first_years same_year in
+  let months : first_months a.year (a.month - 1) ≡ first_months b.year (b.month - 1) =
+    λ i. first_months (same_year i) (same_month i - 1) in
+  omega (first, years, months)
+
+-- ---- Which millisecond
+
+-- The milliseconds from the start of its day to a moment.
+abbrev clock : Moment → ℕ
+clock m = ((m.hour * 60 + m.minute) * 60 + m.second) * 1000 + thousandths m.fraction
+
+small_thousandths : (digits : List ℕ) → length digits ≤ 3 → AllDigits digits → thousandths digits ≤ 999
+small_thousandths [] short all = grind
+small_thousandths [ a ] short all = grind (all.0)
+small_thousandths [ a , b ] short all = grind (all.0, all.1.0)
+small_thousandths (a ∷ b ∷ c ∷ []) short all = grind (all.0, all.1.0, all.1.1.0)
+small_thousandths (a ∷ b ∷ c ∷ d ∷ more) short all = absurd omega
+
+short_day : (m : Moment) → Exists m → clock m < 86400000
+short_day m is =
+  let part = small_thousandths m.fraction is.fraction.0 is.fraction.1 in
+  omega (part, is.hour, is.minute, is.second)
+
+by_date : (a b : Moment) → Exists a → date a.year a.month a.day < date b.year b.month b.day → milliseconds a < milliseconds b
+by_date a b here less =
+  let short = short_day a here in
+  omega (short, less)
+
+by_clock : (a b : Moment) → date a.year a.month a.day ≡ date b.year b.month b.day
+    → Earlier [ a.hour , a.minute , a.second , thousandths a.fraction ] [ b.hour , b.minute , b.second , thousandths b.fraction ]
+    → Exists a → Exists b → milliseconds a < milliseconds b
+by_clock a b same earlier here there =
+  let part = small_thousandths a.fraction here.fraction.0 here.fraction.1 in
+  let less : clock a < clock b = elim earlier [
+        inl hour ↦ omega (hour, part, here.minute, here.second)
+      | inr after_hour ↦ elim after_hour.1 [
+            inl minute ↦ omega (after_hour.0, minute, part, here.second)
+          | inr after_minute ↦ elim after_minute.1 [
+                inl second ↦ omega (after_hour.0, after_minute.0, second, part)
+              | inr after_second ↦ elim after_second.1 [
+                    inl fraction ↦ omega (after_hour.0, after_minute.0, after_second.0, fraction)
+                  | inr after_fraction ↦ absurd after_fraction.1
+                ]
+            ]
+        ]
+    ] in
+  omega (same, less)
+
+-- An earlier time has a smaller number.
+smaller : (a b : Moment) → Exists a → Exists b → Earlier (parts a) (parts b) → milliseconds a < milliseconds b
+smaller a b here there earlier = elim earlier [
+    inl year ↦ by_date a b here (later_year a b here there year)
+  | inr after_year ↦ elim after_year.1 [
+        inl month ↦ by_date a b here (later_month a b here there after_year.0 month)
+      | inr after_month ↦ elim after_month.1 [
+            inl day ↦ by_date a b here (later_day a b here after_year.0 after_month.0 day)
+          | inr after_day ↦
+              let same : date a.year a.month a.day ≡ date b.year b.month b.day =
+                λ i. date (after_year.0 i) (after_month.0 i) (after_day.0 i) in
+              by_clock a b same after_day.1 here there
+        ]
+    ]
+  ]
+
+-- A time of a year before `years` comes before that year starts.
+pub before_year : (m : Moment) (years : ℕ) → Exists m → m.year < years → milliseconds m < first_years years * 86400000
+before_year m years is less =
+  let ends = within_year m.year m.month m.day is.month.0 is.month.1 is.day.0 is.day.1 in
+  let grows = more_years (suc m.year) years (omega) in
+  let short = short_day m is in
+  let dates : date m.year m.month m.day + 1 ≤ first_years years = omega (ends, grows) in
+  omega (short, dates)
+
+-- Of two lists of one length, one is earlier or they are the same.
+either_way : (left right : List ℕ) → length left ≡ length right
+    → Earlier left right ⊎ ((left ≡ right) ⊎ Earlier right left)
+either_way [] [] long = inr (inl refl)
+either_way [] (b ∷ others) long = absurd omega
+either_way (a ∷ later) [] long = absurd omega
+either_way (a ∷ later) (b ∷ others) long =
+  let cases : (a < b) ⊎ ((a ≡ b) ⊎ (b < a)) = omega in
+  elim cases [
+      inl less ↦ inl (inl less)
+    | inr rest ↦ elim rest [
+          inl same ↦ elim (either_way later others (omega long)) [
+              inl first ↦ inl (inr (same, first))
+            | inr others_way ↦ elim others_way [
+                  inl all ↦ inr (inl (λ i. same i ∷ all i))
+                | inr second ↦ inr (inr (inr (sym same, second)))
+              ]
+          ]
+        | inr more ↦ inr (inr (inl more))
+      ]
+  ]
+
+-- The number of a time, from its parts.
+abbrev number_of : List ℕ → ℕ
+number_of [ year , month , day , hour , minute , second , part ] =
+    (((date year month day * 24 + hour) * 60 + minute) * 60 + second) * 1000 + part
+number_of _ = 0
+
+pub in_order : (a b : Moment) → Exists a → Exists b → Earlier (parts a) (parts b) ↔ (milliseconds a < milliseconds b)
+in_order a b here there =
+  let back : milliseconds a < milliseconds b → Earlier (parts a) (parts b) =
+    λ less. elim (either_way (parts a) (parts b) refl) [
+        inl first ↦ first
+      | inr other ↦ elim other [
+            inl same ↦
+              let equal : milliseconds a ≡ milliseconds b = ap number_of same in
+              absurd (omega (less, equal))
+          | inr second ↦
+              let more = smaller b a there here second in
+              absurd (omega (less, more))
+        ]
+    ]
+  in
+  (smaller a b here there, back)
+
+-- ---- Reading what was written
+
+-- The number that two characters write.
+abbrev value : ℕ → ℕ → ℕ
+value tens ones = (tens - 48) * 10 + (ones - 48)
+
+value_two : (n : ℕ) → value (digit (n / 10)) (digit (n % 10)) ≡ n
+value_two n = omega
+
+-- The digits that stand before the last character.
+abbrev digits_back : List ℕ → List ℕ
+digits_back (x ∷ y ∷ rest) = (x - 48) ∷ digits_back (y ∷ rest)
+digits_back _ = []
+
+digits_read : (digits : List ℕ) → digits_back (map digit digits ++ [ 0x5a ]) ≡ digits
+digits_read [] = refl
+digits_read [ d ] = grind
+digits_read (d ∷ e ∷ more) = grind (digits_read (e ∷ more))
+
+fraction_read : (digits : List ℕ) → digits_back (drop 1 (after_seconds digits ++ [ 0x5a ])) ≡ digits
+fraction_read [] = refl
+fraction_read (d ∷ more) = digits_read (d ∷ more)
+
+-- The moment that a text in the form says.
+abbrev said : List ℕ → Moment
+said (y1 ∷ y2 ∷ y3 ∷ y4 ∷ _ ∷ m1 ∷ m2 ∷ _ ∷ d1 ∷ d2 ∷ _ ∷ h1 ∷ h2 ∷ _ ∷ n1 ∷ n2 ∷ _ ∷ s1 ∷ s2 ∷ rest) =
+    record {
+      year = value y1 y2 * 100 + value y3 y4; month = value m1 m2; day = value d1 d2; hour = value h1 h2;
+      minute = value n1 n2; second = value s1 s2; fraction = digits_back (drop 1 rest)
+    }
+said _ = record { year = 0; month = 0; day = 0; hour = 0; minute = 0; second = 0; fraction = [] }
+
+said_written : (m : Moment) → said (written m) ≡ m
+said_written m =
+  let year : value (digit (m.year / 100 / 10)) (digit (m.year / 100 % 10)) * 100
+      + value (digit (m.year % 100 / 10)) (digit (m.year % 100 % 10)) ≡ m.year = omega in
+  λ i. record {
+    year = year i; month = value_two m.month i; day = value_two m.day i; hour = value_two m.hour i;
+    minute = value_two m.minute i; second = value_two m.second i; fraction = fraction_read m.fraction i
+  }
+
+-- So what the writer makes of a time is read as that time and as no other.
+pub one_time : (text : List ℕ) (x y : Option ℕ) → Reads text x → Reads text y → x ≡ y
+one_time text none none first second = refl
+one_time text (some x) none first second = absurd (second first.0 first.1 first.2)
+one_time text none (some y) first second = absurd (first second.0 second.1 second.2)
+one_time text (some x) (some y) first second =
+  let same : first.0 ≡ second.0 =
+    sym (said_written first.0) ∙ ap said (sym first.2 ∙ second.2) ∙ said_written second.0 in
+  ap some (first.3 ∙ ap milliseconds same ∙ sym second.3)

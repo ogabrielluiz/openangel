@@ -1,0 +1,157 @@
+-- What a company remembers of a permission after a history of reads and clock ticks: OpenAngel, section 4, "Holding an
+-- answer". A time or a version is a natural number.
+from Prim.Native.Nat use max, ℕ, ◌<◌, ◌≤◌
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌↔◌, ◌≢◌, ◌⊎◌
+from std.Path use ◌≡◌
+
+pub mod Lemmas
+
+-- An answer as a read returns it. A text is the list of its bytes.
+pub record Answer : Type 0 where
+  pub text : List ℕ
+  pub version : ℕ
+  pub useBy : ℕ
+
+pub data Reply : Type 0 where
+  active : Answer → Reply     -- "active" with an answer
+  empty : Reply               -- "active" with answer null
+  revoked : Reply
+  expired : Reply
+  -- A lost reply, a 404, a 500, or a body without the shape of section 3. A body whose `status` is "revoked" or "expired"
+  -- is that reply, whatever the rest of it looks like.
+  unusable : Reply
+
+pub data Held : Type 0 where
+  nothing : Held              -- no answer has come yet
+  holds : Answer → Held
+  ranOut : Held               -- "expired", because the text's use time came. The permission still stands
+  cleared : Held              -- the latest read said that the person has nothing to share
+  over : Held                 -- a read returned "revoked" or "expired". Final
+
+pub data Event : Type 0 where
+  clock : ℕ → Event           -- the company looks at its clock
+  read : Reply → ℕ → Event    -- a read is answered, at this time on the company's clock
+  lost : Event                -- a restart or a restore finds the records, and the text missing or damaged
+
+-- ── The code, as in the reference company agent (conformance/src/bin/reference/held.rs and main.rs) ──
+
+abbrev pub same : List ℕ → List ℕ → Bool
+same [] [] = true
+same (x ∷ xs) (y ∷ ys) = eqb x y && same xs ys
+same _ _ = false
+
+abbrev pub refuses : Held → Answer → Bool
+refuses (holds old) new = ltb new.version old.version || (eqb new.version old.version && not (same new.text old.text))
+refuses _ _ = false
+
+abbrev pub keep : Answer → ℕ → Held
+keep new now = cond (leb new.useBy now) ranOut (holds new)
+
+abbrev pub settle : Held → ℕ → Held
+settle (holds a) now = keep a now
+settle h _ = h
+
+abbrev pub apply : Held → Reply → ℕ → Held
+apply h (active new) now = cond (refuses h new) h (keep new now)
+apply _ empty _ = cleared
+apply _ revoked _ = over
+apply _ expired _ = over
+apply h unusable _ = h
+
+abbrev pub step : Held → Event → Held
+step over _ = over
+step h (clock now) = settle h now
+step h (read reply now) = apply (settle h now) reply now
+step (holds _) lost = ranOut
+step h lost = h
+
+-- The highest version kept, which every later read carries as "received". A refused answer doesn't raise it, and neither
+-- does anything that comes when the permission is over.
+abbrev pub raise : Held → Event → ℕ → ℕ
+raise over _ top = top
+raise h (read (active new) now) top = cond (refuses (settle h now) new) top (max top new.version)
+raise _ _ top = top
+
+-- ── What the specification says ──
+
+-- "its version is lower than the version the company agent holds, or its version is the same and its text differs"
+abbrev pub Breaks : Answer → Answer → Type 0
+Breaks old new = (new.version < old.version) ⊎ ((new.version ≡ old.version) × (new.text ≢ old.text))
+
+-- "It is over once a read returns revoked or expired."
+abbrev pub Ends : Event → Type 0
+Ends (read revoked _) = Unit
+Ends (read expired _) = Unit
+Ends _ = ⊥
+
+-- Nothing in this history ended the permission.
+abbrev pub Stands : List Event → Type 0
+Stands [] = Unit
+Stands (e ∷ before) = ¬ Ends e × Stands before
+
+-- The events that leave a held answer alone: the clock before its use time, or a reply that is no usable response.
+abbrev pub Leaves : Answer → Event → Type 0
+Leaves a (clock now) = now < a.useBy
+Leaves a (read unusable now) = now < a.useBy
+Leaves a (read (active new) now) = (now < a.useBy) × Breaks a new
+Leaves a _ = ⊥
+
+-- "Keep `text`, `version`, and `useBy` in place of whatever it held." This event had the company keep answer a: a read
+-- while the permission stood, that does not break the contract against an answer the company could still use.
+abbrev pub Keeps : Event → Type 0 → (Answer → Type 0) → Answer → Type 0
+Keeps (read (active new) now) StoodBefore UsableBefore a =
+  (a ≡ new) × StoodBefore × ((old : Answer) → UsableBefore old → now < old.useBy → ¬ Breaks old new)
+Keeps _ _ _ _ = ⊥
+
+-- It kept answer a, and in time to use it. A use time that has already come is handled "by the clock rule at once".
+abbrev pub Brings : Event → Type 0 → (Answer → Type 0) → Answer → Type 0
+Brings (read reply now) StoodBefore UsableBefore a = Keeps (read reply now) StoodBefore UsableBefore a × (now < a.useBy)
+Brings _ _ _ _ = ⊥
+
+-- After this history the company may use answer a: the last event brought it, or left it alone.
+abbrev pub Usable : List Event → Answer → Type 0
+Usable [] a = ⊥
+Usable (e ∷ before) a = Brings e (Stands before) (Usable before) a ⊎ (Leaves a e × Usable before a)
+
+-- "The latest read said the person has nothing to share." A reply that is no usable response says nothing, and neither does
+-- one that comes when the permission is over.
+abbrev pub Cleared : List Event → Type 0
+Cleared [] = ⊥
+Cleared (read empty _ ∷ before) = Stands before
+Cleared (read unusable _ ∷ before) = Cleared before
+Cleared (read _ _ ∷ before) = ⊥
+Cleared (_ ∷ before) = Cleared before
+
+-- At some time in this history the company kept an answer with this version, in time to use it or not.
+abbrev pub Kept : List Event → ℕ → Type 0
+Kept [] _ = ⊥
+Kept (e ∷ before) version =
+  ((a : Answer) × Keeps e (Stands before) (Usable before) a × (a.version ≡ version)) ⊎ Kept before version
+
+-- "The highest version the company agent has kept for this permission, or 0 when it has kept none."
+abbrev pub Highest : List Event → ℕ → Type 0
+Highest events top =
+    ((top ≡ 0) × ((version : ℕ) → ¬ Kept events version))
+    ⊎ (Kept events top × ((version : ℕ) → Kept events version → version ≤ top))
+
+-- What a company remembers of a permission.
+pub record Memory : Type 0 where
+  pub held : Held
+  pub highest : ℕ             -- every later read carries it as `received`
+
+-- After this history a company remembers what section 4 says: which answer it may use, if any, whether the person had
+-- nothing to share, "whether the permission is over", and "the highest version it has kept, or 0". What is left is a
+-- company without a text on a permission that stands. This doesn't say whether its text ran out or none came yet.
+pub record Remembers (events : List Event) (memory : Memory) : Type 0 where
+  pub answer : (a : Answer) → (memory.held ≡ holds a) ↔ Usable events a
+  pub nothing_to_share : (memory.held ≡ cleared) ↔ Cleared events
+  pub stands : (memory.held ≢ over) ↔ Stands events
+  pub highest : Highest events memory.highest
+
+-- The program gets its events with the first one first.
+abbrev pub latest_first : List Event → List Event
+latest_first [] = []
+latest_first (e ∷ later) = latest_first later ++ [ e ]

@@ -1,0 +1,23 @@
+-- What the loops keep. The loop of `first_months` keeps the days of the months that it has passed, and needs no measure,
+-- since a `for` ends by its range. The two loops of `write_time` find the year and the month: neither passes the start of
+-- the day that is looked for. The year also stays below 10000, so that `first_years` takes the next one.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
+from Rattle.time.crate.given use first_months-given, write_time-given
+from Rattle.time.specs use first_months as days_before, first_years as days_before_year
+from std.Path use ◌≡◌
+
+abbrev pub first_months {𝓁} : first_months-given {𝓁, _}
+first_months = record {
+  loop-earlier = λ now. now.days ≡ days_before now.year now.earlier;
+}
+
+abbrev pub write_time {𝓁} : write_time-given {𝓁, _}
+write_time = record {
+  loop-year = λ now. (days_before_year now.year ≤ now.days) × (now.year < 10000);
+  loop-year-measure = λ now. 10000 - now.year;
+  loop-year-2 = λ now. (1 ≤ now.month) × (now.month ≤ 12) × (days_before now.year (now.month - 1) ≤ now.of_year);
+  loop-year-2-measure = λ now. 12 - now.month;
+}

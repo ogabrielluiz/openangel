@@ -1,0 +1,291 @@
+-- What holds after any events that `Runs` allows.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+use Rattle.connecting.specs as connecting
+use Rattle.holding.specs as holding
+use Rattle.keeping.specs as keeping
+use Rattle.reading.specs as reading
+from Rattle.keeping.specs.Lemmas.Promises use Follows, Shares, follows, shares
+from Rattle.sharing.specs use
+    Event, Heard, Histories, Request, Runs, Turn, agent, at_agent, brings, loses_records, loses_text, looks, reads, taken
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- The personal agent's two histories
+
+-- The history in `Runs` also says when a first read was answered, which `at_agent` leaves out. So the two are compared
+-- without that.
+abbrev pub unlinked : keeping.Decided → keeping.Decided
+unlinked d = record d { connected = false }
+
+abbrev unlink : Option keeping.Decided → Option keeping.Decided
+unlink none = none
+unlink (some d) = some (unlinked d)
+
+change-unlink : (known : Option keeping.Decided) (it : keeping.Change)
+    → unlink (keeping.change known it) ≡ keeping.change (unlink known) it
+change-unlink none (keeping.share terms first) = refl
+change-unlink none (keeping.text new) = refl
+change-unlink none keeping.aside = refl
+change-unlink none (keeping.stop at) = refl
+change-unlink none keeping.other = refl
+change-unlink (some d) (keeping.share terms first) = refl
+change-unlink (some d) (keeping.text new) = refl
+change-unlink (some d) keeping.aside = refl
+change-unlink (some d) (keeping.stop at) = refl
+change-unlink (some d) keeping.other = refl
+
+connected-unlink : (events : List keeping.Event)
+    → unlink (keeping.decided (keeping.connected ∷ events)) ≡ unlink (keeping.decided events)
+connected-unlink events = go (keeping.decided events) refl
+  where
+    go : (known : Option keeping.Decided) → keeping.decided events ≡ known
+        → unlink (keeping.decided (keeping.connected ∷ events)) ≡ unlink (keeping.decided events)
+    go none is = rw is refl
+    go (some d) is = rw is refl
+
+-- A read changes nothing but that.
+brings-unlink : (query : connecting.Query) (reply : reading.Reply) (events : List keeping.Event)
+    → unlink (keeping.decided (brings query reply ++ events)) ≡ unlink (keeping.decided events)
+brings-unlink connecting.request (reading.active a) events = connected-unlink events
+brings-unlink connecting.request reading.empty events = connected-unlink events
+brings-unlink connecting.request reading.revoked events = connected-unlink events
+brings-unlink connecting.request reading.expired events = connected-unlink events
+brings-unlink connecting.request reading.unknown events = refl
+brings-unlink connecting.request reading.trouble events = refl
+brings-unlink (connecting.received v) reply events = refl
+
+one-more : (e : keeping.Event) (x y : List keeping.Event) → unlink (keeping.decided x) ≡ unlink (keeping.decided y)
+    → unlink (keeping.decided (e ∷ x)) ≡ unlink (keeping.decided (e ∷ y))
+one-more (keeping.saved it) x y same =
+    change-unlink (keeping.decided x) it ∙ ap (λ k. keeping.change k it) same ∙ sym (change-unlink (keeping.decided y) it)
+one-more (keeping.cut_off it) x y same =
+    change-unlink (keeping.decided x) it ∙ ap (λ k. keeping.change k it) same ∙ sym (change-unlink (keeping.decided y) it)
+one-more keeping.connected x y same = connected-unlink x ∙ same ∙ sym (connected-unlink y)
+one-more (keeping.backup n) x y same = same
+one-more (keeping.restore n) x y same = same
+
+same-decided : (r : Request) (events : List Event) (h : Histories) → Runs r events h
+    → unlink (keeping.decided h.agent) ≡ unlink (keeping.decided (at_agent events))
+same-decided r [] h runs = ap (λ x. unlink (keeping.decided x.agent)) runs
+same-decided r (agent e ∷ before) h (earlier, runs, adds) =
+    ap (λ x. unlink (keeping.decided x.agent)) adds
+    ∙ one-more e earlier.agent (at_agent before) (same-decided r before earlier runs)
+same-decided r (looks now ∷ before) h (earlier, runs, adds) =
+    ap (λ x. unlink (keeping.decided x.agent)) adds ∙ same-decided r before earlier runs
+same-decided r (loses_text ∷ before) h (earlier, runs, adds) =
+    ap (λ x. unlink (keeping.decided x.agent)) adds ∙ same-decided r before earlier runs
+same-decided r (loses_records ∷ before) h (earlier, runs, adds) =
+    ap (λ x. unlink (keeping.decided x.agent)) adds ∙ same-decided r before earlier runs
+same-decided r (reads turn ∷ before) h (earlier, runs, (query, asks, step)) =
+    let so_far = same-decided r before earlier runs in
+    through-read r turn before earlier h so_far query step
+  where
+    through-read : (r : Request) (turn : Turn) (before : List Event) (earlier h : Histories)
+        → unlink (keeping.decided earlier.agent) ≡ unlink (keeping.decided (at_agent before))
+        → (q : Option connecting.Query) → Rattle.sharing.specs.Reads r earlier turn q h
+        → unlink (keeping.decided h.agent) ≡ unlink (keeping.decided (at_agent before))
+    through-read r turn before earlier h so_far none step = ap (λ x. unlink (keeping.decided x.agent)) step ∙ so_far
+    through-read r turn before earlier h so_far (some q) (reply, heard, returns, hears, next) =
+        ap (λ x. unlink (keeping.decided x.agent)) next ∙ brings-unlink q reply earlier.agent ∙ so_far
+
+found : (known : Option keeping.Decided) (u : keeping.Decided) → unlink known ≡ some u
+    → (d : keeping.Decided) × (known ≡ some d) × (unlinked d ≡ u)
+found none u is = absurd (grind only is)
+found (some d) u is = (d, refl, cc only (is))
+
+-- What the history in `Runs` decided, the person decided.
+pub at-the-agent : (r : Request) (events : List Event) (h : Histories) → Runs r events h
+    → (d : keeping.Decided) → keeping.decided h.agent ≡ some d
+    → (e : keeping.Decided) × (keeping.decided (at_agent events) ≡ some e) × (unlinked e ≡ unlinked d)
+at-the-agent r events h runs d is =
+    found (keeping.decided (at_agent events)) (unlinked d) (sym (same-decided r events h runs) ∙ ap unlink is)
+
+-- ---- From one moment to a later one
+
+at_agent-append : (later before : List Event) → at_agent (later ++ before) ≡ at_agent later ++ at_agent before
+at_agent-append [] before = refl
+at_agent-append (agent e ∷ later) before = ap (λ x. e ∷ x) (at_agent-append later before)
+at_agent-append (reads turn ∷ later) before = at_agent-append later before
+at_agent-append (looks now ∷ later) before = at_agent-append later before
+at_agent-append (loses_text ∷ later) before = at_agent-append later before
+at_agent-append (loses_records ∷ later) before = at_agent-append later before
+
+-- What was decided before a read stays the same or only goes up until the end.
+pub since-the-read : (events later : List Event) (turn : Turn) (before : List Event) → events ≡ later ++ reads turn ∷ before
+    → (first last : keeping.Decided) → keeping.decided (at_agent before) ≡ some first
+    → keeping.decided (at_agent events) ≡ some last → Follows first last
+since-the-read events later turn before the_read first last then now =
+    let split = ap at_agent the_read ∙ at_agent-append later (reads turn ∷ before) in
+    follows (at_agent later) (at_agent before) first last then (sym (ap keeping.decided split) ∙ now)
+
+-- ---- Where an answer comes from
+
+abbrev pub back : holding.Answer → reading.Answer
+back a = record { text = a.text; version = a.version; useBy = a.useBy }
+
+-- There was a read whose reply arrived and gave this answer, and at that read it was the person's answer.
+pub record Source (events : List Event) (a : holding.Answer) : Type 0 where
+  pub later : List Event
+  pub turn : Turn
+  pub before : List Event
+  pub the_read : events ≡ later ++ reads turn ∷ before
+  pub arrived : turn.arrives ≡ true
+  pub then : keeping.Decided
+  pub decided : keeping.decided (at_agent before) ≡ some then
+  pub shares : Shares then turn.answered (back a)
+
+older : (e : Event) (events : List Event) (a : holding.Answer) → Source events a → Source (e ∷ events) a
+older e events a s = record {
+  later = e ∷ s.later; turn = s.turn; before = s.before; the_read = ap (λ x. e ∷ x) s.the_read; arrived = s.arrived;
+  then = s.then; decided = s.decided; shares = s.shares
+}
+
+-- A company that may use an answer after a look at its clock had it before, and its use time has not come.
+pub after-a-look : (decideBy now : ℕ) (company : List connecting.Event) (heard : List holding.Event) (a : holding.Answer)
+    → connecting.Since decideBy (connecting.clock now ∷ company) heard → holding.Usable heard a
+    → (now < a.useBy)
+        × ((earlier : List holding.Event) × connecting.Since decideBy company earlier × holding.Usable earlier a)
+after-a-look decideBy now company heard a (it, earlier, means, is, how) usable =
+    let both : holding.Usable (holding.clock now ∷ earlier) a = rw (is, means) at usable in
+    elim both [
+        inl brought ↦ absurd brought
+      | inr left ↦ elim how [
+            inl first ↦ absurd first.1
+          | inr since ↦ (left.0, (earlier, since, left.1))
+          ]
+      ]
+
+-- After a restart without the text there is nothing to use.
+after-a-loss : (decideBy : ℕ) (company : List connecting.Event) (heard : List holding.Event) (a : holding.Answer)
+    → connecting.Since decideBy (connecting.lost ∷ company) heard → ¬ holding.Usable heard a
+after-a-loss decideBy company heard a (it, earlier, means, is, how) usable =
+    let both : holding.Usable (holding.lost ∷ earlier) a = rw (is, means) at usable in
+    elim both [ inl brought ↦ absurd brought | inr left ↦ absurd left.0 ]
+
+-- The reply that this event of a connected company stands for.
+brought-by : (decideBy : ℕ) (reply : connecting.Reply) (now : ℕ) (it : holding.Event) (stood : Type 0)
+    (usable : holding.Answer → Type 0) (a : holding.Answer)
+    → connecting.Means (connecting.read reply now) it → holding.Brings it stood usable a
+    → reply ≡ connecting.other (holding.active a)
+brought-by decideBy connecting.not_found now it stood usable a means brings =
+    let what : holding.Brings (holding.read holding.unusable now) stood usable a = rw means at brings in
+    absurd what.0
+brought-by decideBy (connecting.other (holding.active new)) now it stood usable a means brings =
+    let what : holding.Brings (holding.read (holding.active new) now) stood usable a = rw means at brings in
+    ap (λ x. connecting.other (holding.active x)) (sym what.0.0)
+brought-by decideBy (connecting.other holding.empty) now it stood usable a means brings =
+    let what : holding.Brings (holding.read holding.empty now) stood usable a = rw means at brings in
+    absurd what.0
+brought-by decideBy (connecting.other holding.revoked) now it stood usable a means brings =
+    let what : holding.Brings (holding.read holding.revoked now) stood usable a = rw means at brings in
+    absurd what.0
+brought-by decideBy (connecting.other holding.expired) now it stood usable a means brings =
+    let what : holding.Brings (holding.read holding.expired now) stood usable a = rw means at brings in
+    absurd what.0
+brought-by decideBy (connecting.other holding.unusable) now it stood usable a means brings =
+    let what : holding.Brings (holding.read holding.unusable now) stood usable a = rw means at brings in
+    absurd what.0
+
+-- After a read, the company may use an answer that it had before, or the one that this reply brought.
+after-a-read : (decideBy : ℕ) (reply : connecting.Reply) (now : ℕ) (company : List connecting.Event)
+    (heard : List holding.Event) (a : holding.Answer)
+    → connecting.Since decideBy (connecting.read reply now ∷ company) heard → holding.Usable heard a
+    → ((earlier : List holding.Event) × connecting.Since decideBy company earlier × holding.Usable earlier a)
+        ⊎ (reply ≡ connecting.other (holding.active a))
+after-a-read decideBy reply now company heard a (it, earlier, means, is, how) usable =
+    let both : holding.Usable (it ∷ earlier) a = rw is at usable in
+    elim both [
+        inl brings ↦ inr (brought-by decideBy reply now it (holding.Stands earlier) (holding.Usable earlier) a means brings)
+      | inr left ↦ elim how [
+            inl first ↦ absurd (rw first.2 at left.1)
+          | inr since ↦ inl (earlier, since, left.1)
+          ]
+      ]
+
+-- Only a 200 with this answer that arrived is heard as this answer.
+heard-active : (arrives : Bool) (reply : reading.Reply) (heard : connecting.Reply) (a : holding.Answer)
+    → Heard arrives reply heard → heard ≡ connecting.other (holding.active a)
+    → (arrives ≡ true) × (reply ≡ reading.active (back a))
+heard-active true (reading.active new) heard a (inl line) is =
+    let same : taken new ≡ a = cc only (line.1, is) in
+    (refl, ap (λ x. reading.active (back x)) same)
+heard-active true (reading.active new) heard a (inr not_a_line) is = absurd (grind only (not_a_line.1, is))
+heard-active true reading.empty heard a hears is = absurd (grind only (hears, is))
+heard-active true reading.revoked heard a hears is = absurd (grind only (hears, is))
+heard-active true reading.expired heard a hears is = absurd (grind only (hears, is))
+heard-active true reading.unknown heard a hears is = absurd (grind only (hears, is))
+heard-active true reading.trouble heard a hears is = absurd (grind only (hears, is))
+heard-active false reply heard a hears is = absurd (grind only (hears, is))
+
+-- A read that returns this answer and arrives is where it comes from.
+from-this-read : (r : Request) (turn : Turn) (before : List Event) (earlier : Histories) → Runs r before earlier
+    → (a : holding.Answer) (read : reading.Read) → turn.arrives ≡ true
+    → keeping.Returns earlier.agent read turn.answered (reading.active (back a))
+    → Source (reads turn ∷ before) a
+from-this-read r turn before earlier runs a read arrived text =
+    let true_then = shares earlier.agent read turn.answered (back a) text in
+    let person = at-the-agent r before earlier runs true_then.0 true_then.1 in
+    let same = person.2 in
+    let s = true_then.2 in
+    record {
+      later = []; turn = turn; before = before; the_read = refl; arrived = arrived; then = person.0; decided = person.1;
+      shares = record {
+        text = ap (λ x. x.latest) same ∙ s.text;
+        not_aside = ap (λ x. x.aside) same ∙ s.not_aside;
+        not_ended = λ at ended.
+          let old = s.not_ended at (sym (ap (λ x. x.ended) same) ∙ ended) in
+          (old.0, ap (λ x. x.terms.askBy) same ∙ old.1, old.2);
+        before_askBy = λ askBy once. s.before_askBy askBy (sym (ap (λ x. x.terms.askBy) same) ∙ once);
+        useBy = s.useBy ∙ sym (ap (λ x. reading.use_by x.terms.askBy (turn.answered + x.terms.stopWithin)) same)
+      }
+    }
+
+-- Whatever the company may use came from a read.
+pub source : (r : Request) (events : List Event) (h : Histories) → Runs r events h
+    → (heard : List holding.Event) → connecting.Since r.decideBy h.company heard
+    → (a : holding.Answer) → holding.Usable heard a → Source events a
+source r [] h runs heard since a usable =
+    let nothing_yet : connecting.Since r.decideBy [] heard =
+      subst (λ x. connecting.Since r.decideBy x.company heard) runs since in
+    absurd nothing_yet
+source r (agent e ∷ before) h (earlier, runs, adds) heard since a usable =
+    let kept = subst (λ x. connecting.Since r.decideBy x.company heard) adds since in
+    older (agent e) before a (source r before earlier runs heard kept a usable)
+source r (looks now ∷ before) h (earlier, runs, adds) heard since a usable =
+    let seen = subst (λ x. connecting.Since r.decideBy x.company heard) adds since in
+    let had = (after-a-look r.decideBy now earlier.company heard a seen usable).1 in
+    older (looks now) before a (source r before earlier runs had.0 had.1 a had.2)
+source r (loses_text ∷ before) h (earlier, runs, adds) heard since a usable =
+    let seen = subst (λ x. connecting.Since r.decideBy x.company heard) adds since in
+    absurd (after-a-loss r.decideBy earlier.company heard a seen usable)
+source r (loses_records ∷ before) h (earlier, runs, adds) heard since a usable =
+    let seen = subst (λ x. connecting.Since r.decideBy x.company heard) adds since in
+    absurd seen.2
+source r (reads turn ∷ before) h (earlier, runs, (query, asks, step)) heard since a usable =
+    let from-before :
+          (had : List holding.Event) → connecting.Since r.decideBy earlier.company had → holding.Usable had a
+            → Source before a =
+          λ had then still. source r before earlier runs had then a still in
+    elim query as (λ q. Rattle.sharing.specs.Reads r earlier turn q h → Source (reads turn ∷ before) a) [
+        none ↦ λ step.
+          let seen = subst (λ x. connecting.Since r.decideBy x.company heard) step since in
+          let had = (after-a-look r.decideBy turn.looked earlier.company heard a seen usable).1 in
+          older (reads turn) before a (from-before had.0 had.1 had.2)
+      | some q ↦ λ step.
+          let seen = subst (λ x. connecting.Since r.decideBy x.company heard) step.4 since in
+          let asked = connecting.clock turn.looked ∷ earlier.company in
+          elim (after-a-read r.decideBy step.1 turn.heard asked heard a seen usable) [
+              inl kept ↦
+                let had = (after-a-look r.decideBy turn.looked earlier.company kept.0 a kept.1 kept.2).1 in
+                older (reads turn) before a (from-before had.0 had.1 had.2)
+            | inr brought ↦
+                let arrived = heard-active turn.arrives step.0 step.1 a step.3 brought in
+                let read : reading.Read = record { company = r.company; query = Rattle.sharing.specs.sent r q } in
+                let text : keeping.Returns earlier.agent read turn.answered (reading.active (back a)) =
+                  rw arrived.1 at step.2 in
+                from-this-read r turn before earlier runs a read arrived.0 text
+            ]
+      ] step

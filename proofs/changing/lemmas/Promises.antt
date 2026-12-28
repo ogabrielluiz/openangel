@@ -1,0 +1,101 @@
+-- What the person can count on if the agent keeps to the rules. This file knows nothing of the program.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from native.List use length
+from Rattle.changing.specs use
+    Allowed, Changes, Draft, Ended, Event, IsApproved, Lacks, May, Mode, NoAnswer, NoApproval, NotThis, Refused, Right,
+    Typed, Untouched, Version, Waits, Words, aside, highest, newest, own, person, refuses, sets_aside, unseen, unsure
+from Rattle.changing.specs.Lemmas.Histories use
+    allowed-before, allowed-earlier, asking-waits, brings-approved, brings-first, change-touches, refusal-stays,
+    set-aside-stays
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use some
+from std.Path use subst, sym, ◌≡◌
+
+first-is-approved : (mode : Mode) (lasts : ℕ) (events : List Event) → Allowed mode lasts events → 1 ≤ highest events
+    → IsApproved events 1
+first-is-approved _ _ [] _ some_now = absurd (omega only (some_now))
+first-is-approved mode lasts (e ∷ before) allowed some_now =
+    let cases : (1 ≤ highest before) ⊎ (highest before ≡ 0) = omega in
+    elim cases [
+        inl older ↦
+          let earlier = allowed-before mode lasts e before allowed in
+          inr (first-is-approved mode lasts before earlier older)
+      | inr empty ↦ brings-first mode lasts e before allowed empty some_now
+      ]
+
+every-is-approved : (mode : Mode) (lasts : ℕ) (events : List Event) → Allowed mode lasts events → mode ≢ unseen
+    → (version : ℕ) → 1 ≤ version → version ≤ highest events → IsApproved events version
+every-is-approved _ _ [] _ _ _ low high = absurd (omega only (low, high))
+every-is-approved mode lasts (e ∷ before) allowed otherwise version low high =
+    let cases : (version ≤ highest before) ⊎ (highest before < version) = omega in
+    elim cases [
+        inl older ↦
+          let earlier = allowed-before mode lasts e before allowed in
+          inr (every-is-approved mode lasts before earlier otherwise version low older)
+      | inr new ↦ inl (brings-approved mode lasts e before allowed otherwise version new high)
+      ]
+
+-- A text of the agent's own was allowed when it took effect, so the text before it had lasted long enough.
+own-text-waited : (mode : Mode) (lasts : ℕ) (events : List Event) → Allowed mode lasts events
+    → (after before : List Event) (draft : Draft) (at : ℕ) → events ≡ after ++ own draft at ∷ before
+    → (v : Version) → newest before ≡ some v → v.given.at + lasts ≤ at
+own-text-waited mode lasts events allowed after before draft at split v latest =
+    let whole = subst (λ h. Allowed mode lasts h) split allowed in
+    let here = allowed-earlier mode lasts after (own draft at ∷ before) whole in
+    here.0.1.due v latest
+
+nothing-after-the-end : (mode : Mode) (lasts : ℕ) (events : List Event) → Ended events
+    → (draft : Draft) (says now : ℕ) → ¬ May mode lasts events draft says now
+nothing-after-the-end _ _ _ ended _ _ _ may = may.stands ended
+
+a-change-overtakes : (mode : Mode) (lasts : ℕ) (events after before : List Event) (e : Event) → events ≡ after ++ e ∷ before
+    → Changes e → (draft : Draft) (says now : ℕ) → draft.began ≤ length before → ¬ May mode lasts events draft says now
+a-change-overtakes _ _ _ after before e split changes draft _ _ early may =
+    let untouched = subst (λ h. Untouched draft.began h) split may.untouched in
+    change-touches draft.began after e before changes early untouched
+
+nothing-after-typing : (mode : Mode) (lasts : ℕ) (events : List Event) → Typed events
+    → (draft : Draft) (says now : ℕ) → ¬ May mode lasts events draft says now
+nothing-after-typing _ _ _ typed _ _ _ may = may.not_typed typed
+
+nothing-while-asking : (mode : Mode) (lasts : ℕ) (events : List Event) → Allowed mode lasts events
+    → (after before : List Event) (words : Words) → events ≡ after ++ unsure words ∷ before → NoAnswer after
+    → (draft : Draft) (says now : ℕ) → ¬ May mode lasts events draft says now
+nothing-while-asking mode lasts events allowed after before words split silent _ _ _ may =
+    let whole = subst (λ h. Allowed mode lasts h) split allowed in
+    let waiting = asking-waits mode lasts after before words whole silent in
+    may.none_waits waiting.0 (subst (λ h. Waits h waiting.0) (sym split) waiting.1)
+
+nothing-while-set-aside : (mode : Mode) (lasts : ℕ) (events : List Event) → Allowed mode lasts events
+    → (after before : List Event) → events ≡ after ++ sets_aside ∷ before → NoApproval after
+    → (draft : Draft) (says now : ℕ) → ¬ May mode lasts events draft says now
+nothing-while-set-aside mode lasts events allowed after before split none_since _ _ _ may =
+    let whole = subst (λ h. Allowed mode lasts h) split allowed in
+    let theirs = set-aside-stays mode lasts after before whole none_since in
+    may.not_aside (subst (λ h. aside h ≡ some person) (sym split) theirs)
+
+a-refused-text-stays-out : (mode : Mode) (lasts : ℕ) (events after before : List Event) (words : Words)
+    → events ≡ after ++ refuses words ∷ before → NotThis words.text after
+    → (draft : Draft) (says now : ℕ) → draft.words.text ≡ words.text → ¬ May mode lasts events draft says now
+a-refused-text-stays-out _ _ events after before words split not_this draft _ _ same may =
+    let kept = subst (λ h. Refused h words.text) (sym split) (refusal-stays after before words not_this) in
+    may.not_refused (subst (λ t. Refused events t) (sym same) kept)
+
+nothing-from-an-older-copy : (mode : Mode) (lasts : ℕ) (events : List Event) → Lacks events
+    → (draft : Draft) (says now : ℕ) → ¬ May mode lasts events draft says now
+nothing-from-an-older-copy _ _ _ lacks _ _ _ may = may.store lacks
+
+pub right : (mode : Mode) (lasts : ℕ) (events : List Event) → Allowed mode lasts events → Right mode lasts events
+right mode lasts events allowed = record {
+  first = first-is-approved mode lasts events allowed;
+  every = every-is-approved mode lasts events allowed;
+  waited = own-text-waited mode lasts events allowed;
+  stopped = nothing-after-the-end mode lasts events;
+  overtaken = a-change-overtakes mode lasts events;
+  typed = nothing-after-typing mode lasts events;
+  asked = nothing-while-asking mode lasts events allowed;
+  set_aside = nothing-while-set-aside mode lasts events allowed;
+  refused = a-refused-text-stays-out mode lasts events;
+  restored = nothing-from-an-older-copy mode lasts events
+}

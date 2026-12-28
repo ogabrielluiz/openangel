@@ -1,0 +1,34 @@
+-- The answers to the compiler's goals. `default_tactic` tries each goal that has no answer here.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Traits.Cmp use is_eq, list_eq, nat_cmp
+use Rattle.holding.crate.needs as needs
+from Rattle.holding.specs use same
+from Rattle.holding.specs.Lemmas.Agree use remembers, turn, turn-tally
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- The program compares two texts with core's `==`, and the specification with `same`.
+pub compares : (a b : List ℕ) → list_eq (λ x y. is_eq (nat_cmp x y)) a b ≡ same a b
+compares [] [] = refl
+compares [] (_ ∷ _) = refl
+compares (_ ∷ _) [] = refl
+compares (x ∷ xs) (y ∷ ys) = grind (compares xs ys)
+
+pub ruleset default_tactic = (auto, compares)
+
+-- One turn: an event is taken off the list, and both values take that step.
+pub after-loop-event-preserved {𝓁} : needs.after-loop-event-preserved-goal {𝓁}
+after-loop-event-preserved known =
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    (turn known.loop-event.invariant.0 first grind_qf, turn-tally known.loop-event.invariant.1 first grind_qf grind_qf)
+
+-- No event is left, so what is remembered is what the whole list gives. Then the rule and the specification agree.
+pub after-returns {𝓁} : needs.after-returns-goal {𝓁}
+after-returns known =
+    let empty = (rw known.in-None.is at known.next.ensures.value.lower).0 in
+    let so_far = rw empty at known.loop-event.invariant in
+    remembers known.args.events.now known.loop-event.held known.loop-event.highest so_far.0 so_far.1

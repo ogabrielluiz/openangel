@@ -1,0 +1,37 @@
+//! Is a text one line? OpenAngel, section 3, "Asking". The company agent makes this check for the text of an answer, and
+//! the personal agent for a company's question, purpose and account. The protocol has one more rule for those three, on
+//! characters that a screen can leave out (Default_Ignorable_Code_Point). It is no part of a line, so it isn't here.
+//!
+//! `specs` is ../specs/Lib.antt. The clauses are what the compiler proves. The reference company agent does the same in
+//! conformance/src/bin/reference/validation.rs and line.rs.
+
+#![targets("x86_64-linux")]
+
+/// Control characters, the two separators, and the characters that only change the direction of text.
+#[total]
+fn is_forbidden(c: char) -> bool
+    ensures { (result ≡ true) ↔ specs.Forbidden c }
+{
+    c.is_control()
+        || matches!(c, '\u{2028}' | '\u{2029}' | '\u{61c}' | '\u{200e}' | '\u{200f}'
+            | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Is this one line of at most `most` characters?
+#[total]
+pub fn is_line(text: &str, most: usize) -> bool
+    ensures { (characters : List ℕ) → specs.Encodes characters text.now → (result ≡ true) ↔ specs.Line most characters }
+{
+    // Reading its length tells the proof that the text ends.
+    let _len = text.len();
+    let mut count = 0;
+    let mut not_blank = false;
+    for c in text.chars() {
+        if count == most || is_forbidden(c) {
+            return false;
+        }
+        count += 1;
+        not_blank = not_blank || !c.is_whitespace();
+    }
+    not_blank
+}

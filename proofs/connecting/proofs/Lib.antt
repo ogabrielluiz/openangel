@@ -1,0 +1,35 @@
+-- The answers to the compiler's goals. `default_tactic` tries each goal that has no answer here.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+use Rattle.connecting.crate.needs as needs
+from Rattle.connecting.specs use advance, clock, latest_first, reached
+from Rattle.connecting.specs.Lemmas.Agree use asks, connects-reached, plays-all, turn
+from std.List use ◌∷◌
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+-- One turn: an event is taken off the list, and the connection takes that step.
+pub after-loop-event-preserved {𝓁} : needs.after-loop-event-preserved-goal {𝓁}
+after-loop-event-preserved known =
+    let first = rw known.in-Some.is at known.next.ensures.value.lower in
+    turn known.loop-event.invariant first known.advance-connection.ensures.value
+
+-- No event is left, so what the company has is what the whole list gives.
+pub after-returns-clause-rule {𝓁} : needs.after-returns-clause-rule-goal {𝓁}
+after-returns-clause-rule known =
+    let empty = (rw known.in-None.is at known.next.ensures.value.lower).0 in
+    rw empty at known.loop-event.invariant ∙ plays-all known.args.events.now known.args.decide_by
+
+pub after-returns {𝓁} : needs.after-returns-goal {𝓁}
+after-returns known =
+    rw (after-returns-clause-rule known) (connects-reached known.args.decide_by (latest_first known.args.events.now))
+
+-- The look at the clock is one more event.
+pub read_after-returns {𝓁} : needs.read_after-returns-goal {𝓁}
+read_after-returns known =
+    let decideBy = known.args.decide_by in
+    let events = clock known.args.now ∷ latest_first known.args.events.now in
+    let there : known.advance.result ≡ reached decideBy events =
+      known.advance.ensures.value ∙ ap (λ c. advance c (clock known.args.now) decideBy) known.after.ensures.rule in
+    rw (known.next_read.ensures.value, there) (asks decideBy events (reached decideBy events) (connects-reached decideBy events))

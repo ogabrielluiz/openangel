@@ -1,0 +1,192 @@
+-- Does what the person decides reach the company in time? This puts the rules for both sides together, for one permission, from
+-- the moment at which the company acts on the browser's return. Replies get lost, the personal agent crashes or gets an old
+-- copy of its store back, and the company restarts.
+--
+-- `Runs` says what can happen if both agents follow the rules of the protocol: the table of rule 15 for each reply, and
+-- section 4 for what the company asks and remembers. `Shared` is the promise to the person. It follows from `Runs` alone, as
+-- ../lemmas/Promises.antt shows, so it holds for any two agents that follow these rules, whoever wrote them.
+--
+-- Which text may take effect at the personal agent isn't here: rules 3, 6 and 10 to 14 say that. Nothing here checks either
+-- that the events of the personal agent fit together, or that its terms are those of the company's request. So `Runs` has
+-- more in it than can happen, and the promise holds for all of that too.
+--
+-- Each agent goes by its own clock, and nothing here asks that the two agree. If the company's is a minute behind, which
+-- section 6 allows, a text ends a minute later. A time and a version are natural numbers, a text is the list of its bytes,
+-- and in each list of events the latest one stands first.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+use Rattle.connecting.specs as connecting
+from Rattle.connecting.specs use clock, not_found, other
+use Rattle.holding.specs as holding
+use Rattle.keeping.specs as keeping
+use Rattle.line.specs as line
+use Rattle.reading.specs as reading
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+pub from Rattle.keeping.specs use Early
+
+pub mod Lemmas
+
+-- ---- What happens
+
+-- What the company has kept of its request.
+pub record Request : Type 0 where
+  pub company : List ℕ            -- whose token its reads carry
+  pub handle : List ℕ
+  pub decideBy : ℕ
+
+-- One time that the company wants to read, and how it goes.
+pub record Turn : Type 0 where
+  pub looked : ℕ                  -- when the company looks at its clock and asks
+  pub answered : ℕ                -- when the personal agent answers, on its own clock
+  pub arrives : Bool              -- or the reply gets lost
+  pub heard : ℕ                   -- when the company has the reply, or gives up
+
+pub data Event : Type 0 where
+  agent : keeping.Event → Event   -- the person decides, or the personal agent crashes, copies its store or gets a copy back
+  reads : Turn → Event            -- the company reads, if it may
+  looks : ℕ → Event               -- the company looks at its clock
+  loses_text : Event              -- the company restarts, and its text is missing or damaged
+  loses_records : Event           -- the company restarts, and it can't tell where the permission stands
+
+-- ---- What the two agents say to each other
+
+-- The query of a read, as the personal agent gets it.
+abbrev pub sent : Request → connecting.Query → reading.Query
+sent r connecting.request = reading.request r.handle
+sent r (connecting.received version) = reading.received version
+
+-- Section 3: the text of an answer is one line of at most 1000 characters.
+abbrev pub IsLine : List ℕ → Type 0
+IsLine text = (characters : List ℕ) × line.Encodes characters text × line.Line 1000 characters
+
+abbrev pub taken : reading.Answer → holding.Answer
+taken a = record { text = a.text; version = a.version; useBy = a.useBy }
+
+-- What the company makes of a reply. A lost one, a 5xx and an answer whose text is not one line are no usable response.
+abbrev pub Heard : Bool → reading.Reply → connecting.Reply → Type 0
+Heard true (reading.active a) heard =
+    (IsLine a.text × (heard ≡ other (holding.active (taken a)))) ⊎ (¬ IsLine a.text × (heard ≡ other holding.unusable))
+Heard true reading.empty heard = heard ≡ other holding.empty
+Heard true reading.revoked heard = heard ≡ other holding.revoked
+Heard true reading.expired heard = heard ≡ other holding.expired
+Heard true reading.unknown heard = heard ≡ not_found
+Heard _ _ heard = heard ≡ other holding.unusable
+
+-- ---- What can happen if both follow the rules
+
+-- What each of the two went through.
+pub record Histories : Type 0 where
+  pub agent : List keeping.Event
+  pub company : List connecting.Event
+
+-- A read with `request` that is answered with 200 is an event for the personal agent too.
+abbrev pub brings : connecting.Query → reading.Reply → List keeping.Event
+brings connecting.request (reading.active _) = [ keeping.connected ]
+brings connecting.request reading.empty = [ keeping.connected ]
+brings connecting.request reading.revoked = [ keeping.connected ]
+brings connecting.request reading.expired = [ keeping.connected ]
+brings _ _ = []
+
+-- The company has looked at its clock, and this is what its read has to carry. If there must not be a read, that is all.
+-- Otherwise the personal agent gives the reply that is right after what it went through, and the company hears it or not.
+abbrev pub Reads : Request → Histories → Turn → Option connecting.Query → Histories → Type 0
+Reads r h turn none next = next ≡ record h { company = clock turn.looked ∷ h.company }
+Reads r h turn (some query) next =
+    (reply : reading.Reply) × (heard : connecting.Reply)
+    × keeping.Returns h.agent (record { company = r.company; query = sent r query }) turn.answered reply
+    × Heard turn.arrives reply heard
+    × (next ≡ record {
+        agent = brings query reply ++ h.agent;
+        company = connecting.read heard turn.heard ∷ clock turn.looked ∷ h.company
+      })
+
+-- What one more event adds.
+abbrev pub Adds : Request → Histories → Event → Histories → Type 0
+Adds r h (agent e) next = next ≡ record h { agent = e ∷ h.agent }
+Adds r h (reads turn) next =
+    (query : Option connecting.Query) × connecting.Asks r.decideBy (clock turn.looked ∷ h.company) query
+    × Reads r h turn query next
+Adds r h (looks now) next = next ≡ record h { company = clock now ∷ h.company }
+Adds r h loses_text next = next ≡ record h { company = connecting.lost ∷ h.company }
+Adds r h loses_records next = next ≡ record h { company = connecting.abandoned ∷ h.company }
+
+-- The two went through this, if these events happened and both followed the rules.
+abbrev pub Runs : Request → List Event → Histories → Type 0
+Runs r [] h = h ≡ record { agent = []; company = [] }
+Runs r (e ∷ before) h = (earlier : Histories) × Runs r before earlier × Adds r earlier e h
+
+-- The company may use this answer after what it went through.
+abbrev pub MayUse : Request → List connecting.Event → holding.Answer → Type 0
+MayUse r company a = (heard : List holding.Event) × connecting.Since r.decideBy company heard × holding.Usable heard a
+
+-- ---- The promise
+
+-- What happened at the personal agent. A read changes nothing that the person decided, so the reads are left out.
+abbrev pub at_agent : List Event → List keeping.Event
+at_agent [] = []
+at_agent (agent e ∷ before) = e ∷ at_agent before
+at_agent (_ ∷ before) = at_agent before
+
+-- The company got this answer from a read less than `stopWithinSeconds` ago, and at that read it was the person's answer.
+-- Section 3: "A company agent that stops reading stops using the text within `stopWithinSeconds` of its last read."
+pub record Shared (events : List Event) (now : ℕ) (a : holding.Answer) : Type 0 where
+  pub later : List Event
+  pub turn : Turn
+  pub before : List Event
+  pub the_read : events ≡ later ++ reads turn ∷ before
+  pub arrived : turn.arrives ≡ true
+  pub then : keeping.Decided
+  pub decided : keeping.decided (at_agent before) ≡ some then       -- what the person had decided by then
+  pub text : then.latest ≡ record { text = a.text; number = a.version }
+  pub not_aside : then.aside ≡ false
+  -- If the permission had an end already, the person had shared once, and `askBy` had come by then. So the clock went back.
+  pub not_ended : (at : ℕ) → then.ended ≡ some at → (askBy : ℕ) × (then.terms.askBy ≡ some askBy) × (askBy ≤ at)
+  pub useBy : a.useBy ≡ reading.use_by then.terms.askBy (turn.answered + then.terms.stopWithin)
+  pub in_time : now < turn.answered + then.terms.stopWithin
+  -- If the person shares once, `askBy` hasn't come either.
+  pub before_askBy : (askBy : ℕ) → then.terms.askBy ≡ some askBy → now < askBy
+
+-- Whatever the company may use was the person's answer at a read less than `stopWithinSeconds` ago.
+abbrev pub InTime : List Event → ℕ → connecting.Connection → Type 0
+InTime events now connection =
+    (memory : holding.Memory) → connection ≡ connecting.connected memory
+    → (a : holding.Answer) → memory.held ≡ holding.holds a → Shared events now a
+
+-- After these events and a look at its clock at this time, the company has this.
+abbrev pub Leaves : Request → List Event → ℕ → connecting.Connection → Type 0
+Leaves r events now connection =
+    (h : Histories) × Runs r events h × connecting.Connects r.decideBy (clock now ∷ h.company) connection
+
+-- The program gets its events with the first one first.
+abbrev pub latest_first : List Event → List Event
+latest_first [] = []
+latest_first (e ∷ later) = latest_first later ++ [ e ]
+
+-- ---- What the code asks and keeps
+
+-- What the programs below it ask of an event: the time at which the personal agent answers still fits into its numbers with
+-- `stopWithinSeconds` more, and a copy of the store goes to one of the places.
+abbrev pub Fits : ℕ → Event → Type 0
+Fits places (agent e) = keeping.Fits places e
+Fits places (reads turn) = keeping.Early turn.answered
+Fits _ _ = Unit
+
+abbrev pub AllFit : ℕ → List Event → Type 0
+AllFit places [] = Unit
+AllFit places (e ∷ rest) = Fits places e × AllFit places rest
+
+pub record Both : Type 0 where
+  pub agent : keeping.Agent
+  pub company : connecting.Connection
+
+abbrev pub Room : Both → Type 0
+Room both = keeping.Room both.agent
+
+-- The two agents have what these histories leave.
+pub record Has (r : Request) (h : Histories) (both : Both) : Type 0 where
+  pub agent : keeping.Keeps h.agent both.agent
+  pub company : both.company ≡ connecting.reached r.decideBy h.company

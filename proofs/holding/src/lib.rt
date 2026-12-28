@@ -1,0 +1,178 @@
+//! What does a company remember of a permission, and which text may it still use? OpenAngel, section 4, "Holding an
+//! answer".
+//!
+//! `specs` is ../specs/Lib.antt. The clauses are what the compiler proves.
+
+#![targets("x86_64-linux")]
+
+use core::marker::Model;
+
+/// An answer as a read returns it.
+#[derive(Clone, Copy)]
+pub struct Answer<'a> {
+    pub text: &'a [u8],
+    pub version: u64,
+    pub use_by: u64,
+}
+
+impl<'a> Model for Answer<'a> {
+    ghost Value = { specs.Answer };
+    ghost Answer = { λ text version use_by. record { text = text.now; version = version; useBy = use_by } };
+}
+
+#[derive(Clone, Copy)]
+pub enum Reply<'a> {
+    /// "active" with an answer
+    Active(Answer<'a>),
+    /// "active" with answer null
+    Empty,
+    Revoked,
+    Expired,
+    /// A lost reply, a 404, a 500, or a body without the shape of section 3. A body whose `status` is "revoked" or
+    /// "expired" is that reply, whatever the rest of it looks like.
+    Unusable,
+}
+
+impl<'a> Model for Reply<'a> {
+    ghost Value = { specs.Reply };
+    ghost Active = { specs.active };
+    ghost Empty = { specs.empty };
+    ghost Revoked = { specs.revoked };
+    ghost Expired = { specs.expired };
+    ghost Unusable = { specs.unusable };
+}
+
+#[derive(Clone, Copy)]
+pub enum Held<'a> {
+    /// No answer has come yet.
+    Nothing,
+    Holds(Answer<'a>),
+    /// The text's use time came. The permission still stands.
+    RanOut,
+    Cleared,
+    /// A read returned "revoked" or "expired". Final.
+    Over,
+}
+
+impl<'a> Model for Held<'a> {
+    ghost Value = { specs.Held };
+    ghost Nothing = { specs.nothing };
+    ghost Holds = { specs.holds };
+    ghost RanOut = { specs.ranOut };
+    ghost Cleared = { specs.cleared };
+    ghost Over = { specs.over };
+}
+
+/// What a company remembers of a permission.
+#[derive(Clone, Copy)]
+pub struct Memory<'a> {
+    pub held: Held<'a>,
+    /// The highest version kept. Every later read carries it as `received`.
+    pub highest: u64,
+}
+
+impl<'a> Model for Memory<'a> {
+    ghost Value = { specs.Memory };
+    ghost Memory = { λ held highest. record { held = held; highest = highest } };
+}
+
+#[derive(Clone, Copy)]
+pub enum Event<'a> {
+    /// The company looks at its clock.
+    Clock(u64),
+    /// A read is answered, at this time on the company's clock.
+    Read(Reply<'a>, u64),
+    /// A restart or a restore finds the records, and the text missing or damaged.
+    Lost,
+}
+
+impl<'a> Model for Event<'a> {
+    ghost Value = { specs.Event };
+    ghost Clock = { specs.clock };
+    ghost Read = { specs.read };
+    ghost Lost = { specs.lost };
+}
+
+/// Does a new answer break the contract against the one that is held?
+#[total]
+fn refuses(held: Held<'_>, new: Answer<'_>) -> bool
+    ensures { result ≡ specs.refuses held new }
+{
+    match held {
+        Held::Holds(old) => new.version < old.version || (new.version == old.version && new.text != old.text),
+        _ => false,
+    }
+}
+
+#[total]
+fn keep<'a>(new: Answer<'a>, now: u64) -> Held<'a>
+    ensures { result ≡ specs.keep new now }
+{
+    if new.use_by <= now { Held::RanOut } else { Held::Holds(new) }
+}
+
+#[total]
+fn settle<'a>(held: Held<'a>, now: u64) -> Held<'a>
+    ensures { result ≡ specs.settle held now }
+{
+    match held {
+        Held::Holds(answer) => keep(answer, now),
+        _ => held,
+    }
+}
+
+#[total]
+fn apply<'a>(held: Held<'a>, reply: Reply<'a>, now: u64) -> Held<'a>
+    ensures { result ≡ specs.apply held reply now }
+{
+    match reply {
+        Reply::Active(new) => {
+            if refuses(held, new) { held } else { keep(new, now) }
+        }
+        Reply::Empty => Held::Cleared,
+        Reply::Revoked | Reply::Expired => Held::Over,
+        Reply::Unusable => held,
+    }
+}
+
+#[total]
+pub fn step<'a>(held: Held<'a>, event: Event<'a>) -> Held<'a>
+    ensures { result ≡ specs.step held event }
+{
+    match (held, event) {
+        (Held::Over, _) => Held::Over,
+        (_, Event::Clock(now)) => settle(held, now),
+        (_, Event::Read(reply, now)) => apply(settle(held, now), reply, now),
+        (Held::Holds(_), Event::Lost) => Held::RanOut,
+        (_, Event::Lost) => held,
+    }
+}
+
+/// The highest version kept, after this event.
+#[total]
+pub fn raise(held: Held<'_>, event: Event<'_>, top: u64) -> u64
+    ensures { result ≡ specs.raise held event top }
+{
+    match (held, event) {
+        (Held::Over, _) => top,
+        (_, Event::Read(Reply::Active(new), now)) => {
+            if refuses(settle(held, now), new) || new.version <= top { top } else { new.version }
+        }
+        _ => top,
+    }
+}
+
+/// What a company remembers after these events, the first one first. The answer is the one that it may use at the time
+/// of the last event, so a company looks at its clock before each use.
+#[total]
+pub fn after<'a>(events: &[Event<'a>]) -> Memory<'a>
+    ensures { specs.Remembers (specs.latest_first events.now) result }
+{
+    let mut held = Held::Nothing;
+    let mut highest = 0;
+    for &event in events {
+        highest = raise(held, event, highest);
+        held = step(held, event);
+    }
+    Memory { held, highest }
+}

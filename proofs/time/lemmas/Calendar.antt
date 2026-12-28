@@ -1,0 +1,37 @@
+-- How the days of the years and of the months add up.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.time.specs use days_in, first_months, first_years, leap
+from std.Bool use cond
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+-- The twelve months make up the year.
+pub twelve_months : (year : ℕ) → first_months year 12 ≡ cond (leap year) 366 365
+twelve_months year = grind
+
+pub more_years : (a b : ℕ) → a ≤ b → first_years a ≤ first_years b
+more_years a zero le = grind
+more_years a (suc b) le =
+  let cases : (a ≤ b) ⊎ (a ≡ suc b) = omega in
+  elim cases [ inl less ↦ grind (more_years a b less) | inr same ↦ grind ]
+
+pub more_months : (year a b : ℕ) → a ≤ b → first_months year a ≤ first_months year b
+more_months year a zero le = grind
+more_months year a (suc b) le =
+  let cases : (a ≤ b) ⊎ (a ≡ suc b) = omega in
+  elim cases [ inl less ↦ grind (more_months year a b less) | inr same ↦ grind ]
+
+-- A day of a month is not past the days of the months up to that one.
+pub within_month : (year month day : ℕ) → 1 ≤ month → day ≤ days_in year month
+    → first_months year (month - 1) + day ≤ first_months year month
+within_month year zero day some_month le = absurd omega
+within_month year (suc month) day some_month le = grind
+
+-- So a date is one of the days of its year.
+pub within_year : (year month day : ℕ) → 1 ≤ month → month ≤ 12 → 1 ≤ day → day ≤ days_in year month
+    → first_years year + first_months year (month - 1) + (day - 1) < first_years (suc year)
+within_year year month day some_month last_month some_day le =
+  let inside = within_month year month day some_month le in
+  let months = more_months year month 12 last_month in
+  let whole = twelve_months year in
+  grind

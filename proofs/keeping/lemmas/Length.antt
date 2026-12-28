@@ -1,0 +1,104 @@
+-- How long a history is, and what that bounds. This file knows nothing of the program.
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌≤◌
+from native.List use length, length-append
+from native.Nat use le_refl
+from Rattle.keeping.specs use
+    Change, Decided, Event, aside, backup, book, change, changes, connected, cut_off, decided, latest_first, noted, other,
+    restore, saved, share, stop, text, yes
+from Rattle.reading.specs use Note
+from std.Bool use false, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- The record counts at most one change for each event.
+pub changes-bound : (events : List Event) → changes events ≤ length events
+changes-bound [] = le_refl (0)
+changes-bound (saved _ ∷ before) = omega only (changes-bound before)
+changes-bound (cut_off _ ∷ before) = omega only (changes-bound before)
+changes-bound (connected ∷ before) = omega only (changes-bound before)
+changes-bound (backup _ ∷ before) = omega only (changes-bound before)
+changes-bound (restore _ ∷ before) = omega only (changes-bound before)
+
+-- One change raises the number of the last text by one at most.
+by-change : (it : Change) (known : Option Decided) (most : ℕ) → ((d : Decided) → known ≡ some d → d.latest.number ≤ most)
+    → (d : Decided) → change known it ≡ some d → d.latest.number ≤ suc most
+by-change (share terms first) none most bound d now =
+    let same : yes terms first ≡ d = cc only (now) in
+    subst (λ x. x.latest.number ≤ suc most) same (omega)
+by-change (share terms first) (some k) most bound d now =
+    let same : k ≡ d = cc only (now) in
+    subst (λ x. x.latest.number ≤ suc most) same (omega only (bound k refl))
+by-change (text new) none most bound d now = absurd (cc only (now))
+by-change (text new) (some k) most bound d now =
+    let same : record k { latest = record { text = new; number = suc k.latest.number }; aside = false } ≡ d = cc only (now) in
+    subst (λ x. x.latest.number ≤ suc most) same (omega only (bound k refl))
+by-change aside none most bound d now = absurd (cc only (now))
+by-change aside (some k) most bound d now =
+    let same : record k { aside = true } ≡ d = cc only (now) in
+    subst (λ x. x.latest.number ≤ suc most) same (omega only (bound k refl))
+by-change (stop at) none most bound d now = absurd (cc only (now))
+by-change (stop at) (some k) most bound d now =
+    let same : record k { ended = elim k.ended [ none ↦ some at | some before ↦ some before ] } ≡ d = cc only (now) in
+    subst (λ x. x.latest.number ≤ suc most) same (omega only (bound k refl))
+by-change other none most bound d now = absurd (cc only (now))
+by-change other (some k) most bound d now =
+    let same : k ≡ d = cc only (now) in
+    subst (λ x. x.latest.number ≤ suc most) same (omega only (bound k refl))
+
+-- So no text has a number above the count of events.
+number-bound : (events : List Event) (d : Decided) → decided events ≡ some d → d.latest.number ≤ length events
+number-bound [] d is = absurd (cc only (is))
+number-bound (saved it ∷ before) d is =
+    by-change it (decided before) (length before) (number-bound before) d is
+number-bound (cut_off it ∷ before) d is =
+    by-change it (decided before) (length before) (number-bound before) d is
+number-bound (connected ∷ before) d is = go (decided before) (number-bound before) is
+  where
+    go : (known : Option Decided) → ((k : Decided) → known ≡ some k → k.latest.number ≤ length before)
+        → elim known [ none ↦ none | some k ↦ some (record k { connected = true }) ] ≡ some d
+        → d.latest.number ≤ suc (length before)
+    go none bound now = absurd (cc only (now))
+    go (some k) bound now =
+        let same : record k { connected = true } ≡ d = cc only (now) in
+        subst (λ x. x.latest.number ≤ suc (length before)) same (omega only (bound k refl))
+number-bound (backup _ ∷ before) d is = omega only (number-bound before d is)
+number-bound (restore _ ∷ before) d is = omega only (number-bound before d is)
+
+-- Nor does the record.
+pub note-bound : (events : List Event) (n : Note) → (book events).note ≡ some n → n.highest ≤ length events
+note-bound events n is = go (decided events) (number-bound events) is
+  where
+    go : (known : Option Decided) → ((d : Decided) → known ≡ some d → d.latest.number ≤ length events)
+        → elim known [ none ↦ none | some d ↦ some (noted d) ] ≡ some n → n.highest ≤ length events
+    go none bound now = absurd (cc only (now))
+    go (some d) bound now =
+        let same : noted d ≡ n = cc only (now) in
+        subst (λ x. x.highest ≤ length events) same (bound d refl)
+
+-- ---- The events that are past and those that are left
+
+-- Turning a history around keeps its length.
+pub length-latest_first : (events : List Event) → length (latest_first events) ≡ length events
+length-latest_first [] = refl
+length-latest_first (e ∷ later) =
+    length-append (latest_first later) [ e ] ∙ omega only (length-latest_first later)
+
+-- The first event that is left is now the latest of the past ones.
+pub turn : {all past left later : List Event} {e : Event} → latest_first left ++ past ≡ all → left ≡ e ∷ later
+    → latest_first later ++ (e ∷ past) ≡ all
+turn {all} {past} {left} {later} {e} joined first =
+    sym (append_assoc (latest_first later) [ e ] past) ∙ ap (λ x. latest_first x ++ past) (sym first) ∙ joined
+
+-- While an event is left, fewer events are past than there are in all.
+pub past-bound : {all past left later : List Event} {e : Event} → latest_first left ++ past ≡ latest_first all
+    → left ≡ e ∷ later → suc (length past) ≤ length all
+past-bound {all} {past} {left} {later} {e} joined first =
+    let split : length left + length past ≡ length all =
+      ap (λ n. n + length past) (sym (length-latest_first left))
+      ∙ sym (length-append (latest_first left) past)
+      ∙ ap length joined
+      ∙ length-latest_first all
+    in
+    let one : length left ≡ suc (length later) = ap length first in
+    omega only (split, one)

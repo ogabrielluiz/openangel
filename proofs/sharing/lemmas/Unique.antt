@@ -1,0 +1,78 @@
+-- What a company may read next, and what a read returns if nothing was lost, can each be only one thing.
+from Prim.Native.Nat use ℕ
+use Rattle.connecting.specs as connecting
+use Rattle.holding.specs as holding
+use Rattle.keeping.specs as keeping
+use Rattle.reading.specs as reading
+from Rattle.connecting.specs.Lemmas.Agree use connects-reached
+from Rattle.reading.specs.Lemmas.Promises use one-reply
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- An attempt that goes on has not succeeded.
+apart : (decideBy : ℕ) (events : List connecting.Event) (heard : List holding.Event)
+    → connecting.Trying decideBy events → ¬ connecting.Since decideBy events heard
+apart decideBy events heard trying since =
+    let facts = connects-reached decideBy events in
+    let is_trying = facts.tries.1 trying in
+    let is_connected = facts.keeps heard since in
+    absurd (grind only (is_trying, is_connected.1))
+
+-- An event is at most one thing for a company that is connected.
+means-one : (e : connecting.Event) (it jt : holding.Event) → connecting.Means e it → connecting.Means e jt → it ≡ jt
+means-one (connecting.clock now) it jt p q = p ∙ sym q
+means-one (connecting.read connecting.not_found now) it jt p q = p ∙ sym q
+means-one (connecting.read (connecting.other reply) now) it jt p q = p ∙ sym q
+means-one connecting.lost it jt p q = p ∙ sym q
+means-one connecting.abandoned it jt p q = absurd p
+
+-- A history has at most one list of events since the attempt succeeded.
+since-one : (decideBy : ℕ) (events : List connecting.Event) (a b : List holding.Event)
+    → connecting.Since decideBy events a → connecting.Since decideBy events b → a ≡ b
+since-one decideBy [] a b x y = absurd x
+since-one decideBy (e ∷ before) a b x y =
+    let same_first = means-one e x.0 y.0 x.2 y.2 in
+    let same_rest : x.1 ≡ y.1 = elim x.4 [
+        inl first ↦ elim y.4 [
+            inl second ↦ first.2 ∙ sym second.2
+          | inr old ↦ absurd (apart decideBy before y.1 first.0 old)
+          ]
+      | inr older ↦ elim y.4 [
+            inl second ↦ absurd (apart decideBy before x.1 second.0 older)
+          | inr old ↦ since-one decideBy before x.1 y.1 older old
+          ]
+      ] in
+    grind only (x.3, y.3, same_first, same_rest)
+
+-- There is only one highest version.
+highest-one : (heard : List holding.Event) (x y : ℕ) → holding.Highest heard x → holding.Highest heard y → x ≡ y
+highest-one heard x y (inl first) (inl second) = first.0 ∙ sym second.0
+highest-one heard x y (inl first) (inr second) = absurd (first.1 y second.0)
+highest-one heard x y (inr first) (inl second) = absurd (second.1 x first.0)
+highest-one heard x y (inr first) (inr second) = omega (first.1 y second.0, second.1 x first.0)
+
+-- A company never may send two different reads, or both send one and send none.
+pub asks-one : (decideBy : ℕ) (events : List connecting.Event) (x y : Option connecting.Query)
+    → connecting.Asks decideBy events x → connecting.Asks decideBy events y → x ≡ y
+asks-one decideBy events none none a b = refl
+asks-one decideBy events none (some connecting.request) a b = absurd (a.0 b)
+asks-one decideBy events none (some (connecting.received v)) a b = absurd (a.1 b.0 b.1 b.2)
+asks-one decideBy events (some connecting.request) none a b = absurd (b.0 a)
+asks-one decideBy events (some (connecting.received v)) none a b = absurd (b.1 a.0 a.1 a.2)
+asks-one decideBy events (some connecting.request) (some connecting.request) a b = refl
+asks-one decideBy events (some connecting.request) (some (connecting.received v)) a b = absurd (apart decideBy events b.0 a b.1)
+asks-one decideBy events (some (connecting.received v)) (some connecting.request) a b = absurd (apart decideBy events a.0 b a.1)
+asks-one decideBy events (some (connecting.received v)) (some (connecting.received w)) a b =
+    let same = since-one decideBy events a.0 b.0 a.1 b.1 in
+    let other : holding.Highest a.0 w = subst (λ heard. holding.Highest heard w) (sym same) b.3 in
+    ap (λ n. some (connecting.received n)) (highest-one a.0 v w a.3 other)
+
+-- The same for the reply that is right if nothing was lost.
+pub answers-one : (known : Option keeping.Decided) (read : reading.Read) (now : ℕ) (x y : reading.Reply)
+    → keeping.Answers known read now x → keeping.Answers known read now y → x ≡ y
+answers-one none read now x y a b = a ∙ sym b
+answers-one (some d) read now x y a b =
+    one-reply (record { change = 0; permission = some (keeping.stored d) })
+      (record { change = 0; note = some (keeping.noted d) }) read now x y a b

@@ -1,0 +1,136 @@
+-- What the table of rule 15 gives the person. Each holds for any store, so also for one that came back as an old copy. Three
+-- things are up to whoever calls the program: the note is the record's own on the permission that the read names, the
+-- company of the read is the one whose token was checked, and the store keeps each text with its own number.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.reading.specs.Lemmas.Tests use either, equal, fails, fits, fits-is, same
+from Rattle.reading.specs use
+    Ahead, Answer, Book, Came, EndedFirst, First, Fits, Note, NotFound, Of, Permission, Read, Reply, Returns, Store,
+    Unnoted, active, given, table, use_by
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The table never has two right replies.
+one_of : (rows : List (Type 0 × Reply)) (otherwise : Reply → Type 0)
+    → ((x y : Reply) → otherwise x → otherwise y → x ≡ y)
+    → (x y : Reply) → First rows otherwise x → First rows otherwise y → x ≡ y
+one_of [] otherwise one x y a b = one x y a b
+one_of (row ∷ rest) otherwise one x y (inl a) (inl b) = a.1 ∙ sym b.1
+one_of (row ∷ rest) otherwise one x y (inl a) (inr b) = absurd (b.0 a.0)
+one_of (row ∷ rest) otherwise one x y (inr a) (inl b) = absurd (a.0 b.0)
+one_of (row ∷ rest) otherwise one x y (inr a) (inr b) = one_of rest otherwise one x y a.1 b.1
+
+-- What has to hold before a read gives a text, and what it then gives.
+pub record Gives (store : Store) (book : Book) (read : Read) (now : ℕ) (a : Answer) : Type 0 where
+  pub permission : Permission
+  pub note : Note
+  pub stored : store.permission ≡ some permission
+  pub noted : book.note ≡ some note
+  pub complete : ¬ Ahead store book
+  pub found : ¬ NotFound (some permission) read now
+  pub stands : ¬ EndedFirst note.ended permission.askBy
+  pub in_time : ¬ Came permission.askBy now
+  pub shared : note.aside ≢ true
+  pub newest : ¬ (permission.newest.number < note.highest)
+  pub is : a ≡ given permission now
+
+pub gives : (store : Store) (book : Book) (read : Read) (now : ℕ) (a : Answer)
+    → Returns store book read now (active a) → Gives store book read now a
+gives store book read now a = go store.permission book.note
+  where
+    go : (known : Option Permission) (note : Option Note)
+        → Returns (record { change = store.change; permission = known }) (record { change = book.change; note = note })
+            read now (active a)
+        → Gives (record { change = store.change; permission = known }) (record { change = book.change; note = note }) read now a
+    go (some p) (some n) (inr (complete, inr (found, inr (stands, inr (in_time, inr (shared, inr (newest, is))))))) = record {
+      permission = p; note = n; stored = refl; noted = refl; complete = complete; found = found; stands = stands;
+      in_time = in_time; shared = shared; newest = newest; is = grind only is
+    }
+    go (some p) (some n) (inr (complete, inr (found, inr (stands, inr (in_time, inr (shared, inl x)))))) = absurd (grind only x.1)
+    go (some p) (some n) (inr (complete, inr (found, inr (stands, inr (in_time, inl x))))) = absurd (grind only x.1)
+    go (some p) (some n) (inr (complete, inr (found, inr (stands, inl x)))) = absurd (grind only x.1)
+    go (some p) (some n) (inr (complete, inr (found, inl x))) = absurd (grind only x.1)
+    go (some p) (some n) (inr (complete, inl x)) = absurd (grind only x.1)
+    go (some p) none (inr (complete, _)) = absurd (complete (inr tt))
+    go none _ (inr (complete, inr (found, _))) = absurd (found tt)
+    go none _ (inr (complete, inl x)) = absurd (grind only x.1)
+    go _ _ (inl x) = absurd (grind only x.1)
+
+ends : (askBy : Option ℕ) (stopBy now : ℕ) → ¬ Came askBy now
+    → (use_by askBy stopBy ≤ stopBy) × ((it : ℕ) → askBy ≡ some it → (now < it) × (use_by askBy stopBy ≤ it))
+ends none stopBy now not_yet = (omega, λ it is. absurd (grind only is))
+ends (some t) stopBy now not_yet = (grind, λ it is. (grind, grind))
+
+came-by : (askBy : Option ℕ) (at : ℕ) → ¬ ¬ Came askBy at → (it : ℕ) × (askBy ≡ some it) × (it ≤ at)
+came-by none at came = absurd (came (λ x. x))
+came-by (some it) at came =
+    let cases : (it ≤ at) ⊎ (at < it) = omega in
+    (it, refl, elim cases [ inl then ↦ then | inr later ↦ absurd (came (λ then. omega only (then, later))) ])
+
+mod _ {store : Store} {book : Book} {read : Read} {now : ℕ} {a : Answer}
+    (text_given : Returns store book read now (active a)) where
+  -- A stop holds. From the moment that the record has it, no read gives a text, even if the clock goes back. One case is
+  -- left: the person had shared once, and `askBy` had come before the stop.
+  pub stop-holds : (p : Permission) → store.permission ≡ some p → (n : Note) → book.note ≡ some n
+      → (at : ℕ) → n.ended ≡ some at → (askBy : ℕ) × (p.askBy ≡ some askBy) × (askBy ≤ at)
+  stop-holds p stored n noted at ended =
+      let g = gives store book read now a text_given in
+      let same_one : g.permission ≡ p = cc only (g.stored, stored) in
+      let same_note : g.note ≡ n = cc only (g.noted, noted) in
+      came-by p.askBy at (rw (same_one, ap (λ m. m.ended) same_note ∙ ended) at g.stands)
+
+  -- An answer that is set aside is not given.
+  pub aside-holds : (n : Note) → book.note ≡ some n → n.aside ≢ true
+  aside-holds n noted aside =
+      let g = gives store book read now a text_given in
+      let same_note : g.note ≡ n = cc only (g.noted, noted) in
+      g.shared (ap (λ m. m.aside) same_note ∙ aside)
+
+  -- The number of the text is the highest in the record. So no old text comes back.
+  pub newest-only : (n : Note) → book.note ≡ some n → a.version ≡ n.highest
+  newest-only n noted =
+      let g = gives store book read now a text_given in
+      let same_note : g.note ≡ n = cc only (g.noted, noted) in
+      let is_noted : ¬ Unnoted store.permission book.note = λ x. g.complete (inr x) in
+      let not_above : ¬ (g.note.highest < g.permission.newest.number) = rw (g.stored, g.noted) at is_noted in
+      ap (λ x. x.version) g.is ∙ omega only (not_above, g.newest) ∙ ap (λ m. m.highest) same_note
+
+  -- Only the company of the permission gets it, for a read that carries what section 3 asks for.
+  pub own-company : (p : Permission) → store.permission ≡ some p → (p.company ≡ read.company) × Fits p read.query
+  own-company p stored =
+      let g = gives store book read now a text_given in
+      let same_one : g.permission ≡ p = cc only (g.stored, stored) in
+      let found : ¬ NotFound (some p) read now = rw same_one at g.found in
+      ( elim (either (same p.company read.company)) [
+            inl own ↦ (equal p.company read.company).0 own
+          | inr another ↦ absurd (found (inr (inl ((fails (equal p.company read.company)).0 another))))
+          ],
+        elim (either (fits p read.query)) [
+            inl fit ↦ (fits-is p read.query).0 fit
+          | inr misfit ↦ absurd (found (inr (inr ((fails (fits-is p read.query)).0 misfit))))
+          ] )
+
+  -- The company may use it no longer than `stopWithinSeconds` from now, and not from `askBy` on.
+  pub ends-in-time : (p : Permission) → store.permission ≡ some p
+      → (a.useBy ≤ now + p.stopWithin) × ((askBy : ℕ) → p.askBy ≡ some askBy → (now < askBy) × (a.useBy ≤ askBy))
+  ends-in-time p stored =
+      let g = gives store book read now a text_given in
+      let same_one : g.permission ≡ p = cc only (g.stored, stored) in
+      let not_yet : ¬ Came p.askBy now = rw same_one at g.in_time in
+      let is : a.useBy ≡ use_by p.askBy (now + p.stopWithin) =
+        ap (λ x. x.useBy) g.is ∙ ap (λ q. use_by q.askBy (now + q.stopWithin)) same_one
+      in
+      rw is (ends p.askBy (now + p.stopWithin) now not_yet)
+
+-- No read has two right replies. That each has one is the promise of `answer` in ../src/lib.rt.
+pub one-reply : (store : Store) (book : Book) (read : Read) (now : ℕ) (x y : Reply)
+    → Returns store book read now x → Returns store book read now y → x ≡ y
+one-reply store book read now x y = one_of (table store book read now) _ (last store.permission book.note) x y
+  where
+    last : (known : Option Permission) (note : Option Note) (x y : Reply)
+        → Of known note (λ p n. x ≡ active (given p now)) → Of known note (λ p n. y ≡ active (given p now)) → x ≡ y
+    last (some p) (some n) x y a b = a ∙ sym b
+    last none _ x y a b = absurd a
+    last (some p) none x y a b = absurd a

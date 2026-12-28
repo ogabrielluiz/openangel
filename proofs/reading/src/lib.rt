@@ -1,0 +1,317 @@
+//! What does a read of a permission return? OpenAngel, section 5, rule 15, for the personal agent.
+//!
+//! `specs` is ../specs/Lib.antt. The clauses are what the compiler proves. The store can be any old copy. The public
+//! personal agent first brings its store up to date with its record, and then answers from the store. This program reads
+//! both at once, as the rule says it.
+
+#![targets("x86_64-linux")]
+
+use core::marker::Model;
+
+/// A text that took effect.
+#[derive(Clone, Copy)]
+pub struct Version<'a> {
+    pub text: &'a [u8],
+    pub number: u64,
+}
+
+impl<'a> Model for Version<'a> {
+    ghost Value = { specs.Version };
+    ghost Version = { λ text number. record { text = text.now; number = number } };
+}
+
+/// What the store has on a permission. All times and `stop_within` are in one unit, seconds or milliseconds.
+#[derive(Clone, Copy)]
+pub struct Permission<'a> {
+    pub company: &'a [u8],
+    /// Of the request that the permission came from
+    pub handle: &'a [u8],
+    /// Whether a read with that handle was answered with 200
+    pub connected: bool,
+    pub decide_by: u64,
+    /// A time if the person shares once
+    pub ask_by: Option<u64>,
+    pub stop_within: u32,
+    /// The last version that the store has
+    pub newest: Version<'a>,
+}
+
+impl<'a> Model for Permission<'a> {
+    ghost Value = { specs.Permission };
+    ghost Permission = {
+        λ company handle connected decide_by ask_by stop_within newest. record {
+            company = company.now; handle = handle.now; connected = connected; decideBy = decide_by; askBy = ask_by;
+            stopWithin = stop_within; newest = newest
+        }
+    };
+}
+
+/// What the record has on a permission.
+#[derive(Clone, Copy)]
+pub struct Note {
+    /// When it ended as rule 5 or rule 7 says
+    pub ended: Option<u64>,
+    /// Whether the answer is set aside now
+    pub aside: bool,
+    /// The highest version
+    pub highest: u64,
+}
+
+impl Model for Note {
+    ghost Value = { specs.Note };
+    ghost Note = { λ ended aside highest. record { ended = ended; aside = aside; highest = highest } };
+}
+
+/// Where a restore can put back an older copy.
+#[derive(Clone, Copy)]
+pub struct Store<'a> {
+    /// The number of the last change of the record that this store has
+    pub change: u64,
+    /// The one that the read names, if the store knows it
+    pub permission: Option<Permission<'a>>,
+}
+
+impl<'a> Model for Store<'a> {
+    ghost Value = { specs.Store };
+    ghost Store = { λ change permission. record { change = change; permission = permission } };
+}
+
+/// The record, which no restore changes.
+#[derive(Clone, Copy)]
+pub struct Book {
+    /// The number of its last change
+    pub change: u64,
+    /// The one on the permission that the read names
+    pub note: Option<Note>,
+}
+
+impl Model for Book {
+    ghost Value = { specs.Book };
+    ghost Book = { λ change note. record { change = change; note = note } };
+}
+
+/// What the query of a read carries. The specification doesn't say what a read with both gets, so there is no case for it.
+#[derive(Clone, Copy)]
+pub enum Query<'a> {
+    Request(&'a [u8]),
+    Received(u64),
+    Neither,
+}
+
+impl<'a> Model for Query<'a> {
+    ghost Value = { specs.Query };
+    ghost Request = { λ handle. specs.request handle.now };
+    ghost Received = { specs.received };
+    ghost Neither = { specs.neither };
+}
+
+#[derive(Clone, Copy)]
+pub struct Read<'a> {
+    /// The company whose token it carries
+    pub company: &'a [u8],
+    pub query: Query<'a>,
+}
+
+impl<'a> Model for Read<'a> {
+    ghost Value = { specs.Read };
+    ghost Read = { λ company query. record { company = company.now; query = query } };
+}
+
+#[derive(Clone, Copy)]
+pub struct Answer<'a> {
+    pub text: &'a [u8],
+    pub version: u64,
+    pub use_by: u64,
+}
+
+impl<'a> Model for Answer<'a> {
+    ghost Value = { specs.Answer };
+    ghost Answer = { λ text version use_by. record { text = text.now; version = version; useBy = use_by } };
+}
+
+#[derive(Clone, Copy)]
+pub enum Reply<'a> {
+    /// "active" with an answer
+    Active(Answer<'a>),
+    /// "active" with `answer` null
+    Empty,
+    Revoked,
+    Expired,
+    /// A 404
+    Unknown,
+    /// A 5xx
+    Trouble,
+}
+
+impl<'a> Model for Reply<'a> {
+    ghost Value = { specs.Reply };
+    ghost Active = { specs.active };
+    ghost Empty = { specs.empty };
+    ghost Revoked = { specs.revoked };
+    ghost Expired = { specs.expired };
+    ghost Unknown = { specs.unknown };
+    ghost Trouble = { specs.trouble };
+}
+
+/// May this read see the permission at all? Section 3, "Reading a permission", and rule 2.
+#[total]
+fn finds(permission: Permission<'_>, read: Read<'_>, now: u64) -> bool
+    ensures { (result ≡ false) ↔ specs.NotFound (Some permission) read now }
+{
+    let fits = match read.query {
+        Query::Request(handle) => permission.handle == handle,
+        Query::Received(_) => permission.connected,
+        Query::Neither => false,
+    };
+    fits && permission.company == read.company && (permission.connected || now < permission.decide_by)
+}
+
+/// Is `ask_by` a time that has come by this one?
+#[total]
+fn has_come(ask_by: Option<u64>, now: u64) -> bool
+    ensures { (result ≡ true) ↔ specs.Came ask_by now }
+{
+    match ask_by {
+        Some(ask_by) => ask_by <= now,
+        None => false,
+    }
+}
+
+/// Does the record say that the permission ended before `ask_by` came?
+#[total]
+fn ended_first(ended: Option<u64>, ask_by: Option<u64>) -> bool
+    ensures { (result ≡ true) ↔ specs.EndedFirst ended ask_by }
+{
+    match ended {
+        Some(at) => !has_come(ask_by, at),
+        None => false,
+    }
+}
+
+/// How long may the company use a text that it reads now?
+#[total]
+fn use_by(ask_by: Option<u64>, stop_within: u32, now: u64) -> u64
+    requires { specs.Early now }
+    ensures { result ≡ specs.use_by ask_by (now + stop_within) }
+{
+    let stop_by = now + stop_within as u64;
+    match ask_by {
+        Some(ask_by) => if ask_by < stop_by { ask_by } else { stop_by },
+        None => stop_by,
+    }
+}
+
+/// The table of rule 15, from the top.
+#[total]
+pub fn answer<'a>(store: Store<'a>, book: Book, read: Read<'_>, now: u64) -> Reply<'a>
+    requires { specs.Early now }
+    ensures { specs.Returns store book read now result }
+{
+    if book.change < store.change {
+        return Reply::Trouble;
+    }
+    let Some(permission) = store.permission else {
+        return Reply::Unknown;
+    };
+    let Some(note) = book.note else {
+        return Reply::Trouble;
+    };
+    let newest = permission.newest;
+    if note.highest < newest.number {
+        return Reply::Trouble;
+    }
+    if !finds(permission, read, now) {
+        return Reply::Unknown;
+    }
+    if ended_first(note.ended, permission.ask_by) {
+        return Reply::Revoked;
+    }
+    if has_come(permission.ask_by, now) {
+        return Reply::Expired;
+    }
+    if note.aside {
+        return Reply::Empty;
+    }
+    if newest.number < note.highest {
+        return Reply::Trouble;
+    }
+    let use_by = use_by(permission.ask_by, permission.stop_within, now);
+    Reply::Active(Answer { text: newest.text, version: newest.number, use_by })
+}
+
+/// A permission of the store, under its id.
+#[derive(Clone, Copy)]
+pub struct Kept<'a> {
+    pub id: &'a [u8],
+    pub permission: Permission<'a>,
+}
+
+impl<'a> Model for Kept<'a> {
+    ghost Value = { specs.Kept };
+    ghost Kept = { λ id permission. (id.now , permission) };
+}
+
+/// A note of the record, under the id of its permission.
+#[derive(Clone, Copy)]
+pub struct Noted<'a> {
+    pub id: &'a [u8],
+    pub note: Note,
+}
+
+impl<'a> Model for Noted<'a> {
+    ghost Value = { specs.Noted };
+    ghost Noted = { λ id note. (id.now , note) };
+}
+
+/// The whole store and the whole record.
+#[derive(Clone, Copy)]
+pub struct Disk<'a> {
+    pub store_change: u64,
+    pub permissions: &'a [Kept<'a>],
+    pub book_change: u64,
+    pub notes: &'a [Noted<'a>],
+}
+
+impl<'a> Model for Disk<'a> {
+    ghost Value = { specs.Disk };
+    ghost Disk = {
+        λ store_change permissions book_change notes. record {
+            store_change = store_change; permissions = permissions.now; book_change = book_change; notes = notes.now
+        }
+    };
+}
+
+#[total]
+fn permission_with<'a>(permissions: &[Kept<'a>], id: &[u8]) -> Option<Permission<'a>>
+    ensures { specs.Under permissions.now id.now result }
+{
+    for &kept in permissions {
+        if kept.id == id {
+            return Some(kept.permission);
+        }
+    }
+    None
+}
+
+#[total]
+fn note_with(notes: &[Noted<'_>], id: &[u8]) -> Option<Note>
+    ensures { specs.Under notes.now id.now result }
+{
+    for &noted in notes {
+        if noted.id == id {
+            return Some(noted.note);
+        }
+    }
+    None
+}
+
+/// What a read of the permission with this id returns.
+#[total]
+pub fn answer_from<'a>(disk: Disk<'a>, id: &[u8], read: Read<'_>, now: u64) -> Reply<'a>
+    requires { specs.Early now }
+    ensures { specs.ReturnsFor disk id.now read now result }
+{
+    let store = Store { change: disk.store_change, permission: permission_with(disk.permissions, id) };
+    let book = Book { change: disk.book_change, note: note_with(disk.notes, id) };
+    answer(store, book, read, now)
+}

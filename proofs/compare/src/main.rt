@@ -1,0 +1,579 @@
+//! Prints what the proved programs answer to the cases that it reads, one on each line. It has no proof of its own. It is there
+//! so that an agent can be compared with the programs. It stops at the first line that is no case. An empty line is none either.
+//!
+//! TEXT, ID, COMPANY and HANDLE are texts. A text is an `x` and then its bytes in hexadecimal digits with small letters, so
+//! `x48656c6c6f` is `Hello`. 1 is yes and 0 is no. `-` says that there is nothing. All times in a case are in one unit, seconds
+//! or milliseconds, from a start that you choose.
+//!
+//!     line MOST TEXT
+//! Is this one line of at most so many characters? `yes` or `no`. The bytes of TEXT have to be UTF-8.
+//!
+//!     time TEXT
+//! Which time is this? The milliseconds from the start of year 0, or `none` if it is no time.
+//!
+//!     holding EVENT..
+//! What does the company hold after these events? `nothing`, `holds TEXT VERSION USE_BY`, `ranOut`, `cleared` or `over`, and then
+//! `received` with the highest version that it received.
+//! EVENT is `clock NOW` if it looks at its clock, `read REPLY NOW` if a read is answered at this time on its clock, or `lost` if
+//! it restarts without its text.
+//! REPLY is `active TEXT VERSION USE_BY`, `empty`, `revoked`, `expired`, or `unusable` if there was no usable response.
+//!
+//!     connecting DECIDE_BY EVENT..
+//! The same from the browser's return on, so the answer can also be `trying` or `unconnected`. EVENT can also be `abandoned`, if
+//! the company can't tell where the permission stands. REPLY can also be `unknown`, for a 404.
+//!
+//!     asks DECIDE_BY NOW EVENT..
+//! What does a read carry that the company makes now, after events as in `connecting`? `request`, `received NUMBER`, or `none` if
+//! it must not read.
+//!
+//!     reading NOW ID COMPANY QUERY STORE_CHANGE BOOK_CHANGE COUNT PERMISSION.. COUNT NOTE..
+//! What does a read of the permission ID return? `active TEXT VERSION USE_BY`, `empty`, `revoked`, `expired`, `unknown` for a 404
+//! or `trouble` for a 5xx. COMPANY is the one that reads. QUERY is `request HANDLE`, `received NUMBER` or `neither`. NOW is at
+//! most 2^64 - 2^32.
+//! STORE_CHANGE is the number of the last change that the store has, and BOOK_CHANGE is that of the record (rule 15). Each COUNT
+//! says how many permissions of the store follow, or how many notes of the record.
+//! PERMISSION is ID COMPANY HANDLE CONNECTED DECIDE_BY ASK_BY STOP_WITHIN TEXT NUMBER. CONNECTED is 1 if a read with `request`
+//! got a 200. ASK_BY is `-` if the person keeps the answer current. TEXT is the newest text, and NUMBER is its version.
+//! NOTE is ID ENDED ASIDE HIGHEST. ENDED is when the person stopped sharing or a newer yes ended the permission, and `-` if
+//! neither happened. ASIDE is 1 if the answer is set aside. HIGHEST is the highest version.
+//! In this case the person stopped at 4000, and a read at 5000 gets `revoked`:
+//! `reading 5000 x31 x62 received 1 2 2 1 x31 x62 x72 1 600 - 3600 x48 1 1 x31 4000 0 1`
+//!
+//!     keeping NOW COMPANY QUERY EVENT..
+//! What does a read return after these events at the personal agent, for one permission? NOW, QUERY and the answers are those of
+//! `reading`.
+//! EVENT is `saved CHANGE`, `cutOff CHANGE` if the agent crashed when only the record had the change, `connected` if a read with
+//! `request` got a 200, `backup PLACE` if the store is copied, or `restore PLACE` if that copy comes back. PLACE is a number
+//! below 32.
+//! CHANGE is `share COMPANY HANDLE DECIDE_BY ASK_BY STOP_WITHIN TEXT`, `text TEXT`, `aside`, `stop AT` or `other`.
+//!
+//!     changing MODE LASTS SAYS NOW DRAFT EVENT..
+//! May this text, which the personal agent wrote by itself, take effect now? `yes` or `no`. The agent may still hold it back.
+//! MODE is `once`, `seen` if the person sees each new text first, or `unseen`. For `once` and `seen` the answer is always `no`.
+//! LASTS is `lastsSeconds`, in the unit of the times.
+//! SAYS is a number for what the answer may say now, and FROM is one for what a text was written from. Two of these numbers are
+//! the same if nothing had changed in between.
+//! DRAFT is TEXT FROM BEGAN SURE. BEGAN says how many of the events there had been when the agent began to write it. SURE is 1 if
+//! the agent is sure that an edit carries forward and that everything removed is left out. With 0 the answer is always `no`.
+//! EVENT is `approves TEXT FROM AT TYPED`, `removes TEXT FROM AT` with what is left, `removes -`, `setsAside`, `nothingLeft`,
+//! `unsure TEXT FROM`, `refuses TEXT FROM`, `received NUMBER`, `restores HAS`, `ends` or `own DRAFT AT`. The types `Draft` and
+//! `Event` in ../../changing/src/lib.rt say what each of them is.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use changing::{Draft, Given, Mode, Words as Written, may_send};
+use connecting::Connection;
+use holding::{Held, Memory};
+use keeping::{Change, Terms};
+use line::is_line;
+use reading::{Answer, Disk, Kept, Note, Noted, Permission, Query, Read, Reply, Version, answer_from};
+use std::io;
+use std::str::SplitAsciiWhitespace;
+use time::read_time;
+
+type Words<'a> = SplitAsciiWhitespace<'a>;
+
+/// How many copies of its store a personal agent can have in a case.
+const PLACES: usize = 32;
+
+fn main() -> u8 {
+    let input = io::stdin();
+    let mut case = String::new();
+    loop {
+        case.clear();
+        match input.read_line(&mut case) {
+            Ok(0) => return 0,
+            Ok(_) => {}
+            Err(_) => return 1,
+        }
+        match answer(&mut case.split_ascii_whitespace()) {
+            Some(answer) => println!("{}", answer),
+            None => {
+                eprintln!("this is no case: {}", case);
+                return 1;
+            }
+        }
+    }
+}
+
+fn answer(words: &mut Words<'_>) -> Option<String> {
+    let answer = match words.next()? {
+        "line" => line_answer(words)?,
+        "time" => time_answer(words)?,
+        "holding" => memory_words(holding::after(&holding_events(&heard(words)?)?)),
+        "connecting" => connecting_answer(words)?,
+        "asks" => asks_answer(words)?,
+        "reading" => reading_answer(words)?,
+        "keeping" => keeping_answer(words)?,
+        "changing" => changing_answer(words)?,
+        _ => return None,
+    };
+    if words.next().is_some() { None } else { Some(answer) }
+}
+
+// ---- The words of a case
+
+fn number(words: &mut Words<'_>) -> Option<u64> {
+    words.next()?.parse().ok()
+}
+
+/// The time of a read. The programs promise nothing for one so late that adding a `stopWithinSeconds` could go past 64 bits.
+fn early(words: &mut Words<'_>) -> Option<u64> {
+    let now = number(words)?;
+    if u64::MAX - now < u32::MAX as u64 { None } else { Some(now) }
+}
+
+fn maybe_number(words: &mut Words<'_>) -> Option<Option<u64>> {
+    let word = words.next()?;
+    if word == "-" { Some(None) } else { Some(Some(word.parse().ok()?)) }
+}
+
+fn flag(words: &mut Words<'_>) -> Option<bool> {
+    match words.next()? {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => None,
+    }
+}
+
+fn digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        _ => None,
+    }
+}
+
+fn text(words: &mut Words<'_>) -> Option<Vec<u8>> {
+    let digits = words.next()?.strip_prefix('x')?.as_bytes();
+    if digits.len() % 2 != 0 {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    let mut at = 0;
+    while at < digits.len() {
+        bytes.push(digit(digits[at])? * 16 + digit(digits[at + 1])?);
+        at += 2;
+    }
+    Some(bytes)
+}
+
+fn hexadecimal(bytes: &[u8]) -> String {
+    let mut digits = String::from("x");
+    for byte in bytes {
+        digits.push_str(&format!("{:02x}", byte));
+    }
+    digits
+}
+
+// ---- line
+
+fn line_answer(words: &mut Words<'_>) -> Option<String> {
+    let most = number(words)? as usize;
+    let bytes = text(words)?;
+    let is = is_line(std::str::from_utf8(&bytes).ok()?, most);
+    Some(String::from(if is { "yes" } else { "no" }))
+}
+
+// ---- time
+
+fn time_answer(words: &mut Words<'_>) -> Option<String> {
+    let bytes = text(words)?;
+    Some(match read_time(&bytes) {
+        Some(number) => format!("{}", number),
+        None => String::from("none"),
+    })
+}
+
+// ---- holding and connecting
+
+/// An event at a company, with a text of its own if it has one.
+enum Heard {
+    Clock(u64),
+    Active(Vec<u8>, u64, u64, u64),
+    Empty(u64),
+    Revoked(u64),
+    Expired(u64),
+    Unusable(u64),
+    Unknown(u64),
+    Lost,
+    Abandoned,
+}
+
+fn heard(words: &mut Words<'_>) -> Option<Vec<Heard>> {
+    let mut heard = Vec::new();
+    while let Some(word) = words.next() {
+        heard.push(match word {
+            "clock" => Heard::Clock(number(words)?),
+            "lost" => Heard::Lost,
+            "abandoned" => Heard::Abandoned,
+            "read" => match words.next()? {
+                "active" => Heard::Active(text(words)?, number(words)?, number(words)?, number(words)?),
+                "empty" => Heard::Empty(number(words)?),
+                "revoked" => Heard::Revoked(number(words)?),
+                "expired" => Heard::Expired(number(words)?),
+                "unusable" => Heard::Unusable(number(words)?),
+                "unknown" => Heard::Unknown(number(words)?),
+                _ => return None,
+            },
+            _ => return None,
+        });
+    }
+    Some(heard)
+}
+
+fn connecting_events(heard: &[Heard]) -> Vec<connecting::Event<'_>> {
+    let mut events = Vec::new();
+    for one in heard {
+        let (reply, now) = match one {
+            Heard::Active(text, version, use_by, now) => {
+                (holding::Reply::Active(holding::Answer { text, version: *version, use_by: *use_by }), *now)
+            }
+            Heard::Empty(now) => (holding::Reply::Empty, *now),
+            Heard::Revoked(now) => (holding::Reply::Revoked, *now),
+            Heard::Expired(now) => (holding::Reply::Expired, *now),
+            Heard::Unusable(now) => (holding::Reply::Unusable, *now),
+            other => {
+                events.push(match other {
+                    Heard::Clock(now) => connecting::Event::Clock(*now),
+                    Heard::Unknown(now) => connecting::Event::Read(connecting::Reply::NotFound, *now),
+                    Heard::Lost => connecting::Event::Lost,
+                    _ => connecting::Event::Abandoned,
+                });
+                continue;
+            }
+        };
+        events.push(connecting::Event::Read(connecting::Reply::Other(reply), now));
+    }
+    events
+}
+
+/// The same for `holding`, which has no word for a connection that is abandoned or for a 404.
+fn holding_events(heard: &[Heard]) -> Option<Vec<holding::Event<'_>>> {
+    let mut events = Vec::new();
+    for event in connecting_events(heard) {
+        events.push(match event {
+            connecting::Event::Clock(now) => holding::Event::Clock(now),
+            connecting::Event::Read(connecting::Reply::Other(reply), now) => holding::Event::Read(reply, now),
+            connecting::Event::Lost => holding::Event::Lost,
+            _ => return None,
+        });
+    }
+    Some(events)
+}
+
+fn connecting_answer(words: &mut Words<'_>) -> Option<String> {
+    let decide_by = number(words)?;
+    let heard = heard(words)?;
+    Some(match connecting::after(&connecting_events(&heard), decide_by) {
+        Connection::Trying => String::from("trying"),
+        Connection::Unconnected => String::from("unconnected"),
+        Connection::Connected(memory) => memory_words(memory),
+    })
+}
+
+fn asks_answer(words: &mut Words<'_>) -> Option<String> {
+    let decide_by = number(words)?;
+    let now = number(words)?;
+    let heard = heard(words)?;
+    Some(match connecting::read_after(&connecting_events(&heard), now, decide_by) {
+        Some(connecting::Query::Request) => String::from("request"),
+        Some(connecting::Query::Received(version)) => format!("received {}", version),
+        None => String::from("none"),
+    })
+}
+
+fn memory_words(memory: Memory<'_>) -> String {
+    let Memory { held, highest } = memory;
+    let held = match held {
+        Held::Nothing => String::from("nothing"),
+        Held::Holds(it) => format!("holds {} {} {}", hexadecimal(it.text), it.version, it.use_by),
+        Held::RanOut => String::from("ranOut"),
+        Held::Cleared => String::from("cleared"),
+        Held::Over => String::from("over"),
+    };
+    format!("{} received {}", held, highest)
+}
+
+// ---- reading and keeping
+
+/// What the query of a read says, with the handle on its own.
+fn query(words: &mut Words<'_>) -> Option<(Vec<u8>, Query<'static>)> {
+    Some(match words.next()? {
+        "request" => (text(words)?, Query::Request(&[])),
+        "received" => (Vec::new(), Query::Received(number(words)?)),
+        "neither" => (Vec::new(), Query::Neither),
+        _ => return None,
+    })
+}
+
+fn with_handle<'a>(query: Query<'static>, handle: &'a [u8]) -> Query<'a> {
+    match query {
+        Query::Request(_) => Query::Request(handle),
+        Query::Received(version) => Query::Received(version),
+        Query::Neither => Query::Neither,
+    }
+}
+
+fn reply_words(reply: Reply<'_>) -> String {
+    match reply {
+        Reply::Active(Answer { text, version, use_by }) => format!("active {} {} {}", hexadecimal(text), version, use_by),
+        Reply::Empty => String::from("empty"),
+        Reply::Revoked => String::from("revoked"),
+        Reply::Expired => String::from("expired"),
+        Reply::Unknown => String::from("unknown"),
+        Reply::Trouble => String::from("trouble"),
+    }
+}
+
+struct Entry {
+    id: Vec<u8>,
+    company: Vec<u8>,
+    handle: Vec<u8>,
+    connected: bool,
+    decide_by: u64,
+    ask_by: Option<u64>,
+    stop_within: u32,
+    text: Vec<u8>,
+    number: u64,
+}
+
+fn entry(words: &mut Words<'_>) -> Option<Entry> {
+    Some(Entry {
+        id: text(words)?,
+        company: text(words)?,
+        handle: text(words)?,
+        connected: flag(words)?,
+        decide_by: number(words)?,
+        ask_by: maybe_number(words)?,
+        stop_within: words.next()?.parse().ok()?,
+        text: text(words)?,
+        number: number(words)?,
+    })
+}
+
+fn reading_answer(words: &mut Words<'_>) -> Option<String> {
+    let now = early(words)?;
+    let id = text(words)?;
+    let company = text(words)?;
+    let (handle, query) = query(words)?;
+    let read = Read { company: &company, query: with_handle(query, &handle) };
+    let store_change = number(words)?;
+    let book_change = number(words)?;
+
+    let mut entries = Vec::new();
+    for _ in 0..number(words)? {
+        entries.push(entry(words)?);
+    }
+    let mut notes = Vec::new();
+    for _ in 0..number(words)? {
+        notes.push((text(words)?, Note { ended: maybe_number(words)?, aside: flag(words)?, highest: number(words)? }));
+    }
+
+    let mut kept = Vec::new();
+    for one in &entries {
+        let permission = Permission {
+            company: &one.company,
+            handle: &one.handle,
+            connected: one.connected,
+            decide_by: one.decide_by,
+            ask_by: one.ask_by,
+            stop_within: one.stop_within,
+            newest: Version { text: &one.text, number: one.number },
+        };
+        kept.push(Kept { id: &one.id, permission });
+    }
+    let mut noted = Vec::new();
+    for one in &notes {
+        noted.push(Noted { id: &one.0, note: one.1 });
+    }
+
+    let disk = Disk { store_change, permissions: &kept, book_change, notes: &noted };
+    Some(reply_words(answer_from(disk, &id, read, now)))
+}
+
+/// An event at the personal agent, with texts of its own.
+enum Happened {
+    Saved(Decision),
+    CutOff(Decision),
+    Connected,
+    Backup(usize),
+    Restore(usize),
+}
+
+enum Decision {
+    Share(Vec<u8>, Vec<u8>, u64, Option<u64>, u32, Vec<u8>),
+    Text(Vec<u8>),
+    Aside,
+    Stop(u64),
+    Other,
+}
+
+fn decision(words: &mut Words<'_>) -> Option<Decision> {
+    Some(match words.next()? {
+        "share" => {
+            let (company, handle) = (text(words)?, text(words)?);
+            let (decide_by, ask_by) = (number(words)?, maybe_number(words)?);
+            Decision::Share(company, handle, decide_by, ask_by, words.next()?.parse().ok()?, text(words)?)
+        }
+        "text" => Decision::Text(text(words)?),
+        "aside" => Decision::Aside,
+        "stop" => Decision::Stop(number(words)?),
+        "other" => Decision::Other,
+        _ => return None,
+    })
+}
+
+fn place(words: &mut Words<'_>) -> Option<usize> {
+    let place = number(words)? as usize;
+    if place < PLACES { Some(place) } else { None }
+}
+
+fn change(decision: &Decision) -> Change<'_> {
+    match decision {
+        Decision::Share(company, handle, decide_by, ask_by, stop_within, text) => {
+            Change::Share(Terms { company, handle, decide_by: *decide_by, ask_by: *ask_by, stop_within: *stop_within }, text)
+        }
+        Decision::Text(text) => Change::Text(text),
+        Decision::Aside => Change::Aside,
+        Decision::Stop(at) => Change::Stop(*at),
+        Decision::Other => Change::Other,
+    }
+}
+
+fn keeping_answer(words: &mut Words<'_>) -> Option<String> {
+    let now = early(words)?;
+    let company = text(words)?;
+    let (handle, query) = query(words)?;
+    let mut happened = Vec::new();
+    while let Some(word) = words.next() {
+        happened.push(match word {
+            "saved" => Happened::Saved(decision(words)?),
+            "cutOff" => Happened::CutOff(decision(words)?),
+            "connected" => Happened::Connected,
+            "backup" => Happened::Backup(place(words)?),
+            "restore" => Happened::Restore(place(words)?),
+            _ => return None,
+        });
+    }
+    let mut events = Vec::new();
+    for one in &happened {
+        events.push(match one {
+            Happened::Saved(decision) => keeping::Event::Saved(change(decision)),
+            Happened::CutOff(decision) => keeping::Event::CutOff(change(decision)),
+            Happened::Connected => keeping::Event::Connected,
+            Happened::Backup(place) => keeping::Event::Backup(*place),
+            Happened::Restore(place) => keeping::Event::Restore(*place),
+        });
+    }
+    let read = Read { company: &company, query: with_handle(query, &handle) };
+    Some(reply_words(keeping::answer_after::<PLACES>(&events, read, now)))
+}
+
+// ---- changing
+
+/// A text and what it was written from, with bytes of its own.
+struct Text {
+    bytes: Vec<u8>,
+    from: u64,
+}
+
+/// A text that the agent wrote by itself.
+struct Wrote {
+    text: Text,
+    began: u64,
+    sure: bool,
+}
+
+/// An event of one permission, with texts of its own.
+enum Passed {
+    Approves(Text, u64, bool),
+    Removes(Option<(Text, u64)>),
+    SetsAside,
+    NothingLeft,
+    Unsure(Text),
+    Refuses(Text),
+    Received(u64),
+    Restores(bool),
+    Ends,
+    Own(Wrote, u64),
+}
+
+fn written(words: &mut Words<'_>) -> Option<Text> {
+    Some(Text { bytes: text(words)?, from: number(words)? })
+}
+
+fn wrote(words: &mut Words<'_>) -> Option<Wrote> {
+    Some(Wrote { text: written(words)?, began: number(words)?, sure: flag(words)? })
+}
+
+/// What is left of a text after a removal, or `-`.
+fn left(words: &mut Words<'_>) -> Option<Option<(Text, u64)>> {
+    let mut ahead = words.clone();
+    if ahead.next()? == "-" {
+        words.next();
+        return Some(None);
+    }
+    Some(Some((written(words)?, number(words)?)))
+}
+
+fn passed(words: &mut Words<'_>) -> Option<Vec<Passed>> {
+    let mut passed = Vec::new();
+    while let Some(word) = words.next() {
+        passed.push(match word {
+            "approves" => Passed::Approves(written(words)?, number(words)?, flag(words)?),
+            "removes" => Passed::Removes(left(words)?),
+            "setsAside" => Passed::SetsAside,
+            "nothingLeft" => Passed::NothingLeft,
+            "unsure" => Passed::Unsure(written(words)?),
+            "refuses" => Passed::Refuses(written(words)?),
+            "received" => Passed::Received(number(words)?),
+            "restores" => Passed::Restores(flag(words)?),
+            "ends" => Passed::Ends,
+            "own" => Passed::Own(wrote(words)?, number(words)?),
+            _ => return None,
+        });
+    }
+    Some(passed)
+}
+
+fn borrowed(text: &Text) -> Written<'_> {
+    Written { text: &text.bytes, from: text.from }
+}
+
+fn draft(wrote: &Wrote) -> Draft<'_> {
+    Draft { words: borrowed(&wrote.text), began: wrote.began, sure: wrote.sure }
+}
+
+fn changing_answer(words: &mut Words<'_>) -> Option<String> {
+    let mode = match words.next()? {
+        "once" => Mode::Once,
+        "seen" => Mode::Seen,
+        "unseen" => Mode::Unseen,
+        _ => return None,
+    };
+    let (lasts, says, now) = (number(words)?, number(words)?, number(words)?);
+    let new = wrote(words)?;
+    let passed = passed(words)?;
+    let mut events = Vec::new();
+    for one in &passed {
+        events.push(match one {
+            Passed::Approves(text, at, typed) => changing::Event::Approves(Given { words: borrowed(text), at: *at }, *typed),
+            Passed::Removes(left) => changing::Event::Removes(match left {
+                Some((text, at)) => Some(Given { words: borrowed(text), at: *at }),
+                None => None,
+            }),
+            Passed::SetsAside => changing::Event::SetsAside,
+            Passed::NothingLeft => changing::Event::NothingLeft,
+            Passed::Unsure(text) => changing::Event::Unsure(borrowed(text)),
+            Passed::Refuses(text) => changing::Event::Refuses(borrowed(text)),
+            Passed::Received(version) => changing::Event::Received(*version),
+            Passed::Restores(has) => changing::Event::Restores(*has),
+            Passed::Ends => changing::Event::Ends,
+            Passed::Own(wrote, at) => changing::Event::Own(draft(wrote), *at),
+        });
+    }
+    let may = may_send(mode, lasts, &events, draft(&new), says, now);
+    Some(String::from(if may { "yes" } else { "no" }))
+}
