@@ -18,7 +18,7 @@ class OpenAngelError(Exception):
 
 
 HANDLE = re.compile(r"[A-Za-z0-9_-]{1,128}")
-TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,3})?Z")
+TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,3})?Z")
 FORBIDDEN = re.compile(
     r"[\x00-\x1f\x7f-\x9f\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ud800-\udfff]"
 )
@@ -44,6 +44,9 @@ def line(text: object, limit: int, *, request: bool = False) -> bool:
 def instant(value: object) -> float | None:
     if isinstance(value, str) and TIME.fullmatch(value):
         try:
+            if value.startswith("0000"):
+                # datetime begins with the year 1. The calendar repeats after 400 years, which have 146,097 days.
+                return datetime.fromisoformat("0400" + value[4:]).timestamp() - 146097 * 86400
             return datetime.fromisoformat(value).timestamp()
         except (ValueError, OverflowError, OSError):
             pass

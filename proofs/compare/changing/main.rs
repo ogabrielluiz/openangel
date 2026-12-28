@@ -96,8 +96,7 @@ impl Permission {
         self.versions[..self.stored].last()
     }
 
-    /// The store doesn't have it. Either an old copy lacked it, or no read was in the store by `decide_by`, and the agent
-    /// removed it (rule 2).
+    /// The store lacks it, or has no read of it although `decide_by` has come, so that the agent removes it (rule 2).
     fn is_lost(&self, now: i64) -> bool {
         self.stored == 0 || !self.read_stored && now >= self.decide_by
     }

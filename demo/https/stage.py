@@ -12,7 +12,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 BENTO = HERE.parents[1] / "implementations/bento/src"
 NODE = "openangel-sdk-0.1.0-alpha.2.tgz"
-PYTHON = "openangel_sdk-0.1.0a2-py3-none-any.whl"
+PYTHON = "openangel_sdk-0.1.0a3-py3-none-any.whl"
 
 
 def copy_packages(source, target):

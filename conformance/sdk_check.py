@@ -80,7 +80,7 @@ def installed(folder, *, check_types=True):
         "--no-deps",
         "--python",
         python,
-        packages / "openangel_sdk-0.1.0a2-py3-none-any.whl",
+        packages / "openangel_sdk-0.1.0a3-py3-none-any.whl",
         cwd=folder,
     )
     return {"typescript": ["node", "reading-room.mts"], "python": [python, "-I", "-B", "reading_room.py"]}
