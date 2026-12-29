@@ -151,8 +151,14 @@ struct Open {
 struct Refusal {
     text: String,
     from: u64,
-    /// The person has typed the text since, or approved it for a new request.
+    /// The person has approved the text since (rule 10).
     ended: bool,
+}
+
+impl Refusal {
+    fn event(&self) -> String {
+        format!("refuses {} {}", hexadecimal(&self.text), self.from)
+    }
 }
 
 /// What a company's question has left behind.
@@ -160,7 +166,14 @@ struct Refusal {
 struct Topic {
     /// What the person removed from the last answer that they shared
     removed: Vec<Removal>,
+    /// Those that have ended stay here, because the person can still meet or type such a text (`known_texts`).
     refused: Vec<Refusal>,
+}
+
+impl Topic {
+    fn still_refused(&self) -> impl Iterator<Item = &Refusal> {
+        self.refused.iter().filter(|refusal| !refusal.ended)
+    }
 }
 
 struct Backup {
@@ -286,13 +299,11 @@ impl Play {
         );
         self.event(permission, event);
         let permission = &mut self.permissions[permission];
-        if typed || permission.versions.is_empty() {
-            let refused = &mut self.topics[permission.company].refused;
-            refused
-                .iter_mut()
-                .filter(|refusal| refusal.text == written.text)
-                .for_each(|refusal| refusal.ended = true);
-        }
+        let refused = &mut self.topics[permission.company].refused;
+        refused
+            .iter_mut()
+            .filter(|refusal| refusal.text == written.text)
+            .for_each(|refusal| refusal.ended = true);
         permission.versions.push(written);
         permission.stored = permission.versions.len();
         permission.at = now;
@@ -305,13 +316,14 @@ impl Play {
     }
 
     fn refuses(&mut self, permission: usize, text: &str, from: u64) {
-        let company = self.permissions[permission].company;
-        self.event(permission, format!("refuses {} {from}", hexadecimal(text)));
-        self.topics[company].refused.push(Refusal {
+        let refusal = Refusal {
             text: text.into(),
             from,
             ended: false,
-        });
+        };
+        self.event(permission, refusal.event());
+        let company = self.permissions[permission].company;
+        self.topics[company].refused.push(refusal);
     }
 
     // ---- The company
@@ -543,14 +555,6 @@ impl Play {
         let permission = &self.permissions[at];
         let known = match &held {
             _ if took
-                && self.topics[company]
-                    .refused
-                    .iter()
-                    .any(|refusal| refusal.ended && refusal.from == says) =>
-            {
-                "it took effect, and the notes are still those behind a refused text that the person has typed or approved since"
-            }
-            _ if took
                 && permission
                     .events
                     .iter()
@@ -586,6 +590,12 @@ impl Play {
             permission.stored = permission.versions.len();
             permission.at = now;
         } else if let Some([held, reason]) = held {
+            // The program says nothing about when the agent may ask. So the player checks here whether a refusal holds
+            // the text back (rule 10).
+            let held_back = self.topics[company]
+                .still_refused()
+                .any(|refusal| refusal.text == text || refusal.from == says);
+            assert!(!held_back, "the agent asks in spite of a refusal");
             self.held.insert((held, text.clone()), from);
             if ["unsure", "typed", "withoutNote"].contains(&reason.as_str()) {
                 self.event(at, format!("unsure {} {from}", hexadecimal(&text)));

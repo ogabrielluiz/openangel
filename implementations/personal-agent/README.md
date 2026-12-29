@@ -10,7 +10,7 @@ make serve DATA_DIR=data
 
 The default listener is `127.0.0.1:8787`. The binary accepts `serve --listen <address> --data-dir <path>`. Use a loopback address and port `0` to let the OS pick a free port. The server prints the bound address and owner token file path. For deployment, put the loopback listener behind an HTTPS reverse proxy.
 
-The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and two SQLite files. The store, `openangel.sqlite`, holds your notes, the requests, the answers and the history. The record, `record.sqlite`, says what you decided. It also holds the company, account, question and purpose of each permission, what you left out of each answer, and each text that you declined. The agent needs it when a company asks you the same question again and [after a restore](#back-up-and-restore). Keep both files where only you can read them. The agent opens a new store or one with the current schema version, 21. Drafts 4 to 7 use version 20 and keep no record, so this release does not open their data directories. See [how to move from an earlier draft](#move-from-an-earlier-draft). If a newer version wrote the files, open them with that version.
+The data directory holds the owner token in `owner-token`, the browser code in `sign-in-code`, a lock, and two SQLite files. The store, `openangel.sqlite`, holds your notes, the requests, the answers and the history. The record, `record.sqlite`, says what you decided. It also holds the company, account, question and purpose of each permission, what you left out of each answer, and each text that you declined, at least until you approve it. The agent needs it when a company asks you the same question again and [after a restore](#back-up-and-restore). Keep both files where only you can read them. The agent opens a new store or one with the current schema version, 21. Drafts 4 to 7 use version 20 and keep no record, so this release does not open their data directories. See [how to move from an earlier draft](#move-from-an-earlier-draft). If a newer version wrote the files, open them with that version.
 
 ### Move from an earlier draft
 
@@ -76,8 +76,8 @@ The agent calls its model only when it has a note it may send that is newer
 than every note it used last time. If you
 set the first answer aside before the company said any version arrived, the
 agent can write from the same notes and ask you to approve the text, unless you
-declined a text that came from them. A new text waits until the company says it
-got the current one and until
+declined a text that came from them and haven't approved it since. A new text waits until
+the company says it got the current one and until
 `lastsSeconds` have passed since that one took effect. If you see each new text first, or
 if you set the answer aside, the agent also waits `lastsSeconds` after it last asked you.
 A company read never waits for the model.
@@ -117,11 +117,14 @@ the text is no longer waiting, or the agent cannot save your choice, the agent s
 that nothing was sent.
 
 Choose **Don't send** to leave the current answer in place. It counts even if the text
-is no longer waiting, or if you have shared a newer answer to the question since. The
-agent won't write again from the same notes after you decline a text. It won't send that
-text later or ask you about it again, even after you answer the same question again. This
-ends when you type the same words yourself or share them in a new answer. If you already
-share that text, the agent tells you so.
+is no longer waiting, or if you have shared a newer answer to the question since. If you
+already share that text, the agent tells you so.
+
+The agent won't write again from the same notes after you decline a text. It won't send
+that text later or ask you about it again, even after you answer the same question again.
+All of this ends when you type the same words yourself or share them in a new answer.
+After you [went back to a copy](#back-up-and-restore), the agent can ask you about that
+text again. If you send it then, all of this ends too.
 
 Both buttons appear a second after the page. A click can bring a page with another
 text, and the second click of a double click cannot decide on that one.
@@ -178,8 +181,8 @@ behind, it puts these things right before it answers anyone.
 
 - A permission that you stopped or replaced stays ended, and an answer you set aside
   stays aside.
-- A text you declined stays declined, and the agent still waits for a newer note before it
-  writes another one.
+- A text that you declined and haven't approved since stays declined, and the agent still
+  waits for a newer note before it writes another one.
 - You cannot decide a request a second time. If the copy is from before you shared, it
   does not have that permission, and the company has to ask again. An app on one of the
   SDKs refuses to do that until it gets [a new receipt file](../../sdks/README.md#storage-and-trust).

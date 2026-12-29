@@ -59,6 +59,7 @@ The editor decides. See [GOVERNANCE.md](../GOVERNANCE.md).
 | [0013](0013-a-restore-does-not-undo-a-stop.md) | A restore does not undo a stop or a removal | in the specification |
 | [0014](0014-a-new-yes-replaces-the-older-permission.md) | A new yes replaces the older permission | in the specification |
 | [0015](0015-the-return-names-the-personal-agent.md) | The return names the personal agent | in the specification |
+| [0016](0016-approving-a-refused-text-ends-the-refusal.md) | Approving a refused text ends the refusal | in the specification |
 
 ## Known gaps not yet written up
 

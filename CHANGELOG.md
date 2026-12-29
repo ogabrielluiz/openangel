@@ -13,6 +13,11 @@ Each entry says who has to act on it:
 
 ## Unreleased
 
+- **Personal agent.** When the person approves a text that they refused, the whole refusal ends (section 5, rule 10, [proposal 0016](proposals/0016-approving-a-refused-text-ends-the-refusal.md)). In draft 8, typing the text or approving it for a new request ended only the limit on that text, and the limit on other texts went on. No message changes. The sample personal agent already ended the whole refusal.
+  - A refusal ends only when the person types the refused text and approves it, approves it for another request, approves it when you ask about it because of rule 15, or removes a sentence so that what is left is that text. Each of these counts only for the same company, account, question and purpose (rule 10).
+  - From then on, that refusal no longer keeps you from asking about another text or letting one of your own take effect (rule 10).
+  - Keep what the person removed, and each text that they refused, in the record until the removal or the refusal ends. One that has ended need not be there, and it stays ended when an older copy of your store still has it. If you cannot tell an ended one from a lost one, treat it as lost (rule 15).
+  - An agent that goes on waiting after an approval that ended a refusal still follows the rules, unless rule 3 makes it ask.
 - **No action.** The sample personal agent refused a read whose `received` had ten digits or more with a 404. It now reads a number of any length, and ignores one above every version it has sent, as section 3 says.
 - **No action.** The new [proofs](proofs/README.md) are eight small programs that follow rules of the specification. A compiler checks their proofs. A tool gives the programs' answers, so you can compare your own agent with them.
 - **No action.** The Python SDK is now `0.1.0a3`, and reads times as section 6 says. `0.1.0a2` refused every time in the year 0000, and with Python 3.14 or newer it accepted `24:00:00` as a time.

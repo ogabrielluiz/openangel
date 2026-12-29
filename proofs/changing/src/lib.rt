@@ -77,7 +77,8 @@ pub enum Event<'a> {
     NothingLeft,
     /// The agent isn't sure about a text that it wrote, so it shows it to the person and waits.
     Unsure(Words<'a>),
-    /// They refuse a text. What they refused before their yes to this request stands before that.
+    /// They refuse a text. A refusal from before their yes to this request is an event here too, older than that yes, unless it
+    /// had ended by then (rules 5 and 10).
     Refuses(Words<'a>),
     /// A read says that this version arrived, and the agent had sent it.
     Received(u64),
@@ -311,35 +312,35 @@ fn one_waits(events: &[Event<'_>]) -> bool
     }
 }
 
-/// Rule 10: did the person refuse this text, and does that stand?
+/// Rule 10: does a refusal of this text, with the same `from`, still stand?
 #[total]
-fn is_refused(events: &[Event<'_>], text: &[u8]) -> bool
-    ensures { (result ≡ true) ↔ specs.Refused (specs.latest_first events.now) text.now }
+fn is_refused(events: &[Event<'_>], words: Words<'_>) -> bool
+    ensures { (result ≡ true) ↔ specs.Refused (specs.latest_first events.now) words }
 {
-    let mut first = true;
     let mut refused = false;
     for &event in events {
         refused = match event {
-            Event::Refuses(words) => refused || words.text == text,
-            Event::Approves(given, typed) => refused && !(given.words.text == text && (typed || first)),
-            Event::Removes(Some(given)) => refused && given.words.text != text,
+            Event::Refuses(other) => refused || (other.text == words.text && other.from == words.from),
+            Event::Approves(given, _) | Event::Removes(Some(given)) => refused && given.words.text != words.text,
             _ => refused,
         };
-        if let Some(_) = gives(event) {
-            first = false;
-        }
     }
     refused
 }
 
-/// Rule 10: did the person refuse a text that was written from this?
+/// Rule 10: does a refusal that stands hold this text back? It does if it was of the same text, or if what the answer may say
+/// hasn't changed since the refused text was written.
 #[total]
-fn is_refused_from(events: &[Event<'_>], from: u64) -> bool
-    ensures { (result ≡ true) ↔ specs.RefusedFrom (specs.latest_first events.now) from }
+fn is_held_back(events: &[Event<'_>], text: &[u8], says: u64) -> bool
+    ensures {
+        (result ≡ true)
+        ↔ ((words : specs.Words) × specs.Refused (specs.latest_first events.now) words
+            × ((text.now ≡ words.text) ⊎ (says ≡ words.from)))
+    }
 {
     for &event in events {
         if let Event::Refuses(words) = event {
-            if words.from == from {
+            if (text == words.text || says == words.from) && is_refused(events, words) {
                 return true;
             }
         }
@@ -398,7 +399,6 @@ pub fn may_send(mode: Mode, lasts: u64, events: &[Event<'_>], draft: Draft<'_>, 
         && !has_typed(events)
         && draft.sure
         && !one_waits(events)
-        && !is_refused(events, draft.words.text)
-        && !is_refused_from(events, says)
+        && !is_held_back(events, draft.words.text, says)
         && !lacks_newest(events)
 }

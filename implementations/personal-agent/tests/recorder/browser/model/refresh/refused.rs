@@ -42,9 +42,7 @@ async fn a_text_refused_after_a_set_aside_does_not_go_out_later() {
     let model = Listener::start().await;
     let (visit, token, id) = start(&model, UNSEEN).await;
     let path = format!("/permissions/{id}");
-    let answer = format!("/owner/answers/{id}");
-    let aside = visit.http().owner(Method::DELETE, &answer, Value::Null);
-    aside.await.expect(204);
+    set_aside(&visit, &id).await;
     add(&visit, LATER).await;
     write(&model, LATER, 3).await;
     refuse(&visit, &id).await;
@@ -92,6 +90,54 @@ async fn a_refused_text_stays_refused_until_the_person_approves_it_for_a_new_req
     add(&visit, "My hat is black.").await;
     write(&model, LATER, 3).await;
     assert_eq!(written(&visit, &id, 3).await["text"], LATER);
+}
+
+/// The draft of a new request is older than the note behind the refused text, so the agent has
+/// something new to write from. The refusal is all that can hold it back.
+#[tokio::test]
+async fn the_agent_writes_from_the_same_notes_only_after_the_person_approved_the_refused_text() {
+    for approved in [LATER, FIRST] {
+        let model = Listener::start().await;
+        let (visit, token, older) = start_seen_first(&model).await;
+        let next = ask(&visit, &model, &token, &[1, 2], &[(approved, 1)], &[]).await;
+        add(&visit, "I eat soup.").await;
+        write(&model, LATER, 3).await;
+        refuse(&visit, &older).await;
+
+        let id = next.approve(&visit, "keep=0").await;
+        due(&visit, &id, &next.request, &token).await;
+        if approved == LATER {
+            write(&model, NEXT, 3).await;
+            assert_eq!(written(&visit, &id, 2).await["text"], NEXT);
+        } else {
+            nothing_comes_of_it(&visit, &model, &id, &token, 1).await;
+        }
+    }
+}
+
+/// No text arrives at Bento here, so rule 3 makes the agent ask each time the answer is set aside.
+/// The refusal is all that can hold it back.
+#[tokio::test]
+async fn the_agent_asks_from_the_same_notes_only_after_the_person_typed_the_refused_text() {
+    let model = Listener::start().await;
+    let visit = visit(&model, Duration::from_secs(2)).await;
+    let token = BENTO.token(visit.http()).await;
+    let cited = [vec![1], vec![2]];
+    let (id, _) = share_draft(&visit, &model, &token, "keep=0&keep=1", cited).await;
+    let answer = format!("/owner/answers/{id}");
+    set_aside(&visit, &id).await;
+    write(&model, LATER, 2).await;
+    refuse(&visit, &id).await;
+    no_later_call(&model).await;
+
+    let words = json!({"text": LATER});
+    let typed = visit.http().owner(Method::POST, &answer, words);
+    typed.await.expect(200);
+    set_aside(&visit, &id).await;
+    write(&model, NEXT, 2).await;
+    let path = format!("/permissions/{id}");
+    let waiting = page(held_page(&visit, &path).await, 200).await;
+    assert!(waiting.contains(NEXT));
 }
 
 #[tokio::test]

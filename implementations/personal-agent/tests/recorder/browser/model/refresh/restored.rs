@@ -2,12 +2,6 @@ use super::*;
 
 const LOST: &str = "Your agent lost your newest text.";
 
-async fn set_aside(visit: &Visit, id: &str) {
-    let answer = format!("/owner/answers/{id}");
-    let aside = visit.http().owner(Method::DELETE, &answer, Value::Null);
-    aside.await.expect(204);
-}
-
 async fn restore(visit: &mut Visit, model: &Listener, copy: &[u8]) {
     let agent = local(model);
     let server = &mut visit.server;
@@ -262,6 +256,47 @@ async fn a_refusal_on_an_older_page_leaves_the_question_about_a_lost_text() {
     // It is the same question as before, so the button on that page still works.
     decide(&visit, &path, &refused, "send").await;
     assert_eq!(current(&visit, &id, &token, 2).await["version"], 3);
+}
+
+/// The person refuses the first text when the agent writes it again. It then came from a newer note
+/// than any in the copy, so the refusal is all that can hold back a text from the notes there.
+#[tokio::test]
+async fn sending_a_refused_text_that_the_agent_asks_about_after_a_restore_ends_the_refusal() {
+    let model = Listener::start().await;
+    let (mut visit, token, id) = start_seen_first(&model).await;
+    let path = format!("/permissions/{id}");
+    let answer = current(&visit, &id, &token, 1).await;
+    let first = answer["text"].as_str().unwrap();
+    add(&visit, LATER).await;
+    write(&model, LATER, 3).await;
+    held_page(&visit, &path).await;
+    let copy = visit.server.copy_store();
+    type_text(&visit, &id, &token, "I like rice.").await;
+    add(&visit, COAT).await;
+    visit.server.clock.advance(TimeDelta::seconds(60));
+    write(&model, first, 4).await;
+    let waiting = page(held_page(&visit, &path).await, 200).await;
+    decide(&visit, &path, &waiting, "drop").await;
+    restore(&mut visit, &model, &copy).await;
+
+    let lost = page(visit.get(&path).await, 200).await;
+    assert!(lost.contains(LOST));
+    decide(&visit, &path, &lost, "send").await;
+    receive(&visit, &id, &token, 3).await;
+    assert_eq!(current(&visit, &id, &token, 3).await["text"], first);
+    visit.server.clock.advance(TimeDelta::seconds(60));
+    write(&model, NEXT, 3).await;
+    let next = page(held_page(&visit, &path).await, 200).await;
+    assert!(next.contains(NEXT));
+
+    // The refused words can come back too.
+    decide(&visit, &path, &next, "send").await;
+    receive(&visit, &id, &token, 4).await;
+    visit.server.clock.advance(TimeDelta::seconds(60));
+    add(&visit, COAT).await;
+    write(&model, first, 1).await;
+    let again = page(held_page(&visit, &path).await, 200).await;
+    assert!(again.contains(first));
 }
 
 /// The older answer had a text that waits in the same words as the one that the newer answer lost.

@@ -77,10 +77,12 @@ nothing-while-set-aside mode lasts events allowed after before split none_since 
 
 a-refused-text-stays-out : (mode : Mode) (lasts : ℕ) (events after before : List Event) (words : Words)
     → events ≡ after ++ refuses words ∷ before → NotThis words.text after
-    → (draft : Draft) (says now : ℕ) → draft.words.text ≡ words.text → ¬ May mode lasts events draft says now
-a-refused-text-stays-out _ _ events after before words split not_this draft _ _ same may =
-    let kept = subst (λ h. Refused h words.text) (sym split) (refusal-stays after before words not_this) in
-    may.not_refused (subst (λ t. Refused events t) (sym same) kept)
+    → (draft : Draft) (says now : ℕ) → (draft.words.text ≡ words.text) ⊎ (says ≡ words.from)
+    → ¬ May mode lasts events draft says now
+a-refused-text-stays-out _ _ _ after before words split not_this _ _ _ held may =
+    let kept = subst (λ h. Refused h words) (sym split) (refusal-stays after before words not_this) in
+    let free = may.not_refused words kept in
+    elim held [ inl same ↦ free.0 same | inr still ↦ free.1 still ]
 
 nothing-from-an-older-copy : (mode : Mode) (lasts : ℕ) (events : List Event) → Lacks events
     → (draft : Draft) (says now : ℕ) → ¬ May mode lasts events draft says now

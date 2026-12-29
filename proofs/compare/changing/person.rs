@@ -421,13 +421,9 @@ impl Play {
             !earlier
         });
         self.topics[company].removed = removed.clone();
-        // Rule 5: what the person refused goes on counting. A refusal that has ended leaves only what its text was written
-        // from, which is why no new text may take effect. So it stands here as a refusal of no text.
-        let events = self.topics[company].refused.iter().map(|refusal| {
-            let text = if refusal.ended { "" } else { &refusal.text };
-            format!("refuses {} {}", hexadecimal(text), refusal.from)
-        });
-        let events = events.collect();
+        // Rule 5: what the person refused goes on counting, until they approve that text (rule 10).
+        let refused = self.topics[company].still_refused();
+        let events = refused.map(Refusal::event).collect();
         self.permissions.push(Permission {
             id,
             company,
@@ -623,12 +619,18 @@ impl Play {
         let Some(waiting) = self.browser.waiting(&self.server, &id).await else {
             return;
         };
+        // Only on the page of a lost text may a refused one wait for the person (rules 10 and 15).
+        let lost = waiting.no == "aside";
+        let refused = self.topics[self.permissions[at].company]
+            .still_refused()
+            .any(|refusal| refusal.text == waiting.text);
+        assert!(lost || !refused, "a refused text waits for the person");
         let mut seen = self.permissions[at].seen.iter();
         if seen.any(|seen| seen.waiting == waiting) {
             return;
         }
         // What it was written from is in the books. The page of a lost text has the last one that the store has.
-        let from = if waiting.no == "aside" {
+        let from = if lost {
             let last = self.permissions[at].last_stored();
             last.filter(|last| last.text == waiting.text)
                 .map(|last| last.from)

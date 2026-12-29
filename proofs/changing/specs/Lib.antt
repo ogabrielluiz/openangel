@@ -54,8 +54,8 @@ pub data Event : Type 0 where
   sets_aside : Event                  -- they set the answer aside
   nothing_left : Event                -- the agent "finds nothing left that the answer may say", and sets it aside if need be
   unsure : Words → Event              -- it isn't sure about a text of its own, so it shows it to the person and waits (rule 12)
-  refuses : Words → Event             -- they refuse a text. What they refused before their yes to this request counts too
-                                      -- (rule 5), and stands before it
+  refuses : Words → Event             -- they refuse a text. A refusal from before their yes to this request is an event
+                                      -- here too, older than that yes, unless it had ended by then (rules 5 and 10)
   received : ℕ → Event                -- a read says that this version arrived, and the agent had sent it
   restores : Bool → Event             -- the store comes back as an older copy, which has the highest version or lacks it
   ends : Event                        -- the permission ends: they stop it, a newer yes ends it, or rule 2 removes it
@@ -153,22 +153,16 @@ Waits (unsure words ∷ _) text = words.text ≡ text
 Waits (refuses words ∷ before) text = (words.text ≢ text) × Waits before text
 Waits (e ∷ before) text = ¬ Changes e × Waits before text
 
--- The person refused this text, and the refusal stands "until the person types it, approves it for a new request, or removes
--- a sentence so that it is the text that is left" (rule 10). An approval is for a new request if no text has taken effect yet:
--- then it is their yes to this one.
-abbrev pub Refused : List Event → List ℕ → Type 0
+-- The person refused these words, a text and what it was written from, and the refusal hasn't ended. By rule 10 it ends only
+-- when they type the text and approve it, approve it on the decision screen, approve it when the agent asks about it because
+-- of rule 15, or remove a sentence and what is left is the text. The first three are approvals here. No other approval of a
+-- refused text takes effect, since the agent may not ask about it. What the approved text was written from makes no difference.
+abbrev pub Refused : List Event → Words → Type 0
 Refused [] _ = ⊥
-Refused (refuses words ∷ before) text = (words.text ≡ text) ⊎ Refused before text
-Refused (approves it typed ∷ before) text =
-    ¬ ((it.words.text ≡ text) × ((typed ≡ true) ⊎ (highest before ≡ 0))) × Refused before text
-Refused (removes (some it) ∷ before) text = (it.words.text ≢ text) × Refused before text
-Refused (_ ∷ before) text = Refused before text
-
--- The person refused a text that was written from this.
-abbrev pub RefusedFrom : List Event → ℕ → Type 0
-RefusedFrom [] _ = ⊥
-RefusedFrom (refuses words ∷ before) from = (words.from ≡ from) ⊎ RefusedFrom before from
-RefusedFrom (_ ∷ before) from = RefusedFrom before from
+Refused (refuses it ∷ before) words = (it ≡ words) ⊎ Refused before words
+Refused (approves it _ ∷ before) words = (it.words.text ≢ words.text) × Refused before words
+Refused (removes (some it) ∷ before) words = (it.words.text ≢ words.text) × Refused before words
+Refused (_ ∷ before) words = Refused before words
 
 -- "The store lacks the highest version" (rule 15), until it comes back once more or another text takes effect.
 abbrev pub Lacks : List Event → Type 0
@@ -206,10 +200,9 @@ pub record May (mode : Mode) (lasts : ℕ) (events : List Event) (draft : Draft)
   pub none_waits : (text : List ℕ) → ¬ Waits events text
   -- Rule 14. "When the person sets the answer aside themselves, a new version MUST have the person's own approval."
   pub not_aside : aside events ≢ some person
-  -- Rule 10. The person didn't refuse this text, and what the answer may say now differs from what each text that they refused
-  -- was written from.
-  pub not_refused : ¬ Refused events draft.words.text
-  pub since_refusals : ¬ RefusedFrom events says
+  -- Rule 10. Until a refusal ends, the refused text may not take effect. No other one may either while "what the answer may say
+  -- has not changed since the refused text was written".
+  pub not_refused : (words : Words) → Refused events words → (draft.words.text ≢ words.text) × (says ≢ words.from)
   -- Rule 15. While the store lacks the highest version, "the personal agent MUST NOT let a text of its own take effect".
   pub store : ¬ Lacks events
 
@@ -270,10 +263,12 @@ pub record Right (mode : Mode) (lasts : ℕ) (events : List Event) : Type 0 wher
   -- When they set the answer aside, none takes effect until they approve a text again.
   pub set_aside : (after before : List Event) → events ≡ after ++ sets_aside ∷ before → NoApproval after
       → (draft : Draft) (says now : ℕ) → ¬ May mode lasts events draft says now
-  -- A text that they refused never takes effect until they approve that text themselves.
+  -- A text that they refused never takes effect until they approve that text themselves. Until then no other one does either
+  -- while the answer may say the same as when the refused text was written.
   pub refused : (after before : List Event) (words : Words) → events ≡ after ++ refuses words ∷ before
       → NotThis words.text after
-      → (draft : Draft) (says now : ℕ) → draft.words.text ≡ words.text → ¬ May mode lasts events draft says now
+      → (draft : Draft) (says now : ℕ) → (draft.words.text ≡ words.text) ⊎ (says ≡ words.from)
+      → ¬ May mode lasts events draft says now
   -- While the store lacks the newest text, since it came back as an older copy, none takes effect.
   pub restored : Lacks events → (draft : Draft) (says now : ℕ) → ¬ May mode lasts events draft says now
 
