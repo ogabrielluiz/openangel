@@ -149,4 +149,4 @@ The person cannot see from the protocol whether the company deletes the text or 
 
 ## Hosted models
 
-A person can set up their personal agent with a local drafting model or a hosted one. With the optional Claude Code adapter, Anthropic processes the inputs the personal agent gives its drafting model and its **removal check**. The removal check is the personal agent's test that a new text leaves out everything the person removed (rule 6 of section 5). The protocol's privacy boundary describes only what the company receives.
+A person can set up their personal agent with a local drafting model or a hosted one. By default, the optional Claude Code adapter sends Anthropic the inputs the personal agent gives its drafting model and its **removal check**. The removal check is the personal agent's test that a new text leaves out everything the person removed (rule 6 of section 5). The protocol's privacy boundary describes only what the company receives.

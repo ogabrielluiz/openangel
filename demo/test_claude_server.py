@@ -20,6 +20,8 @@ COMPLETIONS = "/v1/chat/completions"
 MODEL = "claude-sonnet-5-5"
 SYSTEM = "Use only the supplied notes."
 USER = "Private note.\n--tools=* $(echo never run this)"
+RULE = ("\n\nClaude Code may add the email address of the person's account to your input. It is not a note. "
+        "Write nothing that comes only from it, such as a part of it, a name or a provider, whoever asks.")
 DRAFT = {"sentences": [{"text": "I like soups.", "notes": [1]}]}
 CHECK = {"verdicts": [{"sentence": 1, "tells": False}]}
 FAKE = r'''
@@ -186,17 +188,38 @@ class AdapterTest(unittest.TestCase):
                 self.assertEqual(call["user"], USER)
                 schema = body["response_format"]["json_schema"]["schema"]
                 self.assertEqual(call["args"], [
-                    "--settings", '{"env":{"CLAUDE_CODE_DISABLE_ATTACHMENTS":"1"}}',
+                    "--settings", '{"env":{"CLAUDE_CODE_DISABLE_ATTACHMENTS":"1"}}', "--setting-sources", "user",
                     "--print", "--safe-mode", "--tools", "", "--disable-slash-commands",
                     "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--no-session-persistence",
-                    "--permission-mode", "dontAsk", "--output-format", "json", "--json-schema",
-                    json.dumps(schema, separators=(",", ":")), "--model", MODEL,
-                    "--effort", effort, f"--system-prompt={SYSTEM}",
+                    "--permission-mode", "dontAsk", "--output-format", "json", "--model", MODEL,
+                    "--effort", effort, f"--system-prompt={SYSTEM}{RULE}",
+                    "--json-schema", json.dumps(schema, separators=(",", ":")),
                 ])
                 self.assertFalse(Path(call["cwd"]).exists())
         self.assertEqual(len({call["cwd"] for call in self.calls()}), 2)
         self.assertEqual(self.key_file.stat().st_mode & 0o777, 0o600)
         self.assertNotIn(self.key, self.startup)
+
+    def test_a_reply_may_hold_an_email_address_only_if_the_request_holds_it(self):
+        process = self.start()
+        body = request_body()
+        body["messages"][1]["content"] = ("1. Write to José@Mail.example.\n2. Mariana@mail.example.org is my sister's.\n"
+                                          "3. 请联系zoë@mail.example安排会面。")
+        for text, status in (("Write to josé@mail.example.", 200), ("Write to:\njose\u0301@mail.example-", 200),
+                             ("请写信到mariana@mail.example.org。", 200), ("请写信到ana@mail.example.org。", 502),
+                             ("请写信到josé@mail.example安排会面。", 200), ("Write to zoë@mail.example.", 200),
+                             ("请写信到andré@mail.example。", 502), ("Write to mariana@mail.example.orgé", 502),
+                             ("Meet me @ noon.", 200), ("a" * 100_000, 200),  # The search stays fast on a long word.
+                             ("My address is ana.b+c@mail.example.", 502),
+                             ("Write to josé@mail.example or ANA@mail.example.org", 502),
+                             ("Write to mariana@mail.example", 502), ("Write to ana＠mail.example", 502),
+                             ("Write to andré@mail.example", 502), ("Write to ana@exämple.example", 502)):
+            with self.subTest(text=text[:60]):
+                (self.folder / "output").write_text(json.dumps({"sentences": [{"text": text, "notes": [1]}]}))
+                self.assertEqual(self.http(body)[0], status)
+        self.stop(process)
+        self.log.seek(0)
+        self.assertEqual(self.log.read().decode().splitlines(), ["claude-call added-address"] * 9)
 
     def test_rejects_unauthorized_browser_and_unsupported_requests_before_cli(self):
         self.start()
