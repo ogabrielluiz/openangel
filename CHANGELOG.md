@@ -21,6 +21,10 @@ Each entry says who has to act on it:
 - **No action.** The sample personal agent refused a read whose `received` had ten digits or more with a 404. It now reads a number of any length, and ignores one above every version it has sent, as section 3 says.
 - **No action.** The new [proofs](proofs/README.md) are eight small programs that follow rules of the specification. A compiler checks their proofs. A tool gives the programs' answers, so you can compare your own agent with them.
 - **No action.** The Python SDK is now `0.1.0a3`, and reads times as section 6 says. `0.1.0a2` refused every time in the year 0000, and with Python 3.14 or newer it accepted `24:00:00` as a time.
+- **Privacy fix. No action, unless you have drafted with Claude Code.** If you still do, update your copy of this repository and restart [the adapter](implementations/personal-agent/README.md#draft-with-claude-code) with the same key file. When a company's question, its purpose or a note held an `@` in front of the path of a file or folder, Claude Code opened it on your computer and sent what it found to Anthropic, or to another service if your Claude Code settings name one, together with the prompt. The adapter now turns that off, but an administrator's setting can turn it on again.
+  - The contents went out when you opened the company's request, before you decided anything. If your agent kept the answer current, they went out again with each later draft whose prompt still held the path.
+  - A draft could repeat the contents. The company could then read them in the answer that you approved. If your agent kept the answer current, the company could also read them in a later text that you had not seen. Up to draft 7, your agent could send such a text without asking you. In draft 8, it can do so only if you turned off **Show me each new text first**.
+  - To see whether a company may have tried this, look for such a path in the questions and purposes that `GET /owner/history` lists. Read every page (`after` gets the next one). If you moved to draft 8, look in the history of your old agent too.
 
 ## v0.2.0-draft.8 (2026-12-26 UTC)
 
