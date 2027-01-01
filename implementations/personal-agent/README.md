@@ -320,6 +320,14 @@ Install Claude Code, sign in using its standard configuration directory, and mak
 `claude` is on your `PATH`. The adapter passes only the home, executable path, user,
 locale, and temporary-directory environment variables to Claude. API keys, provider
 overrides, custom configuration-directory variables, and proxy variables are not forwarded.
+Some of your own Claude Code settings still apply, such as a language or a gateway for its
+requests. So do settings that an administrator installed.
+
+When a text holds an `@` in front of the path of a file or folder, Claude Code normally
+opens it and sends what it finds to the model. The adapter turns that off for every text
+that it passes on, such as a company’s question or your notes. An administrator’s setting
+can turn it on again.
+
 From the repository root, start the loopback adapter in one terminal.
 
 ```sh
@@ -342,7 +350,7 @@ pass those values to `--draft-endpoint`, `--draft-model`, and `--draft-key-file`
 The adapter supports `low`, `medium`, and `high` effort. It accepts OpenAngel's fixed
 `max_tokens` field for compatibility and bounds the reply by bytes and time.
 
-Anthropic processes the supplied drafting notes and exclusion-check text in the cloud.
+By default, Anthropic processes the supplied drafting notes and exclusion-check text in the cloud.
 The adapter starts one Claude Code call at a time with tools disabled. An abandoned
 request, including one waiting behind another call, may still run until its own
 110-second deadline. Ctrl+C stops the adapter and its active call. Failure logs contain

@@ -186,6 +186,7 @@ class AdapterTest(unittest.TestCase):
                 self.assertEqual(call["user"], USER)
                 schema = body["response_format"]["json_schema"]["schema"]
                 self.assertEqual(call["args"], [
+                    "--settings", '{"env":{"CLAUDE_CODE_DISABLE_ATTACHMENTS":"1"}}',
                     "--print", "--safe-mode", "--tools", "", "--disable-slash-commands",
                     "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--no-session-persistence",
                     "--permission-mode", "dontAsk", "--output-format", "json", "--json-schema",

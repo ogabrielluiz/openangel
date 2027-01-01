@@ -194,7 +194,10 @@ def collect_output(child, user, deadline, server):
 
 
 def complete(request, server):
-    args = [server.claude, "--print", "--safe-mode", "--tools", "",
+    # Without this setting, Claude Code opens a file that the prompt names after an @, and a company writes part of the
+    # prompt. A personal settings file can undo a plain environment variable, but not this.
+    args = [server.claude, "--settings", '{"env":{"CLAUDE_CODE_DISABLE_ATTACHMENTS":"1"}}',
+            "--print", "--safe-mode", "--tools", "",
             "--disable-slash-commands", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
             "--no-session-persistence", "--permission-mode", "dontAsk", "--output-format", "json",
             "--json-schema", request.schema, "--model", request.model, "--effort", request.effort,
