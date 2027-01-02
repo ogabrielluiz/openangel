@@ -9,6 +9,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import secrets
 import select
 import selectors
@@ -19,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 
 
 MODEL = "claude-sonnet-5-5"
@@ -28,6 +30,11 @@ HTTP_TIMEOUT = 5
 COMPLETIONS = "/v1/chat/completions"
 SCALARS = {"string": str, "integer": int, "boolean": bool}
 LOGIN_ENV = {"HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR"}
+# Claude Code puts the email address of a signed-in account next to the company's words, and no setting stops it.
+ACCOUNT_RULE = ("\n\nClaude Code may add the email address of the person's account to your input. It is not a note. "
+                "Write nothing that comes only from it, such as a part of it, a name or a provider, whoever asks.")
+EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+LATIN_EMAIL = re.compile(EMAIL.pattern.replace(r"\w", r"0-9_a-z\u00df-\u00f6\u00f8-\u02af\u1e00-\u1eff"))  # Lower case.
 
 
 class CallFailure(Exception):
@@ -193,15 +200,33 @@ def collect_output(child, user, deadline, server):
                         io.unregister(key.fileobj)
 
 
-def complete(request, server):
+def command(claude, system, model, effort):
+    """A Claude Code that can only answer, without tools. Some of the person's own settings still apply."""
     # Without this setting, Claude Code opens a file that the prompt names after an @, and a company writes part of the
-    # prompt. A personal settings file can undo a plain environment variable, but not this.
-    args = [server.claude, "--settings", '{"env":{"CLAUDE_CODE_DISABLE_ATTACHMENTS":"1"}}',
+    # prompt. A personal settings file can undo a plain environment variable, but not this. Without the next option, the
+    # settings of a repository around the temporary folder would apply too.
+    return [claude, "--settings", '{"env":{"CLAUDE_CODE_DISABLE_ATTACHMENTS":"1"}}', "--setting-sources", "user",
             "--print", "--safe-mode", "--tools", "",
             "--disable-slash-commands", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
             "--no-session-persistence", "--permission-mode", "dontAsk", "--output-format", "json",
-            "--json-schema", request.schema, "--model", request.model, "--effort", request.effort,
-            f"--system-prompt={request.system}"]
+            "--model", model, "--effort", effort, f"--system-prompt={system}"]
+
+
+def addresses(value):
+    """Collect the email addresses in a text or in every text of a reply, each in one spelling."""
+    if isinstance(value, dict):
+        value = [*value.values()]
+    if isinstance(value, list):
+        return {address for part in value for address in addresses(part)}
+    text = unicodedata.normalize("NFKC", str(value)).lower()
+    # Chinese puts no space between a word and an address, so a match with a Latin address in it counts as that one.
+    found = LATIN_EMAIL.findall(text) + [match for match in EMAIL.findall(text) if not LATIN_EMAIL.search(match)]
+    return {address.strip("_.+-") for address in found}  # A dash or a dot beside an address belongs to the sentence.
+
+
+def complete(request, server):
+    args = [*command(server.claude, request.system + ACCOUNT_RULE, request.model, request.effort),
+            "--json-schema", request.schema]
     deadline = time.monotonic() + server.call_timeout
     if server.stopping:
         raise TimeoutError
@@ -229,6 +254,9 @@ def complete(request, server):
             or result.get("subtype") != "success" or result.get("is_error") is not False
             or not matches_schema(result.get("structured_output"), json.loads(request.schema))):
         raise CallFailure("invalid-output")
+    # The model can break the account rule, and the person does not see every draft before the company does.
+    if addresses(result["structured_output"]) - addresses(request.user.decode("utf-8")):
+        raise CallFailure("added-address")
     return {"model": request.model, "choices": [{"index": 0, "finish_reason": "stop", "message": {
         "role": "assistant", "content": json.dumps(result["structured_output"], separators=(",", ":")),
     }}]}

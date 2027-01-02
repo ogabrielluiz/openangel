@@ -43,4 +43,4 @@ The scripts below walk through OpenAngel 0.2 on one machine. Run them from the r
 
 ## Hosted models
 
-The Claude Code adapter sends drafting inputs to Anthropic. The notice is in [../implementations/personal-agent/README.md](../implementations/personal-agent/README.md) and in the "Hosted models" section of [../docs/overview.md](../docs/overview.md).
+By default, the Claude Code adapter sends drafting inputs to Anthropic. The notice is in [../implementations/personal-agent/README.md](../implementations/personal-agent/README.md) and in the "Hosted models" section of [../docs/overview.md](../docs/overview.md).

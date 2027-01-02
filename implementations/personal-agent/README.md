@@ -14,12 +14,14 @@ The data directory holds the owner token in `owner-token`, the browser code in `
 
 ### Move from an earlier draft
 
-The new agent starts empty. It does not take over your notes, companies, permissions or history, and it cannot stop a permission that the old agent gave. So do the first three steps with the old version, before you update the code.
+The new agent starts empty. It does not take over your notes, companies, permissions or history, or what you left out of an answer, and it cannot stop a permission that the old agent gave. So do the first three steps with the old version, before you update the code.
 
-1. In the old agent, open each active permission and press **Stop sharing**. If that agent does not start and says `Unsupported OpenAngel database format`, run `sqlite3 data/openangel.sqlite "PRAGMA integrity_check"` once and start it again.
+If you turned the old agent off some time ago, do not start it for this. Companies could read your answers again. Wait until the period that you approved for each answer has passed since you turned it off, and begin with step 4.
+
+1. If you draft with Claude Code, first stop [the adapter](#draft-with-claude-code), because an old one can still open files. The old agent writes no new text without it. In the old agent, open each active permission and press **Stop sharing**. If that agent does not start and says `Unsupported OpenAngel database format`, run `sqlite3 data/openangel.sqlite "PRAGMA integrity_check"` once and start it again.
 2. Leave the old agent running until each of those pages lists a later read, marked **Nothing**. The company then knows that you stopped. An app on one of the SDKs normally reads again within half the period that the page names, or at once when it calls `sync()`. A company that does not read again has to stop using your answer within that period, so you can go on when it has passed. If the page says that the company has not read your answer yet, you can go on at once.
 3. Stop the old agent, and keep its data directory.
-4. Start the new agent with a new data directory. Add your notes and your companies again.
+4. Start the new agent with a new data directory. If you draft with Claude Code, stop the old adapter if it still runs, and start the one from the new code with the same key file. Add your notes and your companies again. To list the notes of the old agent, run `sqlite3 -json data/openangel.sqlite "SELECT text FROM notes"`, with its data directory in place of `data`.
 5. Give each company its new credentials. An app on one of the SDKs of draft 7 needs the new SDK first, because it ignores the return of this agent. Then connect again from each app.
 
 An app on one of the SDKs refuses to ask again if it has not read that its permission is over. It also refuses if its client id is new, or if the new agent has another address. It then needs [a new receipt file](../../sdks/README.md#storage-and-trust).
@@ -35,6 +37,8 @@ Sign in with the code in the data directory's `sign-in-code` file. Deleting that
 Use **Tell your agent** and **Keep this note** on the home page to add a private note. The agent trims the surrounding whitespace and requires one nonempty line of at most 500 Unicode code points. The notes appear newest first. For an answer you keep current, a new note can contribute to a later version under the usual sharing rules. `POST /owner/notes` does not apply the one-line, 500-code-point rule. It takes any text that is not blank, within its 64 KiB body limit, so a note added there can be longer than the page allows.
 
 When you open a request, the agent saves the list of notes for the draft and starts writing. While it writes, the page locks the sharing options and reloads every two seconds. A ready draft lets you choose sentences. If you clear one and share, the agent does not check whether the others say the same thing, so read them first. If writing fails, use **Try again**. An unfinished request resumes with the same notes and exclusions after a restart. **Don’t share** works throughout.
+
+A draft can lack something that you want to share, even if one of your notes asks to tell the company. The agent tells its model to answer only the question, and to leave private matters out when the question is open, such as "Has anything changed since your last order?" The page has no box for a text of your own, so tell the company yourself.
 
 To leave out one preference when a sentence combines several, open **Leave out a preference**. Choose the notes to exclude and click **Update preview**. The agent writes from the remaining notes and checks that the new text leaves out what you removed. Review the new preview and click **Share** when it shows what you want the company to receive. If the agent cannot confirm the exclusions, you can try again, put one back or decline.
 
@@ -291,6 +295,14 @@ part. The agent replaces line breaks with spaces before sending each note.
 The draft message omits the account line and sharing terms. Without a file or endpoint,
 the agent produces an empty draft.
 
+The agent tells the model to answer the company's question and nothing else. When the
+question is open, such as "Has anything changed since your last order?", the model should
+leave out every private matter, except what the company has to know to keep you safe, such
+as an allergy. A model can still tell too much, and it can leave out something that you
+want the company to know. Read each draft with both in mind. A company must not treat an
+answer as a statement about safety ([section 4](../../spec/openangel.md#4-what-the-company-agent-does)),
+so tell it about an allergy yourself as well.
+
 The endpoint must use plain HTTP to a loopback IP address because the agent sends
 private text there. A loopback port forwarded to another machine defeats that
 protection. The agent makes one model call at a time across drafting and checking.
@@ -327,6 +339,13 @@ When a text holds an `@` in front of the path of a file or folder, Claude Code n
 opens it and sends what it finds to the model. The adapter turns that off for every text
 that it passes on, such as a company’s question or your notes. An administrator’s setting
 can turn it on again.
+
+If you signed in to Claude Code with an account, it sends the email address of that account
+with each request, and no documented setting stops it. Anthropic knows the address already,
+but the company may not. The adapter tells the model to write nothing from it. It also
+refuses a draft with an email address that is in neither your notes nor the company’s text.
+A model can still make a mistake and write a part of the address, or your name. So look at
+each draft before you share it, and leave **Show me each new text first** on.
 
 From the repository root, start the loopback adapter in one terminal.
 
